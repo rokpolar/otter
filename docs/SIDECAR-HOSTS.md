@@ -1,0 +1,122 @@
+# Windows·Ubuntu 사이드카 호스트
+
+Android 태블릿의 기존 Otter 화면을 USB 보조 디스플레이로 사용합니다.
+Mac은 기존 ScreenCaptureKit·VideoToolbox 호스트를 유지합니다. 새 호스트도 같은 버전 1의
+HELLO·CONFIG·FRAME·TOUCH 패킷을 사용하므로 태블릿 앱을 호스트별로 바꿀 필요가 없습니다.
+iPad는 지원 대상에 포함하지 않습니다.
+
+## 공통 화면과 동작
+
+Mac과 같은 순서로 연결 상태, 디스플레이 모드·배치, 화면 품질, 연결 방식을 표시합니다.
+화면 확장/미러링, 왼쪽/오른쪽/위/아래 배치, 태블릿 설정/고정 해상도,
+태블릿 설정/30/60 fps, 태블릿 설정/8/18/30 Mbps를 선택합니다.
+준비 단계에는 진행 표시와 안내가 나오고 첫 영상 프레임 전송 후 공유 중으로 바뀝니다.
+Android의 준비 화면은 기존과 같이 실제 첫 프레임 표시 뒤 닫힙니다.
+
+- Windows·Ubuntu의 USB 연결은 ADB입니다. AOA는 기존 Mac 호스트에서 계속 지원합니다.
+- Windows·Ubuntu의 펜은 포인터 클릭·드래그로 동작합니다. 필압·기울기 주입은 Mac에서 지원합니다.
+- 창을 닫거나 일시 정지하면 연결과 캡처를 정리합니다. 설정 변경은 이전 세션 정리가 끝난 뒤 적용합니다.
+- 새 호스트는 ‘다시 시작’을 누른 뒤 화면 공유를 시작합니다. 앱 실행 시 화면을 자동 캡처하지 않습니다.
+- 시스템의 공유 표시·보안 화면·권한을 우회하지 않습니다. 드라이버·커널 모듈 설치와 보안 설정 변경도 자동 수행하지 않습니다.
+
+## Windows 10/11
+
+### 필요한 구성
+
+1. Python 3.10 이상. `py -3` 또는 `python`으로 실행할 수 있어야 합니다.
+2. Android SDK platform-tools의 `adb.exe`를 PATH에 추가합니다.
+3. `gdigrab` 입력과 `libx264` 인코더가 포함된 FFmpeg를 설치하고 PATH에 추가합니다.
+4. **화면 확장**에는 서명된 Windows Indirect Display Driver와 활성화된 가상 모니터 한 대가 필요합니다.
+   드라이버는 Windows 설정에 나타나는 해상도 중 1920×1200, 1600×1000, 1280×800 또는 태블릿 해상도를 지원해야 합니다.
+   미러링은 가상 디스플레이 드라이버 없이 기본 모니터를 공유합니다.
+
+앱이 드라이버를 설치하거나 미서명 드라이버 테스트 모드를 활성화하지는 않습니다.
+가상 드라이버가 없다면 확장 모드에 필요한 구성 안내가 표시됩니다.
+Windows 설정 → 시스템 → 디스플레이에서 해당 모니터를 ‘바탕 화면 확장’으로 활성화합니다.
+이후 앱에서 해상도와 배치를 임시 적용하며, 연결 종료 시 앱이 적용한 배치가 그대로인 경우 원래 상태로 복구합니다.
+앱은 드라이버 설명에 Virtual/Indirect/IDD/spacedesk가 표시되는 보조 어댑터만 자동 선택하고 물리 모니터를 재사용하지 않습니다.
+가상 어댑터가 여러 개면 자동으로 고르지 않습니다.
+
+### 실행
+
+Otter를 실행하고 Android 태블릿 한 대를 USB로 연결합니다.
+태블릿에서 USB 디버깅을 허용하고 Otter 화면을 연 뒤 호스트에서 ‘다시 시작’을 누릅니다.
+호스트가 각 세션에 할당한 localhost ADB 포트만 사용하며 기존 Mac의 고정 포트와 충돌하지 않습니다.
+
+WPF 빌드/게시 결과에 `SidecarRuntime`이 함께 있어야 합니다.
+시스템 설정은 `ms-settings:display`로 열립니다.
+UAC·로그인 등 보안 데스크톱과 더 높은 권한의 앱에 입력하는 것은 Windows 보안 정책에 따라 제한됩니다.
+
+## Ubuntu 24.04 이상
+
+```bash
+sudo apt-get install adb python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 \
+  gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0 \
+  gstreamer1.0-pipewire gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
+  gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-x libxtst6 x11-xserver-utils
+meson setup linux/build linux
+meson compile -C linux/build
+sudo meson install -C linux/build
+myapp
+```
+
+### GNOME Wayland
+
+GNOME Mutter의 ScreenCast·RemoteDesktop 세션과 PipeWire를 사용합니다.
+확장은 RecordVirtual로 가상 모니터를 생성하고, 미러링은 기본 모니터를 캡처합니다.
+캡처는 GStreamer의 pipewiresrc → x264enc → h264parse로 처리합니다.
+터치는 같은 세션의 포인터 API로 해당 스트림 안에 매핑합니다.
+시스템에서 공유를 종료하면 세션도 종료합니다.
+
+일반적인 기본 모니터 한 대와 새 가상 모니터의 배치를 임시 적용합니다.
+이미 여러 모니터를 복잡하게 배치한 환경의 자동 재배치는 지원하지 않으며 명확한 오류를 표시합니다.
+Mutter의 D-Bus API는 버전 간 호환성이 보장되지 않는 내부 인터페이스입니다.
+지원하지 않는 데스크톱이나 거절된 요청은 오류로 표시하고 미러링으로 몰래 전환하지 않습니다.
+
+### X11
+
+기본 모니터 미러링은 ximagesrc로 캡처하고 XTest로 포인터 입력을 전달합니다.
+확장은 사용자가 미리 구성한 VIRTUAL 또는 DUMMY RandR 출력 한 대를 활성화해 사용합니다.
+GPU 드라이버가 해당 가상 출력과 선택한 해상도를 제공해야 합니다.
+앱이 Xorg 설정 파일·커널 모듈·물리 모니터 모드를 자동 변경하지는 않습니다.
+가능하면 GNOME Wayland의 가상 모니터 기능을 사용하세요.
+
+## 설정과 실행 파일
+
+Windows 설정은 `%APPDATA%/MyApp/sidecar.json`, Ubuntu 설정은
+`$XDG_CONFIG_HOME/myapp/sidecar.json`(기본 `~/.config/myapp/sidecar.json`)에 따로 저장합니다.
+동기화 서버 토큰이나 기존 할 일 설정과 섞지 않습니다.
+
+선택적 환경변수:
+
+- `MYAPP_PYTHON`: Windows 호스트에서 실행할 Python 파일의 전체 경로.
+- `MYAPP_ADB`: ADB 실행 파일의 전체 경로.
+- `MYAPP_FFMPEG`: Windows FFmpeg 실행 파일의 전체 경로.
+
+개발 중 공통 호스트 실행:
+
+```bash
+python3 -m pip install -e ./sidecar_host
+python3 -m myapp_sidecar.cli
+```
+
+CLI는 stdin/stdout의 JSON 한 줄 메시지로 통신합니다.
+`{"action":"start","options":{"mode":"mirror"}}`, `{"action":"pause"}`, `{"action":"quit"}`를 받으며
+stdout에는 상태 이벤트만 내보냅니다. stdin이 닫혀도 캡처·입력을 정리합니다.
+
+## 검증과 한계
+
+프로토콜 파서, 손상된 패킷, Annex-B 경계, 설정 검증, 입력 좌표, 세션 재시작·취소는 자동 테스트로 확인합니다.
+Ubuntu CI는 GStreamer 실제 테스트 패턴을 H.264로 인코딩해 패킷화하고 디코딩을 확인합니다.
+Windows WPF는 Windows CI에서 빌드하고 런타임 Python 파일이 포함되는지 검사합니다.
+이 Mac에서는 Windows·Ubuntu 그래픽 세션과 가상 드라이버를 실제 실행할 수 없으므로,
+해당 OS의 USB 확장·미러링·터치 실기 확인은 별도로 필요합니다.
+
+## 구현 근거
+
+- [Microsoft Indirect Display Driver 개요](https://learn.microsoft.com/en-us/windows-hardware/drivers/display/indirect-display-driver-model-overview)
+- [Windows ChangeDisplaySettingsEx](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-changedisplaysettingsexw)
+- [GNOME Mutter ScreenCast 인터페이스](https://github.com/GNOME/mutter/blob/gnome-46/data/dbus-interfaces/org.gnome.Mutter.ScreenCast.xml)
+- [GNOME Mutter RemoteDesktop 인터페이스](https://github.com/GNOME/mutter/blob/gnome-46/data/dbus-interfaces/org.gnome.Mutter.RemoteDesktop.xml)
+- [GStreamer x264enc](https://gstreamer.freedesktop.org/documentation/x264/index.html)
+- [FFmpeg gdigrab 입력](https://ffmpeg.org/ffmpeg-devices.html#gdigrab)

@@ -1,0 +1,46 @@
+import Foundation
+import XCTest
+
+@testable import SidecarHost
+
+final class ProtocolCancellationTests: XCTestCase {
+    private final class StalledInput: InputStream {
+        var prefix: [UInt8]
+        init(_ prefix: [UInt8]) {
+            self.prefix = prefix
+            super.init(data: Data())
+        }
+        override var streamStatus: Stream.Status { .open }
+        override var hasBytesAvailable: Bool { !prefix.isEmpty }
+        override func read(_ buffer: UnsafeMutablePointer<UInt8>, maxLength: Int) -> Int {
+            XCTAssertFalse(prefix.isEmpty, "Must not enter a blocking read without data")
+            let count = min(prefix.count, maxLength)
+            for index in 0..<count { buffer[index] = prefix[index] }
+            prefix.removeFirst(count)
+            return count
+        }
+    }
+
+    func testCancellationWhileIdleOrMidPacket() {
+        for prefix: [UInt8] in [[], [11, 0], [11, 0, 0, 0, 4]] {
+            let stream = StalledInput(prefix)
+            let deadline = ProcessInfo.processInfo.systemUptime + 0.02
+            XCTAssertThrowsError(
+                try readPacket(
+                    from: stream,
+                    isCancelled: {
+                        ProcessInfo.processInfo.systemUptime >= deadline
+                    })
+            ) { XCTAssertTrue($0 is CancellationError) }
+        }
+    }
+
+    func testCompletePacketStillReads() throws {
+        let stream = InputStream(data: Data([2, 0, 0, 0, 4, 7]))
+        stream.open()
+        defer { stream.close() }
+        let (type, body) = try readPacket(from: stream, isCancelled: { false })
+        XCTAssertEqual(type, .touch)
+        XCTAssertEqual(body, Data([7]))
+    }
+}

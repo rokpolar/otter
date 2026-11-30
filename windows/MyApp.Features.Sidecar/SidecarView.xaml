@@ -1,0 +1,81 @@
+<UserControl x:Class="MyApp.Features.Sidecar.SidecarView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="28" MaxWidth="780" HorizontalAlignment="Stretch">
+            <TextBlock Text="사이드카" Style="{StaticResource PageTitle}" Margin="0,0,0,24"/>
+            <TextBlock Text="연결 상태" FontWeight="SemiBold" Margin="0,0,0,8"/>
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="12" Padding="20" Margin="0,0,0,24">
+                <StackPanel>
+                    <DockPanel>
+                        <Button x:Name="ToggleButton" Content="다시 시작" DockPanel.Dock="Right" Style="{StaticResource PrimaryButton}" Click="ToggleSession" Margin="16,0,0,0" VerticalAlignment="Top"/>
+                        <StackPanel>
+                            <TextBlock x:Name="StatusTitle" Text="일시 정지됨" FontSize="18" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite"/>
+                            <TextBlock x:Name="StatusDetail" Text="다시 시작하면 태블릿을 자동으로 찾습니다." Style="{StaticResource SecondaryText}" Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <ProgressBar x:Name="Preparation" IsIndeterminate="True" Height="4" Margin="0,16,0,0" Visibility="Collapsed" AutomationProperties.Name="화면 공유 준비 중"/>
+                    <TextBlock x:Name="Statistics" Style="{StaticResource SecondaryText}" Margin="0,12,0,0" Visibility="Collapsed"/>
+                    <WrapPanel Margin="0,14,0,0">
+                        <Button Content="디스플레이 설정 열기" Click="OpenDisplays" Margin="0,0,8,0"/>
+                        <Button Content="설치·연결 안내" Click="OpenGuide"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+            <TextBlock Text="디스플레이" FontWeight="SemiBold" Margin="0,0,0,8"/>
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="12" Padding="20" Margin="0,0,0,24">
+                <StackPanel>
+                    <TextBlock Text="화면 모드" Margin="0,0,0,8"/>
+                    <ComboBox x:Name="Mode" SelectedIndex="0" SelectionChanged="SettingsChanged" AutomationProperties.Name="화면 모드">
+                        <ComboBoxItem Tag="extend" Content="화면 확장"/><ComboBoxItem Tag="mirror" Content="화면 미러링"/>
+                    </ComboBox>
+                    <TextBlock x:Name="ModeHint" Style="{StaticResource SecondaryText}" Margin="0,8,0,12"/>
+                    <StackPanel x:Name="Arrangement">
+                        <TextBlock Text="컴퓨터를 기준으로 태블릿 배치" Margin="0,0,0,8"/>
+                        <ComboBox x:Name="Position" SelectedIndex="1" SelectionChanged="SettingsChanged" AutomationProperties.Name="태블릿 배치">
+                            <ComboBoxItem Tag="left" Content="컴퓨터 왼쪽"/><ComboBoxItem Tag="right" Content="컴퓨터 오른쪽"/>
+                            <ComboBoxItem Tag="above" Content="컴퓨터 위쪽"/><ComboBoxItem Tag="below" Content="컴퓨터 아래쪽"/>
+                        </ComboBox>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+            <TextBlock Text="화면 품질" FontWeight="SemiBold" Margin="0,0,0,8"/>
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="12" Padding="20" Margin="0,0,0,24">
+                <StackPanel>
+                    <TextBlock Text="해상도" Margin="0,0,0,8"/>
+                    <ComboBox x:Name="Resolution" SelectedIndex="0" SelectionChanged="SettingsChanged" AutomationProperties.Name="해상도">
+                        <ComboBoxItem Tag="followTablet" Content="태블릿 설정 따르기"/><ComboBoxItem Tag="1920x1200" Content="1920 × 1200"/>
+                        <ComboBoxItem Tag="1600x1000" Content="1600 × 1000"/><ComboBoxItem Tag="1280x800" Content="1280 × 800"/>
+                    </ComboBox>
+                    <TextBlock Text="프레임" Margin="0,16,0,8"/>
+                    <ComboBox x:Name="Fps" SelectedIndex="0" SelectionChanged="SettingsChanged" AutomationProperties.Name="프레임">
+                        <ComboBoxItem Tag="0" Content="태블릿 설정 따르기"/><ComboBoxItem Tag="60" Content="60 fps"/><ComboBoxItem Tag="30" Content="30 fps"/>
+                    </ComboBox>
+                    <TextBlock Text="화질" Margin="0,16,0,8"/>
+                    <ComboBox x:Name="Bitrate" SelectedIndex="0" SelectionChanged="SettingsChanged" AutomationProperties.Name="화질">
+                        <ComboBoxItem Tag="0" Content="태블릿 설정 따르기"/><ComboBoxItem Tag="8" Content="8 Mbps"/>
+                        <ComboBoxItem Tag="18" Content="18 Mbps"/><ComboBoxItem Tag="30" Content="30 Mbps"/>
+                    </ComboBox>
+                    <TextBlock Text="변경하면 이전 연결을 정리한 뒤 다시 연결합니다." Style="{StaticResource SecondaryText}" Margin="0,12,0,0"/>
+                </StackPanel>
+            </Border>
+            <TextBlock Text="연결 방식" FontWeight="SemiBold" Margin="0,0,0,8"/>
+            <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="12" Padding="20" Margin="0,0,0,24">
+                <StackPanel>
+                    <TextBlock Text="ADB · USB 디버깅" FontWeight="SemiBold"/>
+                    <TextBlock Text="태블릿의 개발자 옵션에서 USB 디버깅을 켜 주세요. Windows 호스트는 ADB를 사용합니다." Style="{StaticResource SecondaryText}" Margin="0,8,0,16"/>
+                    <CheckBox x:Name="InputEnabled" IsChecked="True" Content="터치·펜을 포인터로 사용" Click="SettingsChanged"/>
+                    <TextBlock Text="이 호스트의 펜은 클릭·드래그 포인터로 동작합니다. 필압·기울기 입력은 Mac에서 지원합니다." Style="{StaticResource SecondaryText}" Margin="0,8,0,0"/>
+                </StackPanel>
+            </Border>
+            <Expander Header="태블릿 연결 방법">
+                <TextBlock Margin="0,12" TextWrapping="Wrap" Style="{StaticResource SecondaryText}">
+                    <Run Text="1. Python 3.10 이상, Android platform-tools, libx264가 포함된 FFmpeg를 설치하세요."/><LineBreak/>
+                    <Run Text="2. USB 케이블로 Android 태블릿 한 대를 연결하고 USB 디버깅을 허용하세요."/><LineBreak/>
+                    <Run Text="3. 태블릿에서 MyApp의 사이드카 화면을 열고 이 화면에서 다시 시작을 누르세요."/><LineBreak/>
+                    <Run Text="4. 화면 확장은 서명된 가상 디스플레이 드라이버와 가상 모니터 한 대가 필요합니다. 미러링은 드라이버 없이 사용할 수 있습니다."/>
+                </TextBlock>
+            </Expander>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

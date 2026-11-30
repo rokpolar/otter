@@ -1,0 +1,6 @@
+<Window x:Class="MyApp.MainWindow" Title="Otter" Width="740" Height="760"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:sidecar="clr-namespace:MyApp.Features.Sidecar;assembly=MyApp.Features.Sidecar">
+    <sidecar:SidecarView x:Name="Sidecar"/>
+</Window>

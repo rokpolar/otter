@@ -1,0 +1,98 @@
+import os
+import threading
+import time
+import unittest
+
+from myapp_sidecar.model import Options, Video
+
+
+@unittest.skipUnless(os.environ.get("MYAPP_TEST_GNOME") == "1", "Headless GNOME integration")
+class GnomeTests(unittest.TestCase):
+    def test_wayland_virtual_display_capture_input_and_removal(self):
+        from myapp_sidecar.dbus import Bus
+        from myapp_sidecar.gnome import Gnome
+
+        observer = Bus()
+        capture = Gnome(
+            Options(mode="extend", position="left"),
+            Video(1280, 800, 30, 8),
+            threading.Event(),
+            lambda *_: None,
+        )
+
+        def state():
+            return observer.call(
+                Gnome.DISPLAY, Gnome.DISPLAY_PATH, Gnome.DISPLAY, "GetCurrentState"
+            )
+
+        original = {m[0][0] for m in state()[1]}
+        try:
+            capture.prepare()
+            frames = capture.frames()
+            first = next(frames)
+            self.assertTrue(any(n[0] & 31 == 5 for n in first))
+            current = state()
+            self.assertEqual(len(current[1]), len(original) + 1)
+            self.assertEqual(len(current[2]), 2)
+            virtual = next(
+                row for row in current[2] if any(spec[0] not in original for spec in row[5])
+            )
+            primary = next(row for row in current[2] if row[4])
+            self.assertLess(virtual[0], primary[0])
+            from myapp_sidecar.protocol import Touch
+
+            capture.touch(Touch(0, 0, 32768, 32768, 65535))
+            self.assertTrue(capture.down)
+            capture.cancel_input()
+            self.assertFalse(capture.down)
+        finally:
+            capture.close()
+        try:
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                if {m[0][0] for m in state()[1]} == original:
+                    break
+                time.sleep(0.1)
+            self.assertEqual({m[0][0] for m in state()[1]}, original)
+        finally:
+            observer.close()
+
+    def test_wayland_primary_mirror_without_remote_input(self):
+        from myapp_sidecar.gnome import Gnome
+
+        capture = Gnome(
+            Options(mode="mirror", input_enabled=False),
+            Video(640, 640, 30, 8),
+            threading.Event(),
+            lambda *_: None,
+        )
+        try:
+            video = capture.prepare()
+            first = next(capture.frames())
+            self.assertTrue(any(n[0] & 31 == 5 for n in first))
+            self.assertIsNone(capture.remote_session)
+            self.assertEqual((video.width, video.height), (640, 400))
+        finally:
+            capture.close()
+
+    def test_system_stop_requires_explicit_restart(self):
+        from myapp_sidecar.adb import SetupRequired
+        from myapp_sidecar.gnome import Gnome
+
+        capture = Gnome(
+            Options(mode="mirror", input_enabled=False),
+            Video(640, 640, 30, 8),
+            threading.Event(),
+            lambda *_: None,
+        )
+        try:
+            capture.prepare()
+            frames = capture.frames()
+            next(frames)
+            capture._call(
+                capture.SCREEN, capture.screen_session, capture.SCREEN + ".Session", "Stop"
+            )
+            self.assertTrue(capture.closed.wait(3))
+            self.assertRaises(SetupRequired, next, frames)
+        finally:
+            capture.close()

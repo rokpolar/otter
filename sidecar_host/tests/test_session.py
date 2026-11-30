@@ -1,0 +1,147 @@
+import socket
+import struct
+import threading
+import time
+import unittest
+
+from myapp_sidecar.adb import SetupRequired
+from myapp_sidecar.model import Options
+from myapp_sidecar.protocol import CONFIG, FRAME, HELLO, TOUCH, packet, read_packet
+from myapp_sidecar.session import HostController
+
+
+class SessionTests(unittest.TestCase):
+    def setUp(self):
+        self.events, self.operations, self.packets, self.touches = [], [], [], []
+        self.clients = []
+        owner = self
+
+        class Connection:
+            def __init__(self, serial):
+                self.sock, self.peer = socket.socketpair()
+                self.sock.settimeout(0.05)
+                self.peer.settimeout(0.05)
+                self.done = threading.Event()
+                self.index = len(owner.clients)
+                owner.clients.append(self)
+
+            def connect(self, stop, emit):
+                self.peer.sendall(packet(HELLO, struct.pack("<HIIIHH", 1, 1280, 800, 160, 30, 8)))
+
+                def tablet():
+                    try:
+                        while not self.done.is_set():
+                            kind, body = read_packet(self.peer, self.done)
+                            owner.packets.append(kind)
+                            if kind == FRAME:
+                                self.peer.sendall(
+                                    packet(TOUCH, struct.pack("<BBHHH", 0, 0, 65535, 32768, 65535))
+                                )
+                    except (ConnectionError, InterruptedError, OSError):
+                        pass
+
+                self.thread = threading.Thread(target=tablet, daemon=True)
+                self.thread.start()
+                return self.sock
+
+            def interrupt(self):
+                try:
+                    self.sock.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+            def close(self):
+                self.done.set()
+                self.interrupt()
+                self.sock.close()
+                self.peer.close()
+                if hasattr(self, "thread"):
+                    self.thread.join(timeout=1)
+                owner.operations.append("connection-close")
+
+        class Backend:
+            def __init__(self, options, video, stop, emit):
+                self.stop, self.video = stop, video
+
+            def prepare(self):
+                owner.operations.append("prepare")
+                return self.video
+
+            def frames(self):
+                yield [b"\x09\xf0", b"\x67\x64\x28", b"\x68\xee", b"\x65\x88\x84"]
+                while not self.stop.wait(0.02):
+                    yield [b"\x09\xf0", b"\x41\x9a"]
+
+            def touch(self, touch):
+                owner.touches.append(touch)
+
+            def cancel_input(self):
+                owner.operations.append("input-cancel")
+
+            def interrupt(self):
+                pass
+
+            def close(self):
+                self.cancel_input()
+                owner.operations.append("capture-close")
+
+        self.Connection, self.Backend = Connection, Backend
+        self.controller = HostController(self.events.append, Connection, Backend)
+
+    def tearDown(self):
+        self.controller.close()
+        self.assertFalse(self.controller.thread.is_alive())
+
+    def wait(self, predicate, timeout=3):
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if predicate():
+                return
+            time.sleep(0.01)
+        self.fail(f"Timed out; events={self.events}; operations={self.operations}")
+
+    def test_real_socket_protocol_stream_touch_and_pause_cleanup(self):
+        self.controller.start(Options(mode="mirror"))
+        self.wait(lambda: self.touches and FRAME in self.packets)
+        self.assertLess(self.packets.index(CONFIG), self.packets.index(FRAME))
+        self.assertTrue(any(e["state"] == "streaming" for e in self.events))
+        self.assertEqual(self.touches[0].x, 65535)
+        self.controller.pause()
+        self.wait(lambda: "connection-close" in self.operations)
+        self.assertIn("input-cancel", self.operations)
+        self.assertEqual(self.events[-1]["state"], "paused")
+
+    def test_restart_waits_for_previous_capture_cleanup(self):
+        self.controller.start(Options(mode="mirror"))
+        self.wait(lambda: "prepare" in self.operations)
+        self.controller.start(Options(mode="extend", position="left"))
+        self.wait(lambda: self.operations.count("prepare") >= 2)
+        first_close = self.operations.index("capture-close")
+        second_prepare = self.operations.index("prepare", 1)
+        self.assertLess(first_close, second_prepare)
+        generation = self.controller.generation
+        self.wait(
+            lambda: any(
+                e["generation"] == generation and e["state"] == "streaming" for e in self.events
+            )
+        )
+
+    def test_setup_failure_does_not_retry_or_start_capture(self):
+        self.controller.close()
+
+        class Missing(self.Backend):
+            def prepare(self):
+                raise SetupRequired("signed virtual driver required")
+
+        self.controller = HostController(self.events.append, self.Connection, Missing)
+        self.controller.start(Options())
+        self.wait(lambda: any(e["state"] == "error" for e in self.events))
+        count = len(self.clients)
+        time.sleep(0.15)
+        self.assertEqual(len(self.clients), count)
+        self.assertFalse(self.controller.enabled)
+        self.assertIn("connection-close", self.operations)
+
+
+if __name__ == "__main__":
+    unittest.main()

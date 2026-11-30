@@ -1,0 +1,141 @@
+import AppKit
+import SwiftUI
+
+struct ArrangementPicker: View {
+    let tabletID: CGDirectDisplayID
+    let placement: TabletPlacement
+    let previewSize: CGSize
+    let onPlace: (TabletPlacement, CGDirectDisplayID) -> Bool
+
+    @State private var screens: [LayoutDisplay] = []
+    @State private var names: [CGDirectDisplayID: String] = [:]
+    @State private var translation = CGSize.zero
+    @State private var failed = false
+
+    private var hosts: [LayoutDisplay] { screens.filter { $0.id != tabletID } }
+    private var tabletFrame: CGRect? {
+        if tabletID != 0 { return screens.first { $0.id == tabletID }?.bounds }
+        return DisplayArranger.resolve(placement, size: previewSize, hosts: hosts,
+                                      mainID: CGMainDisplayID())?.frame
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text("화면 배치").font(.headline)
+                Spacer()
+                if let frame = tabletFrame {
+                    Menu("위치 선택") {
+                        ForEach(hosts) { host in
+                            Menu(name(host)) {
+                                ForEach(DisplayPosition.allCases) { side in
+                                    let dock = DisplayArranger.resolve(
+                                        TabletPlacement(anchor: host.uuid, edge: side),
+                                        size: frame.size, hosts: hosts, mainID: CGMainDisplayID())
+                                    Button(side.title) {
+                                        if let dock { commit(dock) }
+                                    }
+                                    .disabled(dock?.placement.anchor != host.uuid || dock?.placement.edge != side)
+                                }
+                            }
+                        }
+                    }
+                    .fixedSize()
+                }
+            }
+            if let frame = tabletFrame {
+                diagram(tablet: frame)
+                Text(tabletID == 0
+                     ? "태블릿을 드래그해 위치를 미리 정하세요. 연결하면 적용됩니다."
+                     : "태블릿을 드래그해 원하는 모니터의 가장자리에 놓으세요.")
+                    .font(.callout).foregroundStyle(.secondary)
+            } else {
+                Text("디스플레이 구성을 확인하고 있어요.").foregroundStyle(.secondary)
+            }
+            if failed {
+                Text("화면 위치를 적용하지 못했어요. 현재 배치를 확인한 뒤 다시 시도하세요.")
+                    .font(.callout).foregroundStyle(.red)
+            }
+        }
+        .onAppear { refresh() }
+        .onChange(of: tabletID) { _, _ in refresh() }
+        .onReceive(NotificationCenter.default.publisher(
+            for: NSApplication.didChangeScreenParametersNotification)) { _ in refresh() }
+    }
+
+    private func name(_ host: LayoutDisplay) -> String {
+        names[host.id] ?? "디스플레이 \(host.id)"
+    }
+
+    private func refresh() {
+        screens = DisplayArranger.displays()
+        names = Dictionary(uniqueKeysWithValues: NSScreen.screens.compactMap { screen in
+            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+            else { return nil }
+            return (id.uint32Value, screen.localizedName)
+        })
+        translation = .zero
+    }
+
+    private func commit(_ dock: TabletDock) {
+        failed = !onPlace(dock.placement, tabletID)
+        refresh()
+    }
+
+    private func diagram(tablet: CGRect) -> some View {
+        GeometryReader { proxy in
+            let bounds = hosts.reduce(tablet) { $0.union($1.bounds) }
+            let scale = max(0.001, min((proxy.size.width - 24) / bounds.width,
+                                      (proxy.size.height - 24) / bounds.height) * 0.86)
+            let center = CGPoint(x: proxy.size.width / 2, y: proxy.size.height / 2)
+            let dragged = tablet.offsetBy(dx: translation.width / scale, dy: translation.height / scale)
+            let snap = DisplayArranger.nearest(to: dragged.origin, size: tablet.size, hosts: hosts)
+
+            ZStack {
+                ForEach(hosts) { host in
+                    tile(name(host), bounds: host.bounds, scale: scale, tablet: false)
+                        .position(x: center.x + (host.bounds.midX - bounds.midX) * scale,
+                                  y: center.y + (host.bounds.midY - bounds.midY) * scale)
+                        .help(name(host))
+                }
+                if translation != .zero, let target = snap?.frame {
+                    RoundedRectangle(cornerRadius: 4)
+                        .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 2, dash: [4, 3]))
+                        .frame(width: target.width * scale, height: target.height * scale)
+                        .position(x: center.x + (target.midX - bounds.midX) * scale,
+                                  y: center.y + (target.midY - bounds.midY) * scale)
+                        .allowsHitTesting(false).accessibilityHidden(true)
+                }
+                tile("태블릿", bounds: tablet, scale: scale, tablet: true)
+                    .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("screenArrangement"))
+                        .onChanged { translation = $0.translation }
+                        .onEnded { value in
+                            let drop = tablet.offsetBy(dx: value.translation.width / scale,
+                                                       dy: value.translation.height / scale)
+                            translation = .zero
+                            if let dock = DisplayArranger.nearest(to: drop.origin, size: tablet.size,
+                                                                  hosts: hosts) { commit(dock) }
+                        })
+                    .position(x: center.x + (dragged.midX - bounds.midX) * scale,
+                              y: center.y + (dragged.midY - bounds.midY) * scale)
+            }
+            .frame(width: proxy.size.width, height: proxy.size.height)
+            .coordinateSpace(name: "screenArrangement")
+        }
+        .frame(height: 200)
+        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+        .clipped()
+    }
+
+    private func tile(_ title: String, bounds: CGRect, scale: CGFloat, tablet: Bool) -> some View {
+        Text(title)
+            .font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.65)
+            .padding(3)
+            .frame(width: max(1, bounds.width * scale), height: max(1, bounds.height * scale))
+            .background(tablet ? Color.accentColor.opacity(0.25) : Color.secondary.opacity(0.18),
+                        in: RoundedRectangle(cornerRadius: 4))
+            .overlay(RoundedRectangle(cornerRadius: 4)
+                .strokeBorder(tablet ? Color.accentColor : Color.secondary, lineWidth: tablet ? 2 : 1))
+            .contentShape(Rectangle())
+    }
+}

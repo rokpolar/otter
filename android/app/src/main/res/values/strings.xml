@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Otter</string>
+    <string name="app_tagline">USB display for Mac, Windows and Ubuntu</string>
+    <string name="waiting">Waiting for computer…</string>
+    <string name="connected">Preparing screen sharing…</string>
+    <string name="streaming">Streaming</string>
+    <string name="error">Connection error</string>
+    <string name="settings">Settings</string>
+    <string name="settings_title">Stream Settings</string>
+    <string name="settings_note">Changes apply on the next connection.</string>
+    <string name="section_resolution">Resolution</string>
+    <string name="res_native">Tablet native</string>
+    <string name="section_fps">Frame rate</string>
+    <string name="fps_30">30 fps — saves battery</string>
+    <string name="fps_60">60 fps — smoothest</string>
+    <string name="section_quality">Quality (bitrate)</string>
+    <string name="quality_low">8 Mbps — lower latency</string>
+    <string name="quality_mid">18 Mbps — balanced</string>
+    <string name="quality_high">30 Mbps — sharpest</string>
+    <string name="section_touch">Touch &amp; pen input</string>
+    <string name="touch_note">Sends taps and pen input to your computer. On Mac, grant Otter the Accessibility permission. Other hosts use pointer input.</string>
+    <string name="touch_all">Pen and finger</string>
+    <string name="touch_stylus">Pen only — rejects palm touches</string>
+    <string name="touch_off">Off — display only</string>
+    <string name="ink_preview">Instant ink preview</string>
+    <string name="ink_preview_note">Draws pen strokes locally the moment you write, hiding USB latency. Pinch with two fingers to zoom in for precise writing.</string>
+    <string name="section_overlay">Overlay</string>
+    <string name="show_stats">Show connection stats while streaming</string>
+    <string name="howto_title">How to connect</string>
+    <string name="howto_step1">1. Connect the USB cable to your computer</string>
+    <string name="howto_step2">2. Open Sidecar in Otter on your computer</string>
+    <string name="howto_step3">3. Choose extend or mirror on your computer</string>
+    <string name="current_config">%1$s · %2$d fps · %3$d Mbps</string>
+    <string name="sidecar_title">Sidecar</string>
+    <string name="back">Back</string>
+</resources>

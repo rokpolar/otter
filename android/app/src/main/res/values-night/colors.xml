@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg_dark">#161618</color>
+    <color name="bg_card">#222225</color>
+    <color name="bg_card_stroke">#45454C</color>
+    <color name="accent">#9CCAFF</color>
+    <color name="accent_dim">#153D66</color>
+    <color name="text_primary">#F5F5F7</color>
+    <color name="text_secondary">#BBBCC5</color>
+    <color name="dot_waiting">#BBBCC5</color>
+    <color name="dot_connected">#FFD27D</color>
+    <color name="dot_streaming">#7AD58C</color>
+    <color name="launcher_bg">#0066CC</color>
+</resources>

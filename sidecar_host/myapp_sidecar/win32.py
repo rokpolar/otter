@@ -1,0 +1,101 @@
+"""Windows ABI declarations and named flags used by display and pointer I/O."""
+
+import ctypes as C
+from ctypes import wintypes as W
+
+ENUM_CURRENT_SETTINGS = 0xFFFFFFFF
+ENUM_REGISTRY_SETTINGS = 0xFFFFFFFE
+DISPLAY_ATTACHED = 1
+DISPLAY_PRIMARY = 4
+DISPLAY_MIRROR = 8
+DM_DISPLAY_GEOMETRY = 0x20 | 0x80000 | 0x100000
+CDS_TEST = 2
+MOUSE_MOVE = 1
+MOUSE_LEFT_DOWN = 2
+MOUSE_LEFT_UP = 4
+MOUSE_ABSOLUTE = 0x8000
+MOUSE_VIRTUAL_DESKTOP = 0x4000
+
+
+class POINT(C.Structure):
+    _fields_ = [("x", W.LONG), ("y", W.LONG)]
+
+
+class DEVMODE(C.Structure):
+    _fields_ = [
+        ("name", W.WCHAR * 32),
+        ("spec", W.WORD),
+        ("driver", W.WORD),
+        ("size", W.WORD),
+        ("extra", W.WORD),
+        ("fields", W.DWORD),
+        ("position", POINT),
+        ("orientation", W.DWORD),
+        ("fixed", W.DWORD),
+        ("color", W.SHORT),
+        ("duplex", W.SHORT),
+        ("y_resolution", W.SHORT),
+        ("tt", W.SHORT),
+        ("collate", W.SHORT),
+        ("form", W.WCHAR * 32),
+        ("dpi", W.WORD),
+        ("bits", W.DWORD),
+        ("width", W.DWORD),
+        ("height", W.DWORD),
+        ("flags", W.DWORD),
+        ("frequency", W.DWORD),
+        ("icm", W.DWORD),
+        ("intent", W.DWORD),
+        ("media", W.DWORD),
+        ("dither", W.DWORD),
+        ("reserved1", W.DWORD),
+        ("reserved2", W.DWORD),
+        ("pan_width", W.DWORD),
+        ("pan_height", W.DWORD),
+    ]
+
+
+class DEVICE(C.Structure):
+    _fields_ = [
+        ("size", W.DWORD),
+        ("name", W.WCHAR * 32),
+        ("description", W.WCHAR * 128),
+        ("flags", W.DWORD),
+        ("id", W.WCHAR * 128),
+        ("key", W.WCHAR * 128),
+    ]
+
+
+class MOUSE(C.Structure):
+    _fields_ = [
+        ("dx", W.LONG),
+        ("dy", W.LONG),
+        ("data", W.DWORD),
+        ("flags", W.DWORD),
+        ("time", W.DWORD),
+        ("extra", C.c_size_t),
+    ]
+
+
+class INPUT(C.Structure):
+    _fields_ = [("type", W.DWORD), ("mouse", MOUSE)]
+
+
+def load_user32():
+    user = C.WinDLL("user32", use_last_error=True)
+    user.EnumDisplayDevicesW.argtypes = [W.LPCWSTR, W.DWORD, C.POINTER(DEVICE), W.DWORD]
+    user.EnumDisplaySettingsW.argtypes = [W.LPCWSTR, W.DWORD, C.POINTER(DEVMODE)]
+    user.ChangeDisplaySettingsExW.argtypes = [
+        W.LPCWSTR,
+        C.POINTER(DEVMODE),
+        W.HWND,
+        W.DWORD,
+        C.c_void_p,
+    ]
+    user.ChangeDisplaySettingsExW.restype = W.LONG
+    user.SendInput.argtypes = [W.UINT, C.POINTER(INPUT), C.c_int]
+    try:
+        user.SetProcessDpiAwarenessContext(C.c_void_p(-4))
+    except AttributeError:
+        pass
+    return user

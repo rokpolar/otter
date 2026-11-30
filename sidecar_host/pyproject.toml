@@ -1,0 +1,22 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "myapp-sidecar-host"
+version = "1.0.0"
+description = "USB Android display host for MyApp on Windows and Ubuntu"
+requires-python = ">=3.10"
+
+[project.scripts]
+myapp-sidecar-host = "myapp_sidecar.cli:main"
+
+[tool.setuptools]
+packages = ["myapp_sidecar"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["F", "I"]

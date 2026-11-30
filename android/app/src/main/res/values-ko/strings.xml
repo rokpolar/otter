@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Otter</string>
+    <string name="app_tagline">Mac·Windows·Ubuntu용 USB 디스플레이</string>
+    <string name="waiting">컴퓨터 연결 대기 중…</string>
+    <string name="connected">화면 공유 준비 중…</string>
+    <string name="streaming">스트리밍 중</string>
+    <string name="error">연결 오류</string>
+    <string name="settings">설정</string>
+    <string name="settings_title">스트림 설정</string>
+    <string name="settings_note">설정은 다음 연결부터 적용됩니다.</string>
+    <string name="section_resolution">해상도</string>
+    <string name="res_native">태블릿 기본 해상도</string>
+    <string name="section_fps">프레임</string>
+    <string name="fps_30">30 fps — 배터리 절약</string>
+    <string name="fps_60">60 fps — 가장 부드러움</string>
+    <string name="section_quality">화질 (비트레이트)</string>
+    <string name="quality_low">8 Mbps — 낮은 지연</string>
+    <string name="quality_mid">18 Mbps — 균형</string>
+    <string name="quality_high">30 Mbps — 최고 화질</string>
+    <string name="section_touch">터치·펜 입력</string>
+    <string name="touch_note">탭과 펜 입력을 컴퓨터로 전달합니다. Mac은 손쉬운 사용 권한이 필요하며, 다른 호스트는 포인터 입력으로 동작합니다.</string>
+    <string name="touch_all">펜 + 손가락</string>
+    <string name="touch_stylus">펜 전용 — 손바닥 터치 무시</string>
+    <string name="touch_off">끄기 — 화면 표시만</string>
+    <string name="ink_preview">즉시 잉크 미리보기</string>
+    <string name="ink_preview_note">펜을 대는 순간 획을 바로 그려 USB 지연을 감춥니다. 두 손가락으로 핀치하면 확대해서 정밀하게 필기할 수 있습니다.</string>
+    <string name="section_overlay">오버레이</string>
+    <string name="show_stats">스트리밍 중 연결 상태 표시</string>
+    <string name="howto_title">연결 방법</string>
+    <string name="howto_step1">1. USB 케이블로 컴퓨터와 연결하세요</string>
+    <string name="howto_step2">2. 컴퓨터의 Otter에서 사이드카를 여세요</string>
+    <string name="howto_step3">3. 컴퓨터에서 화면 확장 또는 미러링을 선택하세요</string>
+    <string name="current_config">%1$s · %2$d fps · %3$d Mbps</string>
+    <string name="sidecar_title">사이드카</string>
+    <string name="back">뒤로</string>
+</resources>

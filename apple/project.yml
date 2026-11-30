@@ -1,0 +1,30 @@
+name: Otter
+options:
+  deploymentTarget:
+    macOS: "14.0"
+packages:
+  SidecarHost:
+    path: Packages/SidecarHost
+targets:
+  Otter:
+    type: application
+    platform: macOS
+    sources:
+      - App/macOS/MyAppMain.swift
+      - path: Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      - path: Resources/MyApp.icns
+        buildPhase: resources
+    dependencies:
+      - package: SidecarHost
+    settings:
+      PRODUCT_BUNDLE_IDENTIFIER: com.rokpolar.myapp
+      ENABLE_HARDENED_RUNTIME: YES
+      ENABLE_APP_SANDBOX: NO
+      MARKETING_VERSION: "1.1.0"
+      CURRENT_PROJECT_VERSION: "2"
+    info:
+      path: Generated/Info.plist
+      properties:
+        CFBundleIconFile: MyApp.icns
+        NSScreenCaptureUsageDescription: 태블릿에 표시할 화면을 캡처합니다.
