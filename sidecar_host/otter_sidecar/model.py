@@ -2,12 +2,26 @@ from dataclasses import dataclass
 
 from .i18n import _
 
+# fit1920 (the default): 1920 wide at the tablet's own aspect ratio, so no black bars. Full
+# tablet resolution such as 3200x2000 holds macOS capture to about 41 fps (docs/BENCHMARKS.md
+# section 8) and gives the software encoders on Windows and Ubuntu 2.8x the pixels.
+# Same rule as ResolutionChoice.fit1920 on macOS.
+RESOLUTIONS = ("fit1920", "followTablet", "1920x1200", "1600x1000", "1280x800")
+
+
+def fit_width(width, height, target):
+    """The tablet's size scaled to `target` wide, never upscaled; height even, 640..2400."""
+    if width <= target:
+        return width, height
+    scaled = round(height * target / width)
+    return target, max(640, min(2400, scaled)) & ~1
+
 
 @dataclass(frozen=True)
 class Options:
     mode: str = "extend"
     position: str = "right"
-    resolution: str = "followTablet"
+    resolution: str = "fit1920"
     fps: int = 0
     bitrate: int = 0
     serial: str = ""
@@ -26,7 +40,7 @@ class Options:
             "below",
         ):
             raise ValueError(_("Unsupported screen mode or position."))
-        if result.resolution not in ("followTablet", "1920x1200", "1600x1000", "1280x800"):
+        if result.resolution not in RESOLUTIONS:
             raise ValueError(_("Unsupported resolution."))
         if type(result.fps) is not int or result.fps not in (0, 30, 60):
             raise ValueError(_("Choose Follow tablet, 30 or 60 fps for the frame rate."))
@@ -44,7 +58,9 @@ class Options:
         # 1..8192, the encoder path supports 640..3840 x 640..2400.
         width = 1920 if hello.width < 640 else min(hello.width, 3840)
         height = 1200 if hello.height < 640 else min(hello.height, 2400)
-        if self.resolution != "followTablet":
+        if self.resolution == "fit1920":
+            width, height = fit_width(width, height, 1920)
+        elif self.resolution != "followTablet":
             width, height = map(int, self.resolution.split("x"))
         return Video(
             width & ~1, height & ~1, self.fps or min(hello.fps, 60), self.bitrate or hello.bitrate

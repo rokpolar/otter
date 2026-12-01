@@ -22,6 +22,8 @@ enum TransportMode: String, CaseIterable, Identifiable {
 }
 
 enum ResolutionChoice: String, CaseIterable, Identifiable {
+    /// The default: 1920 wide at the tablet's aspect ratio. Same rule as otter_sidecar/model.py.
+    case fit1920
     case followTablet
     case p1920
     case p1600
@@ -31,6 +33,7 @@ enum ResolutionChoice: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
+        case .fit1920: return L("1920 wide (tablet ratio)")
         case .followTablet: return L("Follow tablet")
         case .p1920: return "1920 × 1200"
         case .p1600: return "1600 × 1000"
@@ -40,7 +43,7 @@ enum ResolutionChoice: String, CaseIterable, Identifiable {
 
     var size: (Int, Int)? {
         switch self {
-        case .followTablet: return nil
+        case .fit1920, .followTablet: return nil
         case .p1920: return (1920, 1200)
         case .p1600: return (1600, 1000)
         case .p1280: return (1280, 800)
@@ -164,12 +167,21 @@ struct StreamPreferences {
     var mode: DisplayMode = .extend
     var displayScale: DisplayScale = .standard
 
+    /// The tablet's size scaled to `target` wide, never upscaled; height even, 640...2400.
+    /// 3200x2000 at full size holds macOS capture to about 41 fps (docs/BENCHMARKS.md section 8).
+    static func fitWidth(_ width: Int, _ height: Int, to target: Int) -> (Int, Int) {
+        guard width > target else { return (width, height) }
+        let scaled = Int((Double(height) * Double(target) / Double(width)).rounded())
+        return (target, min(2400, max(640, scaled)) & ~1)
+    }
+
     func resolve(tabletWidth: Int, tabletHeight: Int, tabletFps: Int, tabletBitrate: Int) -> (
         width: Int, height: Int, fps: Int, bitrate: Int
     ) {
-        let size = resolution.size
-        let width = size?.0 ?? tabletWidth
-        let height = size?.1 ?? tabletHeight
+        let size =
+            resolution == .fit1920
+            ? Self.fitWidth(tabletWidth, tabletHeight, to: 1920) : resolution.size ?? (tabletWidth, tabletHeight)
+        let (width, height) = size
         return (
             width,
             height,

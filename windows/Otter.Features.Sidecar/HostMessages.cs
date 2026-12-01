@@ -5,7 +5,7 @@ namespace Otter.Features.Sidecar;
 public sealed record SidecarOptions(
     [property: JsonPropertyName("mode")] string Mode = "extend",
     [property: JsonPropertyName("position")] string Position = "right",
-    [property: JsonPropertyName("resolution")] string Resolution = "followTablet",
+    [property: JsonPropertyName("resolution")] string Resolution = "fit1920",
     [property: JsonPropertyName("fps")] int Fps = 0,
     [property: JsonPropertyName("bitrate")] int Bitrate = 0,
     [property: JsonPropertyName("input_enabled")] bool InputEnabled = true);

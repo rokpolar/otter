@@ -45,7 +45,7 @@
                 <StackPanel>
                     <TextBlock Text="{DynamicResource Str.Resolution}" Margin="0,0,0,8"/>
                     <ComboBox x:Name="Resolution" SelectedIndex="0" SelectionChanged="SettingsChanged" AutomationProperties.Name="{DynamicResource Str.Resolution}">
-                        <ComboBoxItem Tag="followTablet" Content="{DynamicResource Str.FollowTablet}"/><ComboBoxItem Tag="1920x1200" Content="1920 × 1200"/>
+                        <ComboBoxItem Tag="fit1920" Content="{DynamicResource Str.Fit1920}"/><ComboBoxItem Tag="followTablet" Content="{DynamicResource Str.FollowTablet}"/><ComboBoxItem Tag="1920x1200" Content="1920 × 1200"/>
                         <ComboBoxItem Tag="1600x1000" Content="1600 × 1000"/><ComboBoxItem Tag="1280x800" Content="1280 × 800"/>
                     </ComboBox>
                     <TextBlock Text="{DynamicResource Str.FrameRate}" Margin="0,16,0,8"/>

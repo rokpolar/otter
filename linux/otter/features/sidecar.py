@@ -93,8 +93,14 @@ class SidecarPage(Gtk.ScrolledWindow):
         self.resolution = self._combo(
             quality,
             _("Resolution"),
-            [_("Follow tablet"), "1920 × 1200", "1600 × 1000", "1280 × 800"],
-            ["followTablet", "1920x1200", "1600x1000", "1280x800"],
+            [
+                _("1920 wide (tablet ratio)"),
+                _("Follow tablet"),
+                "1920 × 1200",
+                "1600 × 1000",
+                "1280 × 800",
+            ],
+            ["fit1920", "followTablet", "1920x1200", "1600x1000", "1280x800"],
         )
         self.fps = self._combo(
             quality, _("Frame rate"), [_("Follow tablet"), "60 fps", "30 fps"], [0, 60, 30]
