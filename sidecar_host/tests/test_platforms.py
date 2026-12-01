@@ -61,6 +61,6 @@ class RuntimeTests(unittest.TestCase):
 class PackagingTests(unittest.TestCase):
     def test_ubuntu_package_installs_every_host_module(self):
         root = Path(__file__).resolve().parents[2]
-        meson = (root / "linux/meson.build").read_text()
+        meson = (root / "linux/meson.build").read_text(encoding="utf-8")
         for module in sorted((root / "sidecar_host/otter_sidecar").glob("*.py")):
             self.assertIn(f"'../sidecar_host/otter_sidecar/{module.name}'", meson, module.name)

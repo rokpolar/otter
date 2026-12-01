@@ -33,13 +33,13 @@ class TranslationTests(unittest.TestCase):
         for path in SOURCES:
             if path.name == "i18n.py":
                 continue
-            for number, line in enumerate(path.read_text().splitlines(), 1):
+            for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
                 self.assertIsNone(HANGUL.search(line), f"{path.name}:{number}: {line.strip()}")
 
     def test_every_key_is_translated_and_every_translation_is_used(self):
         used = set()
         for path in SOURCES:
-            used.update(translated_keys(ast.parse(path.read_text())))
+            used.update(translated_keys(ast.parse(path.read_text(encoding="utf-8"))))
         used.update(TITLES.values())
         for language, catalog in i18n.CATALOGS.items():
             self.assertEqual(sorted(used - catalog.keys()), [], f"missing in {language}")
@@ -49,7 +49,7 @@ class TranslationTests(unittest.TestCase):
 
     def test_underscore_is_never_rebound_where_it_translates(self):
         for path in SOURCES:
-            tree = ast.parse(path.read_text())
+            tree = ast.parse(path.read_text(encoding="utf-8"))
             if not any(True for _key in translated_keys(tree)):
                 continue
             for node in ast.walk(tree):
@@ -111,7 +111,7 @@ class WindowsStringsTests(unittest.TestCase):
         ]
         used = set()
         for path in sources:
-            text = path.read_text()
+            text = path.read_text(encoding="utf-8")
             self.assertIsNone(HANGUL.search(text), path.relative_to(ROOT))
             used.update(re.findall(r"DynamicResource (Str\.\w+)", text))
             # Strings.Get("Str.X") and conditional keys such as _active ? "Str.Pause" : "Str.Resume"
