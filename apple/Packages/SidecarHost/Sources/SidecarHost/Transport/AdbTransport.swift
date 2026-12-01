@@ -35,7 +35,7 @@ final class AdbTransport: StreamTransport {
     static func listDevices(adbPath: String) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: adbPath)
-        process.arguments = ["devices"]
+        process.arguments = ["devices", "-l"]
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
@@ -196,8 +196,9 @@ enum AdbLocator {
     }
 }
 
-/// Parses `adb devices` with the same rules as sidecar_host/otter_sidecar/adb.py: only USB
-/// devices in the `device` state count; emulators and network targets (`host:port`) are ignored.
+/// Parses `adb devices -l` with the same rules as sidecar_host/otter_sidecar/adb.py: only devices
+/// in the `device` state on a USB port (`usb:` field) count. Wireless debugging (`ip:port` or an
+/// mDNS `._adb-tls-connect._tcp` name), network targets and emulators are ignored.
 struct AdbDeviceList {
     enum Selection: Equatable {
         case none
@@ -212,7 +213,9 @@ struct AdbDeviceList {
             let fields = line.split(whereSeparator: { $0 == " " || $0 == "\t" })
             guard fields.count >= 2, fields[1] == "device", !line.hasPrefix("*") else { return nil }
             let serial = String(fields[0])
-            guard !serial.contains(":"), !serial.hasPrefix("emulator-") else { return nil }
+            guard !serial.contains(":"), !serial.contains("._"), !serial.hasPrefix("emulator-"),
+                fields.dropFirst(2).contains(where: { $0.hasPrefix("usb:") })
+            else { return nil }
             return serial
         }
     }

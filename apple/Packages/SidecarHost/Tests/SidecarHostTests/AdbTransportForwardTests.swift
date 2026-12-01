@@ -44,7 +44,7 @@ final class AdbTransportForwardTests: XCTestCase {
             #!/bin/sh
             echo "$*" >> '\(log.path)'
             case "$*" in
-              devices) printf 'List of devices attached\\nUSB123\\tdevice\\n' ;;
+              "devices -l") printf 'List of devices attached\\nUSB123\\tdevice usb:1-2 transport_id:1\\n' ;;
               "-s USB123 forward tcp:0 tcp:27183") echo \(port) ;;
             esac
             """.write(to: adb, atomically: true, encoding: .utf8)
