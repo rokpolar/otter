@@ -34,6 +34,17 @@ u8  body[length - 1]
 
 대괄호 필드는 선택 필드입니다. 수신 측은 없으면 기본값(fps 60, 18 Mbps, 기울기 0)을 사용하고,
 알 수 없는 추가 후행 바이트가 있어도 실패하지 않아야 합니다. FRAME은 예외로, 후행 바이트가 있으면 손상 패킷입니다.
+CONFIG의 선택 필드 묶음(10바이트)은 전부 있거나 전부 없는 것으로 처리합니다. 10바이트보다 짧으면 무시합니다.
+
+**값 범위**
+
+| 필드 | 규칙 |
+| --- | --- |
+| 길이 | 1..4 MiB. 벗어나면 본문을 읽기 전에 거부합니다. |
+| HELLO width·height | 각각 1..8192. 벗어나면 거부합니다. 호스트는 받은 크기를 인코더 지원 범위에 맞춥니다(640 미만이면 1920×1200 기본값, 3840×2400 초과는 상한으로). macOS와 Python 호스트가 같은 규칙을 씁니다. |
+| HELLO fps·bitrate | 15..120 fps, 2..100 Mbps 밖이면 기본값(60, 18)을 씁니다. |
+| TOUCH action·tool | action 0..3, tool 0..2 밖이면 거부합니다. |
+| FRAME | NAL 개수 1 이상, 각 NAL 길이 1 이상. 본문을 넘거나 남으면 거부합니다. |
 
 ## 확장 규칙
 
@@ -44,6 +55,20 @@ u8  body[length - 1]
 3. 새 기능은 선택 패킷으로 추가합니다. 0x10–0x3F는 세션 제어(능력 교환 CAPS 등) 용도로 예약합니다.
 4. 선택 패킷 처리에 실패해도 영상 세션을 끊지 않습니다.
 
+## 공통 테스트 벡터
+
+`protocol/vectors/v1.json`이 위 규칙의 기계 판독 버전입니다. 세 구현이 같은 파일을 읽습니다.
+
+| 구현 | 확인하는 것 | 테스트 |
+| --- | --- | --- |
+| Python 호스트(Ubuntu·Windows) | 패킷 경계, HELLO·TOUCH 파싱, CONFIG·FRAME 직렬화 | `sidecar_host/tests/test_vectors.py` |
+| macOS 호스트 | 패킷 경계, HELLO·TOUCH 파싱, CONFIG·FRAME 직렬화 | `ProtocolVectorsTests`(CI에서 실행) |
+| Android | 패킷 경계, CONFIG·FRAME 파싱, HELLO 직렬화 | `ProtocolVectorsTest` |
+
+`"canonical": true` 항목은 보내는 쪽이 정확히 그 바이트를 만들어야 합니다. 받는 쪽만 있는 항목은 파싱 결과만 확인합니다.
+규칙을 바꾸면 `protocol/vectors/generate.py`를 고치고 `python3 protocol/vectors/generate.py`로 파일을 다시 만든 뒤,
+세 구현의 테스트를 함께 통과시킵니다.
+
 ## 검증 범위
 
 | 항목 | 테스트 |
@@ -53,4 +78,3 @@ u8  body[length - 1]
 | FRAME 손상 패킷 거부 | `ProtocolTest`(Android) |
 | 읽기 취소 | `ProtocolCancellationTests`(macOS) |
 
-세 구현이 공유하는 테스트 벡터 파일은 아직 없습니다. 로드맵 P1 항목입니다.

@@ -69,10 +69,20 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
+
+    testOptions {
+        unitTests.all {
+            val vectors = rootProject.file("../protocol/vectors/v1.json")
+            it.inputs.file(vectors)
+            it.systemProperty("otter.vectors", vectors.path)
+        }
+    }
 }
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    // android.jar's org.json is a stub in JVM unit tests; this is the real implementation.
+    testImplementation("org.json:json:20240303")
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.appcompat:appcompat:1.7.0")
     implementation("com.google.android.material:material:1.12.0")

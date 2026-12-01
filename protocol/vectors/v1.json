@@ -1,0 +1,331 @@
+{
+  "version": 1,
+  "packets": [
+    {
+      "name": "unknown type is returned and stream stays aligned",
+      "stream": "030000007f0102020000000409",
+      "expect": [
+        {
+          "type": 127,
+          "bodyLength": 2
+        },
+        {
+          "type": 4,
+          "bodyLength": 1
+        }
+      ],
+      "end": "eof"
+    },
+    {
+      "name": "zero length is rejected",
+      "stream": "00000000",
+      "expect": [],
+      "end": "reject"
+    },
+    {
+      "name": "length above 4 MiB is rejected before reading the body",
+      "stream": "01004000",
+      "expect": [],
+      "end": "reject"
+    },
+    {
+      "name": "length of exactly 4 MiB is accepted",
+      "stream": "000040007f",
+      "padZeros": 4194303,
+      "expect": [
+        {
+          "type": 127,
+          "bodyLength": 4194303
+        }
+      ],
+      "end": "eof"
+    },
+    {
+      "name": "type-only packet has an empty body",
+      "stream": "010000007f",
+      "expect": [
+        {
+          "type": 127,
+          "bodyLength": 0
+        }
+      ],
+      "end": "eof"
+    },
+    {
+      "name": "truncated body ends the stream",
+      "stream": "05000000040000",
+      "expect": [],
+      "end": "eof"
+    }
+  ],
+  "hello": [
+    {
+      "name": "full 18-byte hello",
+      "body": "010080070000b0040000400100001e001200",
+      "expect": {
+        "width": 1920,
+        "height": 1200,
+        "density": 320,
+        "fps": 30,
+        "bitrate": 18
+      },
+      "canonical": true
+    },
+    {
+      "name": "14-byte hello uses default fps and bitrate",
+      "body": "010080070000b004000040010000",
+      "expect": {
+        "width": 1920,
+        "height": 1200,
+        "density": 320,
+        "fps": 60,
+        "bitrate": 18
+      }
+    },
+    {
+      "name": "unknown trailing bytes are ignored",
+      "body": "010080070000b0040000400100001e001200ffff",
+      "expect": {
+        "width": 1920,
+        "height": 1200,
+        "density": 320,
+        "fps": 30,
+        "bitrate": 18
+      }
+    },
+    {
+      "name": "13 bytes is rejected",
+      "body": "010080070000b0040000400100",
+      "expect": null
+    },
+    {
+      "name": "version 2 is rejected",
+      "body": "020080070000b0040000400100001e001200",
+      "expect": null
+    },
+    {
+      "name": "smallest dimensions accepted",
+      "body": "01000100000001000000400100001e001200",
+      "expect": {
+        "width": 1,
+        "height": 1,
+        "density": 320,
+        "fps": 30,
+        "bitrate": 18
+      }
+    },
+    {
+      "name": "largest dimensions accepted",
+      "body": "01000020000000200000400100001e001200",
+      "expect": {
+        "width": 8192,
+        "height": 8192,
+        "density": 320,
+        "fps": 30,
+        "bitrate": 18
+      }
+    },
+    {
+      "name": "zero width is rejected",
+      "body": "010000000000b0040000400100001e001200",
+      "expect": null
+    },
+    {
+      "name": "height above 8192 is rejected",
+      "body": "01008007000001200000400100001e001200",
+      "expect": null
+    },
+    {
+      "name": "fps outside 15-120 falls back to 60",
+      "body": "010080070000b004000040010000c8001200",
+      "expect": {
+        "width": 1920,
+        "height": 1200,
+        "density": 320,
+        "fps": 60,
+        "bitrate": 18
+      }
+    },
+    {
+      "name": "bitrate outside 2-100 falls back to 18",
+      "body": "010080070000b0040000400100001e000100",
+      "expect": {
+        "width": 1920,
+        "height": 1200,
+        "density": 320,
+        "fps": 30,
+        "bitrate": 18
+      }
+    }
+  ],
+  "config": [
+    {
+      "name": "config with size and fps",
+      "body": "040067640028020068ee80070000b00400001e00",
+      "expect": {
+        "sps": "67640028",
+        "pps": "68ee",
+        "width": 1920,
+        "height": 1200,
+        "fps": 30
+      },
+      "canonical": true
+    },
+    {
+      "name": "config without the optional block",
+      "body": "040067640028020068ee",
+      "expect": {
+        "sps": "67640028",
+        "pps": "68ee",
+        "width": null,
+        "height": null,
+        "fps": null
+      }
+    },
+    {
+      "name": "partial optional block is ignored",
+      "body": "040067640028020068ee80070000",
+      "expect": {
+        "sps": "67640028",
+        "pps": "68ee",
+        "width": null,
+        "height": null,
+        "fps": null
+      }
+    },
+    {
+      "name": "unknown bytes after the optional block are ignored",
+      "body": "040067640028020068ee80070000b00400001e00ff",
+      "expect": {
+        "sps": "67640028",
+        "pps": "68ee",
+        "width": 1920,
+        "height": 1200,
+        "fps": 30
+      }
+    },
+    {
+      "name": "sps length past the body is rejected",
+      "body": "090067640028",
+      "expect": null
+    },
+    {
+      "name": "body shorter than two lengths is rejected",
+      "body": "040067",
+      "expect": null
+    }
+  ],
+  "frame": [
+    {
+      "name": "keyframe with two NALs",
+      "body": "40e201000000000001020003000000658884020000000601",
+      "expect": {
+        "pts": 123456,
+        "keyframe": true,
+        "nals": [
+          "658884",
+          "0601"
+        ]
+      },
+      "canonical": true
+    },
+    {
+      "name": "non-key frame",
+      "body": "40e201000000000000010002000000419a",
+      "expect": {
+        "pts": 123456,
+        "keyframe": false,
+        "nals": [
+          "419a"
+        ]
+      },
+      "canonical": true
+    },
+    {
+      "name": "body shorter than the header is rejected",
+      "body": "40e20100000000000100",
+      "expect": null
+    },
+    {
+      "name": "zero NAL count is rejected",
+      "body": "40e2010000000000010000",
+      "expect": null
+    },
+    {
+      "name": "empty NAL is rejected",
+      "body": "40e201000000000001010000000000",
+      "expect": null
+    },
+    {
+      "name": "NAL longer than the body is rejected",
+      "body": "40e2010000000000010100030000006588",
+      "expect": null
+    },
+    {
+      "name": "trailing bytes are rejected",
+      "body": "40e20100000000000101000300000065888400",
+      "expect": null
+    },
+    {
+      "name": "NAL count above the body is rejected",
+      "body": "40e201000000000001020003000000658884",
+      "expect": null
+    }
+  ],
+  "touch": [
+    {
+      "name": "pen move with tilt",
+      "body": "0101ffff00800080c07f",
+      "expect": {
+        "action": 1,
+        "tool": 1,
+        "x": 65535,
+        "y": 32768,
+        "pressure": 32768,
+        "tiltX": -64,
+        "tiltY": 127
+      }
+    },
+    {
+      "name": "8-byte touch has zero tilt",
+      "body": "0101ffff00800080",
+      "expect": {
+        "action": 1,
+        "tool": 1,
+        "x": 65535,
+        "y": 32768,
+        "pressure": 32768,
+        "tiltX": 0,
+        "tiltY": 0
+      }
+    },
+    {
+      "name": "unknown trailing bytes are ignored",
+      "body": "0101ffff00800080c07fff",
+      "expect": {
+        "action": 1,
+        "tool": 1,
+        "x": 65535,
+        "y": 32768,
+        "pressure": 32768,
+        "tiltX": -64,
+        "tiltY": 127
+      }
+    },
+    {
+      "name": "7 bytes is rejected",
+      "body": "0101ffff008000",
+      "expect": null
+    },
+    {
+      "name": "action 4 is rejected",
+      "body": "0401ffff00800080c07f",
+      "expect": null
+    },
+    {
+      "name": "tool 3 is rejected",
+      "body": "0103ffff00800080c07f",
+      "expect": null
+    }
+  ]
+}

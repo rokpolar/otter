@@ -54,7 +54,7 @@ class Hello:
         version, width, height, _density = struct.unpack_from("<HIII", body)
         if version != 1:
             raise ValueError("태블릿 앱의 프로토콜 버전을 지원하지 않아요.")
-        if not 640 <= width <= 3840 or not 640 <= height <= 2400:
+        if not 1 <= width <= 8192 or not 1 <= height <= 8192:
             raise ValueError("태블릿 해상도가 지원 범위를 벗어났어요.")
         fps, bitrate = struct.unpack_from("<HH", body, 14) if len(body) >= 18 else (60, 18)
         return cls(
