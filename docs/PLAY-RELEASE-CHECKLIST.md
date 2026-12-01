@@ -15,7 +15,7 @@
 | Play 앱 서명 | ❓ | Play Console에서 등록 필요 |
 | targetSdk / compileSdk | ✅ | 36 / 36, minSdk 29. 제출 시점의 Play 대상 API 요건 재확인 필요 |
 | 코드 축소(R8) | ✅ | 꺼져 있음. 의존성이 적어 필수는 아님 |
-| Lint | ⚠️ | 오류 0, 경고 24(DataExtractionRules, UseKtx, HardcodedText 등) |
+| Lint | ✅ | 오류 0, 경고 0. 의도적으로 끈 항목은 `android/app/lint.xml`에 사유와 함께 기록 |
 
 `android/secrets.properties` 형식:
 
@@ -44,7 +44,7 @@ CI 서명에 필요한 저장소 Secrets:
 | 소켓 노출 | ✅ | `127.0.0.1`에만 바인드하고 루프백이 아닌 연결은 거부 |
 | USB 사용자 동의 | ✅ | AOA는 Android 시스템 액세서리 대화상자, ADB는 USB 디버깅 승인 대화상자 사용 |
 | AOA 식별 문자열 | ✅ | 설명 `Otter USB Display`, URI 없음(이번 수정) |
-| 백업 | ✅ | `allowBackup=false`. `dataExtractionRules` 미지정 경고는 정리 권장 |
+| 백업 | ✅ | `allowBackup=false`(API 29–30)와 모든 항목을 제외한 `dataExtractionRules`(API 31+). 설정은 기기 밖으로 나가지 않음 |
 | 자격 증명 저장 | ✅ | 저장하는 자격 증명 없음 |
 
 ## 정책·스토어 등록 정보
