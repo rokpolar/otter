@@ -2,6 +2,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 from pathlib import Path
 
 from .i18n import _
@@ -45,6 +46,19 @@ def run(args, timeout=8):
     )
 
 
+def is_usb(row):
+    """True for an `adb devices -l` row attached over USB.
+
+    adb names the USB port (`usb:1-2`) on macOS and Linux, so it is required there. Windows adb
+    leaves it out, so there the serial decides: wireless debugging shows `ip:port` or an mDNS
+    name such as `adb-XYZ._adb-tls-connect._tcp`.
+    """
+    serial = row[0]
+    if ":" in serial or "._" in serial or serial.startswith("emulator-"):
+        return False
+    return sys.platform == "win32" or any(field.startswith("usb:") for field in row[2:])
+
+
 class AdbConnection:
     def __init__(self, serial=""):
         self.adb = executable("adb")
@@ -60,8 +74,9 @@ class AdbConnection:
                 for line in result.stdout.splitlines()[1:]
                 if len(line.split()) >= 2 and not line.startswith("*")
             ]
-            # Never connect to an arbitrary network adb target or emulator.
-            rows = [row for row in rows if ":" not in row[0] and not row[0].startswith("emulator-")]
+            # Only a tablet on the USB cable shares the screen: never wireless debugging,
+            # a network adb target or an emulator.
+            rows = [row for row in rows if is_usb(row)]
             if self.serial:
                 rows = [row for row in rows if row[0] == self.serial]
             devices = [row[0] for row in rows if row[1] == "device"]
