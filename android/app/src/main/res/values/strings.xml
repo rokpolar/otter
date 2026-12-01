@@ -5,6 +5,8 @@
     <string name="waiting">Waiting for computer…</string>
     <string name="connected">Preparing screen sharing…</string>
     <string name="streaming">Streaming</string>
+    <string name="cleaning_up_previous">Closing the previous connection. Check the USB connection.</string>
+    <string name="stream_stats">%1$d×%2$d · %3$d fps received · %4$.1f Mbps</string>
     <string name="settings">Settings</string>
     <string name="settings_title">Stream Settings</string>
     <string name="settings_note">Changes apply on the next connection.</string>

@@ -215,7 +215,7 @@ final class StreamSession {
         emit(state: .connected, detail: "태블릿과 화면 설정을 맞추고 있어요…")
         let (type, body) = try readPacket(from: input, isCancelled: { self.shouldStop })
         guard type == .hello, let hello = HelloMessage(data: body) else {
-            throw ProtocolError.invalidPacket
+            throw ProtocolError.unsupportedHello
         }
         guard !shouldStop else { throw CancellationError() }
 

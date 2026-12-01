@@ -5,6 +5,7 @@ import android.hardware.usb.UsbManager
 import android.util.DisplayMetrics
 import android.util.Log
 import android.view.Surface
+import androidx.annotation.StringRes
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.Executors
@@ -31,7 +32,7 @@ internal class SessionController(
 
         fun displayMetrics(): DisplayMetrics
 
-        fun showWaiting(detail: String?)
+        fun showWaiting(@StringRes detail: Int?)
 
         fun showConnected()
 
@@ -39,7 +40,7 @@ internal class SessionController(
 
         fun showStreaming()
 
-        fun showStats(label: String)
+        fun showStats(stats: StreamStats)
 
         fun reconnect()
     }
@@ -72,7 +73,7 @@ internal class SessionController(
                     host.runOnUi {
                         if (version == generation.get() && host.alive) {
                             connectionRequested = false
-                            host.showWaiting("이전 연결을 정리하고 있어요. USB 연결을 확인해 주세요.")
+                            host.showWaiting(R.string.cleaning_up_previous)
                         }
                     }
                     return@execute
@@ -195,8 +196,8 @@ internal class SessionController(
                     onRendered = { current ->
                         updateSessionUi(current) { host.showStreaming() }
                     },
-                    onStats = { current, label ->
-                        updateSessionUi(current) { host.showStats(label) }
+                    onStats = { current, stats ->
+                        updateSessionUi(current) { host.showStats(stats) }
                     },
                 )
             if (!host.alive || version != generation.get() || activeSession != null) {

@@ -15,7 +15,7 @@ final class AoaTransport: StreamTransport {
         guard !wasCancelled else { throw CancellationError() }
         let fd = Self.usbQueue.sync { aoa_usb_connect(Int32(timeout)) }
         guard fd >= 0 else {
-            throw TransportError.deviceNotFound
+            throw TransportError.accessoryNotFound
         }
         let input = FdInputStream(fd: fd)
         let output = FdOutputStream()

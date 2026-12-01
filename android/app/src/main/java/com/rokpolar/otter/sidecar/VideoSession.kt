@@ -15,7 +15,7 @@ class VideoSession(
     private val hello: HelloMessage,
     private val onConfigured: (VideoSession, Int, Int) -> Unit,
     private val onRendered: (VideoSession) -> Unit,
-    private val onStats: (VideoSession, String) -> Unit,
+    private val onStats: (VideoSession, StreamStats) -> Unit,
 ) {
     private val closed = AtomicBoolean(false)
     @Volatile
@@ -75,7 +75,7 @@ class VideoSession(
                         if (elapsed >= 2000) {
                             val fps = frames * 1000L / elapsed
                             val mbps = bytes * 8.0 / (elapsed * 1000.0)
-                            onStats(this, "${width}×$height · $fps fps 수신 · %.1f Mbps".format(mbps))
+                            onStats(this, StreamStats(width, height, fps, mbps))
                             frames = 0
                             bytes = 0
                             sampleStart = now
@@ -106,3 +106,6 @@ class VideoSession(
         } catch (_: Exception) {}
     }
 }
+
+/** Received-stream measurements over the last sample window; the UI formats them. */
+data class StreamStats(val width: Int, val height: Int, val fps: Long, val mbps: Double)

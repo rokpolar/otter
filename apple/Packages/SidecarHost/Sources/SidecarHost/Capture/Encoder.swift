@@ -285,7 +285,7 @@ enum EncoderError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .sessionCreationFailed(let s): return "VTCompressionSessionCreate failed (\(s))"
+        case .sessionCreationFailed(let s): return "H.264 인코더를 시작할 수 없어요(코드 \(s)). 해상도를 낮춰 다시 연결해 보세요."
         }
     }
 }

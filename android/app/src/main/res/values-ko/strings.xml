@@ -5,6 +5,8 @@
     <string name="waiting">컴퓨터 연결 대기 중…</string>
     <string name="connected">화면 공유 준비 중…</string>
     <string name="streaming">스트리밍 중</string>
+    <string name="cleaning_up_previous">이전 연결을 정리하고 있어요. USB 연결을 확인해 주세요.</string>
+    <string name="stream_stats">%1$d×%2$d · %3$d fps 수신 · %4$.1f Mbps</string>
     <string name="settings">설정</string>
     <string name="settings_title">스트림 설정</string>
     <string name="settings_note">설정은 다음 연결부터 적용됩니다.</string>
