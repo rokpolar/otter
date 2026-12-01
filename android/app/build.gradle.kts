@@ -1,7 +1,27 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+// Release signing is optional: without android/secrets.properties (git-ignored) or the
+// OTTER_UPLOAD_* environment variables, release APKs and AABs are built unsigned.
+val releaseSigning =
+    Properties().apply {
+        rootProject.file("secrets.properties").takeIf { it.isFile }?.inputStream()?.use(::load)
+        mapOf(
+                "storeFile" to "OTTER_UPLOAD_STORE_FILE",
+                "storePassword" to "OTTER_UPLOAD_STORE_PASSWORD",
+                "keyAlias" to "OTTER_UPLOAD_KEY_ALIAS",
+                "keyPassword" to "OTTER_UPLOAD_KEY_PASSWORD",
+            )
+            .forEach { (key, env) -> System.getenv(env)?.let { setProperty(key, it) } }
+    }
+val hasReleaseSigning =
+    listOf("storeFile", "storePassword", "keyAlias", "keyPassword").all {
+        !releaseSigning.getProperty(it).isNullOrBlank()
+    }
 
 android {
     namespace = "com.rokpolar.myapp.sidecar"
@@ -13,6 +33,23 @@ android {
         versionName = "1.1.0"
         targetSdk = 36
         minSdk = 29
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("upload") {
+                storeFile = rootProject.file(releaseSigning.getProperty("storeFile"))
+                storePassword = releaseSigning.getProperty("storePassword")
+                keyAlias = releaseSigning.getProperty("keyAlias")
+                keyPassword = releaseSigning.getProperty("keyPassword")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("upload")
+        }
     }
 
     compileOptions {
