@@ -3,6 +3,7 @@ import re
 import string
 import unittest
 from pathlib import Path
+from xml.etree import ElementTree
 
 from otter_sidecar import i18n
 from otter_sidecar import protocol as p
@@ -77,6 +78,46 @@ class TranslationTests(unittest.TestCase):
                 p.Hello.parse(body)
         finally:
             i18n.set_language(i18n.detect_language())
+
+
+class WindowsStringsTests(unittest.TestCase):
+    """The WPF app keeps its text in windows/Otter.Features.Sidecar/Strings/Strings.<lang>.xaml."""
+
+    WINDOWS = ROOT / "windows"
+    STRINGS = WINDOWS / "Otter.Features.Sidecar/Strings"
+
+    def catalog(self, language):
+        tree = ElementTree.parse(self.STRINGS / f"Strings.{language}.xaml")
+        key = "{http://schemas.microsoft.com/winfx/2006/xaml}Key"
+        return {node.get(key): node.text for node in tree.getroot()}
+
+    def test_every_language_defines_the_same_keys(self):
+        english = self.catalog("en")
+        for path in self.STRINGS.glob("Strings.*.xaml"):
+            language = path.stem.split(".")[1]
+            other = self.catalog(language)
+            self.assertEqual(sorted(other), sorted(english), language)
+            for key in english:
+                self.assertEqual(placeholders(english[key]), placeholders(other[key]), key)
+
+    def test_code_uses_only_defined_keys_and_no_inline_korean(self):
+        english = self.catalog("en")
+        sources = [
+            p
+            for p in self.WINDOWS.rglob("*")
+            if p.suffix in (".xaml", ".cs")
+            and p.parent.name != "Strings"
+            and not {"bin", "obj"} & set(p.parts)
+        ]
+        used = set()
+        for path in sources:
+            text = path.read_text()
+            self.assertIsNone(HANGUL.search(text), path.relative_to(ROOT))
+            used.update(re.findall(r"DynamicResource (Str\.\w+)", text))
+            # Strings.Get("Str.X") and conditional keys such as _active ? "Str.Pause" : "Str.Resume"
+            used.update(re.findall(r'"(Str\.\w+)"', text))
+        self.assertEqual(sorted(used - english.keys()), [])
+        self.assertEqual(sorted(english.keys() - used), [], "unused Windows strings")
 
 
 if __name__ == "__main__":

@@ -12,7 +12,7 @@ public sealed record SidecarOptions(
 
 public sealed record HostEvent(
     [property: JsonPropertyName("state")] string State = "paused",
-    [property: JsonPropertyName("title")] string Title = "일시 정지됨",
+    [property: JsonPropertyName("title")] string Title = "",
     [property: JsonPropertyName("detail")] string Detail = "",
     [property: JsonPropertyName("sequence")] long Sequence = 0,
     [property: JsonPropertyName("active")] bool? Active = null,

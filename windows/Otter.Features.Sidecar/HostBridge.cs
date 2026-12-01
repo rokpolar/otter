@@ -12,7 +12,7 @@ internal sealed class HostBridge : IAsyncDisposable
     private Process? _process;
     private bool _disposed;
     internal event Action<HostEvent>? Changed;
-    private void Error(string detail) => Changed?.Invoke(new HostEvent("error", "연결을 확인하세요", detail, Active: false));
+    private void Error(string detail) => Changed?.Invoke(new HostEvent("error", Strings.Get("Str.CheckConnection"), detail, Active: false));
 
     internal async Task SendAsync(string action, SidecarOptions? options = null)
     {
@@ -36,7 +36,7 @@ internal sealed class HostBridge : IAsyncDisposable
         }
         catch (Exception error) when (error is IOException or InvalidOperationException or Win32Exception or TimeoutException)
         {
-            Error("사이드카 실행 환경을 확인하세요. " + error.Message);
+            Error(Strings.Format("Str.RuntimeError", error.Message));
         }
         finally
         {
@@ -48,7 +48,7 @@ internal sealed class HostBridge : IAsyncDisposable
     {
         var runtime = Path.Combine(AppContext.BaseDirectory, "SidecarRuntime", "sidecar_launcher.py");
         if (!File.Exists(runtime))
-            throw new IOException("SidecarRuntime 파일이 없습니다. 앱을 다시 설치하세요.");
+            throw new IOException(Strings.Get("Str.RuntimeMissing"));
         var configured = Environment.GetEnvironmentVariable("OTTER_PYTHON");
         var candidates = string.IsNullOrWhiteSpace(configured) ? new[] { "py", "python", "python3" } : new[] { configured };
         foreach (var executable in candidates)
@@ -72,6 +72,8 @@ internal sealed class HostBridge : IAsyncDisposable
                 var info = Info(executable, prefix.Concat(new[] { "-u", runtime }));
                 info.Environment["PYTHONUTF8"] = "1";
                 info.Environment["PYTHONIOENCODING"] = "utf-8";
+                // The Python host picks its message catalog from this (otter_sidecar/i18n.py).
+                info.Environment["OTTER_LANG"] = Strings.Language;
                 var process = Process.Start(info)!;
                 _process?.Dispose();
                 _process = process;
@@ -82,7 +84,7 @@ internal sealed class HostBridge : IAsyncDisposable
             }
             catch (Win32Exception) { }
         }
-        throw new IOException("Python 3.10 이상이 필요해요. 설치 후 앱을 다시 시작하세요. OTTER_PYTHON으로 실행 파일을 지정할 수도 있어요.");
+        throw new IOException(Strings.Get("Str.PythonRequired"));
     }
 
     private static ProcessStartInfo Info(string file, IEnumerable<string> arguments)
@@ -119,12 +121,12 @@ internal sealed class HostBridge : IAsyncDisposable
                 catch (JsonException) { }
             }
             if (!_disposed && ReferenceEquals(_process, process))
-                Error("사이드카 호스트가 종료됐어요. 설치 안내를 확인하고 다시 시작하세요.");
+                Error(Strings.Get("Str.HostExited"));
         }
         catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException)
         {
             if (!_disposed)
-                Error("호스트 연결이 종료됐어요.");
+                Error(Strings.Get("Str.HostClosed"));
         }
     }
 

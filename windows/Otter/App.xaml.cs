@@ -15,7 +15,7 @@ public partial class App : Application
             try { await DesktopInstance.SendAsync("open"); }
             catch (Exception error) when (error is IOException or OperationCanceledException or UnauthorizedAccessException)
             {
-                MessageBox.Show("실행 중인 앱의 창을 열 수 없습니다.", "Otter");
+                MessageBox.Show(Otter.Features.Sidecar.Strings.Get("Str.CannotOpenRunningWindow"), "Otter");
             }
             Shutdown();
             return;

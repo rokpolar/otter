@@ -23,8 +23,14 @@ internal static class Program
             throw new InvalidOperationException("Extend mode hides arrangement");
         if (((ComboBox)page.FindName("Resolution")).Items.Count != 4)
             throw new InvalidOperationException("Resolution choices differ from Mac");
+        var languages = new[] { "en", "ko" }.Select(language =>
+            Strings.Load(language).Keys.Cast<string>().OrderBy(key => key, StringComparer.Ordinal).ToArray()).ToArray();
+        if (!languages[0].SequenceEqual(languages[1]))
+            throw new InvalidOperationException("English and Korean strings define different keys");
+        if (string.IsNullOrEmpty(((Button)page.FindName("ToggleButton")).Content as string))
+            throw new InvalidOperationException("Localized button text did not resolve");
         page.DisposeAsync().AsTask().GetAwaiter().GetResult();
         window.Close();
-        Console.WriteLine("WPF Sidecar page resources, layout and mode switching passed.");
+        Console.WriteLine("WPF Sidecar page resources, strings, layout and mode switching passed.");
     }
 }
