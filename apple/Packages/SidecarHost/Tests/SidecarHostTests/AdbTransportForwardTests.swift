@@ -16,7 +16,7 @@ final class AdbTransportForwardTests: XCTestCase {
     /// A fake adb hands out the port of a local listener: the transport must connect there
     /// (not to 27183) and remove exactly that forward on close.
     func testConnectsToTheAllocatedPortAndRemovesThatForward() throws {
-        let listener = socket(AF_INET, SOCK_STREAM, 0)
+        let listener = Darwin.socket(AF_INET, SOCK_STREAM, 0)
         XCTAssertGreaterThanOrEqual(listener, 0)
         defer { Darwin.close(listener) }
         var address = sockaddr_in()
@@ -26,11 +26,11 @@ final class AdbTransportForwardTests: XCTestCase {
         var length = socklen_t(MemoryLayout<sockaddr_in>.size)
         withUnsafeMutablePointer(to: &address) { pointer in
             pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                XCTAssertEqual(bind(listener, $0, length), 0)
-                XCTAssertEqual(getsockname(listener, $0, &length), 0)
+                XCTAssertEqual(Darwin.bind(listener, $0, length), 0)
+                XCTAssertEqual(Darwin.getsockname(listener, $0, &length), 0)
             }
         }
-        XCTAssertEqual(listen(listener, 1), 0)
+        XCTAssertEqual(Darwin.listen(listener, 1), 0)
         let port = Int(UInt16(bigEndian: address.sin_port))
         XCTAssertNotEqual(port, AdbTransport.tabletPort)
 
