@@ -25,21 +25,25 @@ final class AdbTransport: StreamTransport {
         self.adbPath = adbPath
     }
 
-    static func deviceConnected(adbPath: String = AdbLocator.path()) -> Bool {
+    /// The USB tablet chosen for this session. Every adb call targets it with `-s` so a second
+    /// device, an emulator or a network adb target can never receive the forward.
+    private var serial: String?
+
+    static func listDevices(adbPath: String) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: adbPath)
         process.arguments = ["devices"]
         let pipe = Pipe()
         process.standardOutput = pipe
-        process.standardError = Pipe()
+        process.standardError = FileHandle.nullDevice
         do {
             try process.run()
-            process.waitUntilExit()
+            // Read before waiting so a large listing cannot block on a full pipe.
             let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            let text = String(data: data, encoding: .utf8) ?? ""
-            return text.contains("\tdevice")
+            process.waitUntilExit()
+            return String(data: data, encoding: .utf8)
         } catch {
-            return false
+            return nil
         }
     }
 
@@ -47,8 +51,10 @@ final class AdbTransport: StreamTransport {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             guard !isCancelled else { throw CancellationError() }
-            if Self.deviceConnected(adbPath: adbPath) {
-                setupForward()
+            let selection = AdbDeviceList(Self.listDevices(adbPath: adbPath) ?? "").select()
+            if case .multiple = selection { throw TransportError.multipleDevices }
+            if case .single(let found) = selection {
+                setupForward(serial: found)
                 if let streams = tryOpenSocket() {
                     lock.lock()
                     guard !cancelled else {
@@ -69,30 +75,18 @@ final class AdbTransport: StreamTransport {
     }
 
     func usbLinkInfo() -> USBLinkInfo? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: adbPath)
-        process.arguments = ["get-serialno"]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            guard process.terminationStatus == 0 else { return nil }
-            let serial = String(data: data, encoding: .utf8)?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            return USBLinkInfo.read(serial: serial)
-        } catch {
-            return nil
-        }
+        lock.lock()
+        let current = serial
+        lock.unlock()
+        return USBLinkInfo.read(serial: current)
     }
 
-    private func setupForward() {
+    private func setupForward(serial found: String) {
         lock.lock()
         defer { lock.unlock() }
         guard !cancelled, !forwardActive else { return }
-        if runAdb(["forward", "tcp:\(Self.port)", "tcp:\(Self.port)"]) == 0 {
+        if runAdb(["-s", found, "forward", "tcp:\(Self.port)", "tcp:\(Self.port)"]) == 0 {
+            serial = found
             forwardActive = true
         }
     }
@@ -127,7 +121,7 @@ final class AdbTransport: StreamTransport {
         cancelled = true
         let streams = socketPair
         socketPair = nil
-        let removeForward = forwardActive
+        let removeForward = forwardActive ? serial : nil
         forwardActive = false
         lock.unlock()
         // Wake a blocking protocol read before closing its CFStream wrappers.
@@ -143,8 +137,8 @@ final class AdbTransport: StreamTransport {
         }
         streams?.0.close()
         streams?.1.close()
-        if removeForward {
-            _ = runAdb(["forward", "--remove", "tcp:\(Self.port)"])
+        if let removeForward {
+            _ = runAdb(["-s", removeForward, "forward", "--remove", "tcp:\(Self.port)"])
         }
     }
 
@@ -186,14 +180,47 @@ enum AdbLocator {
     }
 }
 
+/// Parses `adb devices` with the same rules as sidecar_host/myapp_sidecar/adb.py: only USB
+/// devices in the `device` state count; emulators and network targets (`host:port`) are ignored.
+struct AdbDeviceList {
+    enum Selection: Equatable {
+        case none
+        case single(String)
+        case multiple
+    }
+
+    let usbSerials: [String]
+
+    init(_ output: String) {
+        usbSerials = output.split(whereSeparator: \.isNewline).dropFirst().compactMap { line in
+            let fields = line.split(whereSeparator: { $0 == " " || $0 == "\t" })
+            guard fields.count >= 2, fields[1] == "device", !line.hasPrefix("*") else { return nil }
+            let serial = String(fields[0])
+            guard !serial.contains(":"), !serial.hasPrefix("emulator-") else { return nil }
+            return serial
+        }
+    }
+
+    func select() -> Selection {
+        switch usbSerials.count {
+        case 0: return .none
+        case 1: return .single(usbSerials[0])
+        default: return .multiple
+        }
+    }
+}
+
 enum TransportError: Error, LocalizedError {
     case deviceNotFound
+    case multipleDevices
     case notConnected
     case aoaFailed(String)
 
     var errorDescription: String? {
         switch self {
-        case .deviceNotFound: return "No Android device found (enable USB debugging)"
+        case .deviceNotFound: return "Android 태블릿을 찾지 못했어요. USB 디버깅을 허용했는지 확인하세요."
+        case .multipleDevices:
+            return "Android 기기가 여러 대 연결됐어요. 사용할 태블릿 한 대만 USB로 연결하세요."
         case .notConnected: return "Transport not connected"
         case .aoaFailed(let msg): return "AOA failed: \(msg)"
         }
