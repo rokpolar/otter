@@ -28,7 +28,29 @@
 | 재연결 시간 | Mac `Sidecar startup +…s` 로그 | 끊김 → 재표시 구간 미측정 |
 | 앱 시작 시간 | 없음 | |
 
-## 3. 측정 방법(제안)
+## 3. 태블릿 측정 스크립트
+
+`scripts/bench/tablet.py`는 태블릿에서 Otter를 앞으로 가져와 연결·스트리밍시킨 뒤 홈으로 보내 세션을 끊습니다. 이 과정을 반복합니다.
+모든 값은 태블릿 logcat 시계 하나로 계산하므로 컴퓨터와 태블릿 시계를 맞출 필요가 없습니다.
+
+| 열 | 구간 |
+| --- | --- |
+| Connect → first frame | `Computer connected over ADB` → `First video frame rendered` (호스트 핸드셰이크·CONFIG·인코더 시작·디코드·표시) |
+| Decoder → first frame | `Decoder configured` → `First video frame rendered` |
+| Frame interval | 앱이 10초마다 남기는 `Frame intervals: n= median= p95= max= over50ms=` (실제 표시된 프레임 사이 간격) |
+
+```bash
+# 컴퓨터에서 호스트를 '다시 시작'한 뒤
+python3 scripts/bench/tablet.py --runs 5 --seconds 25 > result.md
+```
+
+ADB 연결에서만 `Connect → first frame`이 채워집니다. AOA에서는 그 열이 비고 나머지는 측정됩니다.
+
+**도구 검증(실측값 아님, 2026-12-01):** Pixel_4a 에뮬레이터에 가짜 호스트(2340×1080 60fps 반복 영상)를 붙여 3회 실행했습니다.
+Connect → first frame은 378·87·98ms, Decoder → first frame은 212·50·48ms였고 프레임 간격 중앙값은 16.7ms였습니다.
+첫 회는 코덱이 처음 뜨는 비용이 포함돼 느립니다. 에뮬레이터 수치이므로 성능 판단에 쓰지 않습니다.
+
+## 4. 측정 방법(제안)
 
 모든 측정은 같은 기기·케이블·해상도에서 최소 5회 반복하고 중앙값과 최대값을 기록합니다.
 

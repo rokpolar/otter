@@ -40,12 +40,15 @@ class VideoDecoder(
         decoder.configure(format, surface, null, 0)
         val active = AtomicBoolean(true)
         val firstFrame = AtomicBoolean(true)
+        val intervals = FrameIntervals()
         decoder.setOnFrameRenderedListener(
-            { _, _, _ ->
+            { _, _, renderedNanos ->
                 if (active.get() && firstFrame.compareAndSet(true, false)) {
                     Diagnostics.info(TAG, "First video frame rendered")
                     onFirstFrameRendered(this)
                 }
+                // Logcat only: a summary every 10 s would crowd out connection events.
+                intervals.rendered(renderedNanos)?.let { Log.i(TAG, it.line()) }
             },
             Handler(Looper.getMainLooper()),
         )
