@@ -95,3 +95,6 @@
 "Copy Diagnostics" = "진단 정보 복사";
 "Copied" = "복사됨";
 "Copies the app and macOS versions, settings, permissions and recent connection events to the clipboard. Nothing is sent." = "앱과 macOS 버전, 설정, 권한, 최근 연결 기록을 클립보드에 복사합니다. 어디로도 전송하지 않아요.";
+"Allow Touch and Pen Input…" = "터치·펜 입력 허용…";
+"Touch and pen input is allowed." = "터치·펜 입력이 허용되어 있어요.";
+"To control the Mac from the tablet, allow Otter under Accessibility. The screen is shared without it. Takes effect on the next connection." = "태블릿으로 Mac을 조작하려면 손쉬운 사용에서 Otter를 허용하세요. 허용하지 않아도 화면은 공유돼요. 다음 연결부터 적용됩니다.";

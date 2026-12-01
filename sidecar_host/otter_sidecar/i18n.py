@@ -27,7 +27,7 @@ KO = {
     "Check the virtual output's rotation and mode in the system display settings.": "가상 출력의 회전이나 모드를 시스템 디스플레이 설정에서 확인하세요.",
     "Choose Follow tablet, 30 or 60 fps for the frame rate.": "프레임은 태블릿 설정, 30 또는 60 fps를 선택하세요.",
     "Connect one tablet over USB, allow debugging, then open Otter's sidecar screen.": "USB로 태블릿 한 대를 연결하고 디버깅을 허용한 뒤 Otter의 사이드카 화면을 여세요.",
-    "Connect the USB cable and open Otter's sidecar screen on Android.": "USB 케이블을 연결하고 Android에서 Otter의 사이드카 화면을 여세요.",
+    "Connect the USB cable, turn on USB debugging on the tablet, then open Otter's sidecar screen.": "USB 케이블을 연결하고 태블릿에서 USB 디버깅을 켠 뒤 Otter의 사이드카 화면을 여세요.",
     "Connection": "연결 상태",
     "Connection method": "연결 방식",
     "Couldn't apply the virtual display position.": "가상 디스플레이 배치를 적용할 수 없어요.",

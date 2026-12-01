@@ -51,4 +51,5 @@
     <string name="section_diagnostics">Diagnostics</string>
     <string name="diagnostics_note">Shares this app\'s version, the tablet model and recent connection events through the app you choose. Nothing is sent automatically.</string>
     <string name="share_diagnostics">Share diagnostics</string>
+    <string name="howto_usb_debugging">Windows, Ubuntu and the Mac\'s ADB mode need USB debugging: in Settings › About tablet, tap Build number 7 times, then turn on Developer options › USB debugging and allow this computer. The Mac\'s AOA mode doesn\'t need it; allow Otter when the tablet asks about the USB accessory.</string>
 </resources>

@@ -19,8 +19,6 @@ final class InputInjector {
     private var scroll = ScrollState()
     private let source = CGEventSource(stateID: .hidSystemState)
 
-    private static var promptedForAccessibility = false
-
     // Arbitrary but stable identity so apps treat this as one tablet device.
     private static let deviceID: Int64 = 0x53_4D // "SM"
     /// NX_TABLET_CAPABILITY_* in IOKit's IOLLEvent.h: AbsX | AbsY | TiltX | TiltY | Pressure,
@@ -33,8 +31,6 @@ final class InputInjector {
 
     func handle(_ touch: TouchMessage) {
         guard targetDisplayID != 0 else { return }
-        ensureAccessibility()
-
         let bounds = CGDisplayBounds(targetDisplayID)
         guard !bounds.isEmpty else { return }
         let point = Self.displayPoint(x: touch.x, y: touch.y, in: bounds)
@@ -70,7 +66,6 @@ final class InputInjector {
     /// Scrolls like a trackpad (continuous, with gesture and momentum phases) or right-clicks.
     func handle(_ gesture: GestureMessage) {
         guard targetDisplayID != 0 else { return }
-        ensureAccessibility()
         let bounds = CGDisplayBounds(targetDisplayID)
         guard !bounds.isEmpty else { return }
         let point = Self.displayPoint(x: gesture.x, y: gesture.y, in: bounds)
@@ -230,15 +225,5 @@ final class InputInjector {
         event.setIntegerValueField(.tabletProximityEventSystemTabletID, value: 0)
         event.setIntegerValueField(.tabletProximityEventCapabilityMask, value: Self.capabilityMask)
         return event
-    }
-
-    private func ensureAccessibility() {
-        guard !Self.promptedForAccessibility else { return }
-        Self.promptedForAccessibility = true
-        if !AXIsProcessTrusted() {
-            let options = ["AXTrustedCheckOptionPrompt": true] as CFDictionary
-            _ = AXIsProcessTrustedWithOptions(options)
-            fputs("SubMonitor: Accessibility permission needed for tablet input\n", stderr)
-        }
     }
 }

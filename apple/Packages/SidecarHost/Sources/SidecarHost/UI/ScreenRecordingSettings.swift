@@ -1,4 +1,5 @@
 import AppKit
+import ApplicationServices
 import CoreGraphics
 
 @MainActor
@@ -21,5 +22,27 @@ enum ScreenRecordingSettings {
         let privacySettings = URL(
             string: "x-apple.systempreferences:com.apple.preference.security")!
         return NSWorkspace.shared.open(privacySettings)
+    }
+}
+
+/// Accessibility lets Otter turn tablet touches and pen strokes into Mac input. The window
+/// explains this first; macOS shows its own prompt only when the user presses the button.
+@MainActor
+enum InputPermission {
+    private(set) static var didRequestAccess = false
+
+    static func request() {
+        guard !AXIsProcessTrusted(), !didRequestAccess else {
+            _ = open()
+            return
+        }
+        didRequestAccess = true
+        _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
+    }
+
+    static func open() -> Bool {
+        let accessibility = URL(
+            string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")!
+        return NSWorkspace.shared.open(accessibility)
     }
 }

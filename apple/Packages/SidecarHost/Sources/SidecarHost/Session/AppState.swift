@@ -1,3 +1,4 @@
+import ApplicationServices
 import Combine
 import CoreGraphics
 import Foundation
@@ -35,21 +36,13 @@ struct SessionSnapshot {
         case .error: return L("Check the connection")
         }
     }
-
-    var statusHint: String {
-        if !detail.isEmpty { return detail }
-        switch state {
-        case .waiting: return "Connect a USB-C cable and open SubMonitor on Android"
-        case .connected: return "Negotiating stream…"
-        case .streaming: return "Drag windows onto the SubMonitor display"
-        case .error: return "Check the cable and USB debugging"
-        }
-    }
 }
 
 final class AppState: ObservableObject {
     @Published var snapshot = SessionSnapshot()
     @Published var screenRecordingAllowed = CGPreflightScreenCaptureAccess()
+    /// Accessibility permission: turns tablet touches and pen strokes into Mac input.
+    @Published var inputAllowed = AXIsProcessTrusted()
     @Published var isSessionRunning = true
     @Published var transportMode: TransportMode
     @Published var resolution: ResolutionChoice

@@ -45,4 +45,5 @@
     <string name="section_diagnostics">진단</string>
     <string name="diagnostics_note">앱 버전, 태블릿 모델, 최근 연결 기록을 직접 고른 앱으로 공유합니다. 자동으로 전송되는 것은 없어요.</string>
     <string name="share_diagnostics">진단 정보 공유</string>
+    <string name="howto_usb_debugging">Windows·Ubuntu와 Mac의 ADB 모드는 USB 디버깅이 필요해요. 설정 › 태블릿 정보에서 빌드 번호를 7번 누른 뒤 개발자 옵션 › USB 디버깅을 켜고 이 컴퓨터를 허용하세요. Mac의 AOA 모드는 필요 없어요. 태블릿이 USB 액세서리를 물으면 Otter를 허용하세요.</string>
 </resources>
