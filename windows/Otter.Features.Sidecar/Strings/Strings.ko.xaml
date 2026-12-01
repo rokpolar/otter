@@ -42,6 +42,9 @@
     <sys:String x:Key="Str.ExtendHint">태블릿을 두 번째 디스플레이로 사용합니다. Windows에는 가상 디스플레이 드라이버가 필요합니다.</sys:String>
     <sys:String x:Key="Str.MirrorHint">컴퓨터의 기본 화면을 태블릿에 표시합니다. 터치와 펜으로 조작할 수 있습니다.</sys:String>
     <sys:String x:Key="Str.OpenFailed">열 수 없어요. {0}</sys:String>
+    <sys:String x:Key="Str.CopyDiagnostics">진단 정보 복사</sys:String>
+    <sys:String x:Key="Str.DiagnosticsCopied">복사됨</sys:String>
+    <sys:String x:Key="Str.DiagnosticsNote">앱 버전, Windows 버전, 설정, 최근 연결 기록을 클립보드에 복사합니다. 어디로도 전송하지 않아요.</sys:String>
     <sys:String x:Key="Str.CannotOpenRunningWindow">실행 중인 앱의 창을 열 수 없습니다.</sys:String>
     <sys:String x:Key="Str.CheckConnection">연결을 확인하세요</sys:String>
     <sys:String x:Key="Str.RuntimeError">사이드카 실행 환경을 확인하세요. {0}</sys:String>

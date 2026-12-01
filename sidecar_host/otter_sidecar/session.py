@@ -5,6 +5,7 @@ import threading
 from functools import partial
 
 from .adb import AdbConnection, SetupRequired
+from .diagnostics import EventLog, report
 from .i18n import _
 from .model import TITLES, Options
 from .streaming import StreamingSession
@@ -35,6 +36,7 @@ class HostController:
         self.enabled = self.shutting_down = False
         self.options = Options()
         self.cancel = self.runtime = None
+        self.log = EventLog()
         self.thread = threading.Thread(target=self._run, name="SidecarHost", daemon=True)
         self.thread.start()
 
@@ -53,6 +55,7 @@ class HostController:
                     active=self.enabled,
                     **values,
                 )
+            self.log.add(f"{state}: {event['title']} | {detail}")
             try:
                 self.callback(event)
             except Exception:
@@ -65,6 +68,10 @@ class HostController:
         if self.runtime:
             self.runtime.interrupt()
         self.condition.notify_all()
+
+    def diagnostics(self, options):
+        """Plain text for the user to copy: environment, settings and recent events."""
+        return report(options, self.log.recent())
 
     def start(self, options):
         options = options if isinstance(options, Options) else Options.parse(options)

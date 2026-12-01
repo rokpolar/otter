@@ -55,6 +55,14 @@ class SidecarPage(Gtk.ScrolledWindow):
         settings = Gtk.Button(label=_("Open display settings"))
         settings.connect("clicked", self._open_settings)
         links.append(settings)
+        self.copy_diagnostics = Gtk.Button(label=_("Copy diagnostics"))
+        self.copy_diagnostics.set_tooltip_text(
+            _(
+                "Copies the system version, settings and recent connection events to the clipboard. Nothing is sent."
+            )
+        )
+        self.copy_diagnostics.connect("clicked", self._copy_diagnostics)
+        links.append(self.copy_diagnostics)
         content.append(links)
         displays = Adw.PreferencesGroup(title=_("Display"))
         self.mode = self._combo(
@@ -246,6 +254,13 @@ class SidecarPage(Gtk.ScrolledWindow):
                 f"{event['width']} × {event['height']} · {event['measuredFps']} fps · {event['bitrate']} Mbps"
             )
         return GLib.SOURCE_REMOVE
+
+    def diagnostics_text(self):
+        return self.controller.diagnostics(self._options())
+
+    def _copy_diagnostics(self, button):
+        button.get_clipboard().set(self.diagnostics_text())
+        button.set_label(_("Copied"))
 
     def _open_settings(self, _button):
         try:

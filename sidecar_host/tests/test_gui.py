@@ -50,6 +50,7 @@ class GtkTests(unittest.TestCase):
             self.assertTrue(page.position.get_visible())
             self.assertEqual(len(page.resolution.values), 4)
             self.assertEqual(page._options().mode, "extend")
+            self.assertTrue(page.diagnostics_text().startswith("Otter host diagnostics"))
         finally:
             page.close()
             page.controller.thread.join(timeout=2)

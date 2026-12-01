@@ -107,6 +107,10 @@ final class AppState: ObservableObject {
     }
 
     func apply(_ snapshot: SessionSnapshot) {
+        // Streaming snapshots repeat every second with new stats; log only what changes.
+        if snapshot.state != self.snapshot.state || snapshot.detail != self.snapshot.detail {
+            DiagnosticsLog.shared.add("\(snapshot.state): \(snapshot.statusTitle) | \(snapshot.detail)")
+        }
         self.snapshot = snapshot
     }
 

@@ -92,3 +92,6 @@
 "Waiting for tablet" = "태블릿 연결 대기 중";
 "You can use the tablet as a second screen." = "태블릿을 보조 화면으로 사용할 수 있어요.";
 "Another app on the tablet is using Otter's connection. Close it, then open Otter's sidecar screen." = "태블릿의 다른 앱이 Otter 연결을 쓰고 있어요. 그 앱을 닫고 Otter의 사이드카 화면을 여세요.";
+"Copy Diagnostics" = "진단 정보 복사";
+"Copied" = "복사됨";
+"Copies the app and macOS versions, settings, permissions and recent connection events to the clipboard. Nothing is sent." = "앱과 macOS 버전, 설정, 권한, 최근 연결 기록을 클립보드에 복사합니다. 어디로도 전송하지 않아요.";
