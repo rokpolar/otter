@@ -3,7 +3,6 @@ package com.rokpolar.otter.sidecar
 import android.hardware.usb.UsbAccessory
 import android.hardware.usb.UsbManager
 import android.util.DisplayMetrics
-import android.util.Log
 import android.view.Surface
 import androidx.annotation.StringRes
 import java.io.InputStream
@@ -83,6 +82,7 @@ internal class SessionController(
                 if (!host.alive || version != generation.get()) return@execute
                 try {
                     if (accessory != null) {
+                        Diagnostics.info("Otter.Transport", "Opening USB accessory (AOA)")
                         val connection = AccessoryTransport(host.usbManager()).open(accessory)
                         if (connection == null) {
                             retryTcp(version)
@@ -117,7 +117,7 @@ internal class SessionController(
                         server.start()
                     }
                 } catch (error: Exception) {
-                    Log.w("Otter.Transport", "Could not open USB transport", error)
+                    Diagnostics.warn("Otter.Transport", "Could not open USB transport", error)
                     retryTcp(version)
                 }
             }

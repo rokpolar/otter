@@ -48,4 +48,7 @@
     <string name="current_config">%1$s · %2$d fps · %3$d Mbps</string>
     <string name="sidecar_title">Sidecar</string>
     <string name="back">Back</string>
+    <string name="section_diagnostics">Diagnostics</string>
+    <string name="diagnostics_note">Shares this app\'s version, the tablet model and recent connection events through the app you choose. Nothing is sent automatically.</string>
+    <string name="share_diagnostics">Share diagnostics</string>
 </resources>

@@ -1,11 +1,14 @@
 package com.rokpolar.otter.sidecar
 
+import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.ImageButton
 import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.pm.PackageInfoCompat
 import com.google.android.material.materialswitch.MaterialSwitch
 
 class SettingsActivity : AppCompatActivity() {
@@ -88,5 +91,33 @@ class SettingsActivity : AppCompatActivity() {
         showStatsSwitch.setOnCheckedChangeListener { _, isChecked ->
             settings.showStats = isChecked
         }
+        findViewById<View>(R.id.shareDiagnosticsButton).setOnClickListener { shareDiagnostics() }
+    }
+
+    private fun shareDiagnostics() {
+        val metrics = resources.displayMetrics
+        val version =
+            packageManager.getPackageInfo(packageName, 0).let {
+                "${it.versionName} (${PackageInfoCompat.getLongVersionCode(it)})"
+            }
+        val facts =
+            DiagnosticsReport.Facts(
+                appVersion = version,
+                android = "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                device = "${Build.MANUFACTURER} ${Build.MODEL}",
+                screen = "${metrics.widthPixels}x${metrics.heightPixels} @ ${metrics.densityDpi} dpi",
+                settings =
+                    "resolution=${settings.resolutionPreset} fps=${settings.fps} " +
+                        "bitrate=${settings.bitrateMbps} touch=${settings.touchMode} " +
+                        "ink=${settings.inkPreview}",
+                lastHost = settings.lastHost?.toString(),
+            )
+        val send =
+            Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, getString(R.string.share_diagnostics))
+                putExtra(Intent.EXTRA_TEXT, DiagnosticsReport.build(facts, Diagnostics.recent()))
+            }
+        startActivity(Intent.createChooser(send, getString(R.string.share_diagnostics)))
     }
 }

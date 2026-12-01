@@ -43,7 +43,7 @@ class VideoDecoder(
         decoder.setOnFrameRenderedListener(
             { _, _, _ ->
                 if (active.get() && firstFrame.compareAndSet(true, false)) {
-                    Log.i(TAG, "First video frame rendered")
+                    Diagnostics.info(TAG, "First video frame rendered")
                     onFirstFrameRendered(this)
                 }
             },
@@ -56,7 +56,7 @@ class VideoDecoder(
         // Drain independently of incoming frames: a static desktop may send just one.
         outputThread =
             Thread({ drainOutput(decoder, active) }, "SubMonitorVideoOutput").also { it.start() }
-        Log.i(TAG, "Decoder configured ${width}x$height")
+        Diagnostics.info(TAG, "Decoder configured ${width}x$height")
     }
 
     @Synchronized
@@ -110,7 +110,7 @@ class VideoDecoder(
             }
         } catch (e: Exception) {
             if (active.get()) {
-                Log.w(TAG, "Video output failed", e)
+                Diagnostics.warn(TAG, "Video output failed", e)
                 onOutputFailure()
             }
         }
