@@ -41,6 +41,7 @@ cd android
 
 `android/secrets.properties`(git 제외) 또는 `OTTER_UPLOAD_STORE_FILE`·`OTTER_UPLOAD_STORE_PASSWORD`·`OTTER_UPLOAD_KEY_ALIAS`·`OTTER_UPLOAD_KEY_PASSWORD`
 환경변수가 있으면 업로드 키로 서명하고, 없으면 미서명 AAB를 만듭니다.
+배포용 빌드에는 `-PrequireReleaseSigning=true`를 붙이세요. 업로드 키가 없으면 미서명 파일 대신 빌드가 실패합니다.
 자세한 항목은 [Google Play 출시 준비 체크리스트](docs/PLAY-RELEASE-CHECKLIST.md)를 참고하세요.
 
 ## 문서

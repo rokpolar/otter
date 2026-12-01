@@ -10,7 +10,8 @@
 | applicationId | ✅ | `com.rokpolar.otter`. 첫 업로드 후 변경 불가. 이전 `com.rokpolar.myapp` 설치본과는 별개 앱이므로 기존 테스트 기기는 새로 설치 |
 | versionCode / versionName | ✅ | 2 / 1.1.0. 업로드마다 versionCode 증가 필요 |
 | Android App Bundle | ✅ | `./gradlew :app:bundleRelease`, CI에서도 생성 |
-| 업로드 키 서명 | ✅ | `android/secrets.properties`(git 제외) 또는 `OTTER_UPLOAD_*` 환경변수. 없으면 미서명 AAB. 임시 키로 서명 경로 확인함 |
+| 업로드 키 서명 | ✅ | `android/secrets.properties`(git 제외) 또는 `OTTER_UPLOAD_*` 환경변수. 없으면 미서명 AAB. `-PrequireReleaseSigning=true`이면 키가 없을 때 빌드 실패. 임시 키로 서명 경로 확인함 |
+| CI 서명 AAB | ⚠️ | Actions에서 `android` 워크플로를 수동 실행하고 `signed`를 켜면 서명 후 `jarsigner`로 검증한 AAB를 산출물로 올림. 저장소 Secrets 4개 등록 필요(아래) |
 | Play 앱 서명 | ❓ | Play Console에서 등록 필요 |
 | targetSdk / compileSdk | ✅ | 36 / 36, minSdk 29. 제출 시점의 Play 대상 API 요건 재확인 필요 |
 | 코드 축소(R8) | ✅ | 꺼져 있음. 의존성이 적어 필수는 아님 |
@@ -24,6 +25,15 @@ storePassword=...
 keyAlias=upload
 keyPassword=...
 ```
+
+CI 서명에 필요한 저장소 Secrets:
+
+| 이름 | 값 |
+| --- | --- |
+| `OTTER_UPLOAD_STORE_BASE64` | 키스토어 파일의 base64(`base64 -i upload.jks`) |
+| `OTTER_UPLOAD_STORE_PASSWORD` | 키스토어 비밀번호 |
+| `OTTER_UPLOAD_KEY_ALIAS` | 키 별칭 |
+| `OTTER_UPLOAD_KEY_PASSWORD` | 키 비밀번호 |
 
 ## 권한·컴포넌트
 
