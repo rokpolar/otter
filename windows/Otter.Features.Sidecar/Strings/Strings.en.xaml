@@ -42,6 +42,9 @@
     <sys:String x:Key="Str.ExtendHint">Uses the tablet as a second display. Windows needs a virtual display driver.</sys:String>
     <sys:String x:Key="Str.MirrorHint">Shows the computer's main screen on the tablet. You can control it with touch and pen.</sys:String>
     <sys:String x:Key="Str.OpenFailed">Couldn't open it. {0}</sys:String>
+    <sys:String x:Key="Str.CopyDiagnostics">Copy diagnostics</sys:String>
+    <sys:String x:Key="Str.DiagnosticsCopied">Copied</sys:String>
+    <sys:String x:Key="Str.DiagnosticsNote">Copies the app version, Windows version, settings and recent connection events to the clipboard. Nothing is sent.</sys:String>
     <sys:String x:Key="Str.CannotOpenRunningWindow">Couldn't open the window of the running app.</sys:String>
     <sys:String x:Key="Str.CheckConnection">Check the connection</sys:String>
     <sys:String x:Key="Str.RuntimeError">Check the sidecar runtime. {0}</sys:String>

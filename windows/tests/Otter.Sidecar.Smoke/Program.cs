@@ -38,6 +38,11 @@ internal static class Program
             throw new InvalidOperationException("English and Korean strings define different keys");
         if (string.IsNullOrEmpty(((Button)page.FindName("ToggleButton")).Content as string))
             throw new InvalidOperationException("Localized button text did not resolve");
+        var diagnostics = page.DiagnosticsText();
+        if (!diagnostics.StartsWith("Otter host diagnostics") || !diagnostics.Contains("\"mode\":\"extend\""))
+            throw new InvalidOperationException("Diagnostics report misses its header or settings");
+        if (string.IsNullOrEmpty(((Button)page.FindName("CopyDiagnosticsButton")).Content as string))
+            throw new InvalidOperationException("Diagnostics button text did not resolve");
         page.DisposeAsync().AsTask().GetAwaiter().GetResult();
         window.Close();
         if (!File.Exists(Path.Combine(scratch, "sidecar.json")))

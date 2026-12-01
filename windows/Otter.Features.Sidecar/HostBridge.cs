@@ -12,7 +12,14 @@ internal sealed class HostBridge : IAsyncDisposable
     private Process? _process;
     private bool _disposed;
     internal event Action<HostEvent>? Changed;
-    private void Error(string detail) => Changed?.Invoke(new HostEvent("error", Strings.Get("Str.CheckConnection"), detail, Active: false));
+    internal DiagnosticsLog Log { get; } = new();
+    private void Error(string detail) => Publish(new HostEvent("error", Strings.Get("Str.CheckConnection"), detail, Active: false));
+
+    private void Publish(HostEvent value)
+    {
+        Log.Add($"{value.State}: {value.Title} | {value.Detail}");
+        Changed?.Invoke(value);
+    }
 
     internal async Task SendAsync(string action, SidecarOptions? options = null)
     {
@@ -116,7 +123,7 @@ internal sealed class HostBridge : IAsyncDisposable
                 {
                     var value = JsonSerializer.Deserialize<HostEvent>(line);
                     if (!_disposed && ReferenceEquals(_process, process) && value != null)
-                        Changed?.Invoke(value);
+                        Publish(value);
                 }
                 catch (JsonException) { }
             }
@@ -130,13 +137,12 @@ internal sealed class HostBridge : IAsyncDisposable
         }
     }
 
-    private static async Task DrainDiagnosticsAsync(Process process)
+    private async Task DrainDiagnosticsAsync(Process process)
     {
         try
         {
-            while (await process.StandardError.ReadLineAsync() != null)
-            {
-            }
+            while (await process.StandardError.ReadLineAsync() is { } line)
+                Log.Add($"python: {line}");
         }
         catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException) { }
     }

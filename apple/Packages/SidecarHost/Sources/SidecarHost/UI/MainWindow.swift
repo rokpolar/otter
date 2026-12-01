@@ -8,6 +8,7 @@ struct MainView: View {
     @State private var requestedAccess = ScreenRecordingSettings.didRequestAccess
     var onPermissionRefresh: () -> Void
     @State private var pendingDisplayScale: DisplayScale?
+    @State private var diagnosticsCopied = false
     var onToggleSession: () -> Void
     var onTransportChange: (TransportMode) -> Void
     var onStreamSettingsChange: () -> Void
@@ -36,6 +37,23 @@ struct MainView: View {
         } message: {
             Text(L("In System Settings, open Privacy & Security > Screen Recording and allow Otter."))
         }
+    }
+
+    private var diagnosticsText: String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let version = "\(info["CFBundleShortVersionString"] ?? "dev") (\(info["CFBundleVersion"] ?? "-"))"
+        let link = state.snapshot.usbLink.map { "\($0.protocolName) \($0.speed)" } ?? "unknown"
+        return DiagnosticsReport.build(
+            facts: [
+                "App": version,
+                "macOS": ProcessInfo.processInfo.operatingSystemVersionString,
+                "Connection": state.transportMode.rawValue,
+                "Settings": "\(state.preferences)",
+                "Screen recording": state.screenRecordingAllowed ? "allowed" : "not allowed",
+                "Input events": CGPreflightPostEventAccess() ? "allowed" : "not allowed",
+                "USB link": link,
+            ],
+            events: DiagnosticsLog.shared.recent())
     }
 
     private var connectionSection: some View {
@@ -75,6 +93,13 @@ struct MainView: View {
                 }
                 .buttonStyle(.bordered)
                 .help(L("Opens the Screen Recording page in System Settings."))
+                Button(diagnosticsCopied ? L("Copied") : L("Copy Diagnostics"), systemImage: "doc.on.clipboard") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(diagnosticsText, forType: .string)
+                    diagnosticsCopied = true
+                }
+                .buttonStyle(.bordered)
+                .help(L("Copies the app and macOS versions, settings, permissions and recent connection events to the clipboard. Nothing is sent."))
                 Text(
                     state.screenRecordingAllowed
                         ? L("Screen recording is allowed.")

@@ -108,6 +108,21 @@ public partial class SidecarView : UserControl, IAsyncDisposable
             Statistics.Text = $"{value.Width} × {value.Height}  ·  {value.MeasuredFps} fps  ·  {value.Bitrate} Mbps";
     }
 
+    public string DiagnosticsText() => DiagnosticsReport.Build(Options(), _host.Log.Lines());
+
+    private void CopyDiagnostics(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            Clipboard.SetText(DiagnosticsText());
+            CopyDiagnosticsButton.Content = Strings.Get("Str.DiagnosticsCopied");
+        }
+        catch (System.Runtime.InteropServices.ExternalException error)
+        {
+            StatusDetail.Text = Strings.Format("Str.OpenFailed", error.Message);
+        }
+    }
+
     private void OpenDisplays(object sender, RoutedEventArgs e) => Open("ms-settings:display");
     private void OpenGuide(object sender, RoutedEventArgs e) => Open(Path.Combine(AppContext.BaseDirectory, "SidecarRuntime", "SIDECAR-HOSTS.md"));
     private void Open(string target)
