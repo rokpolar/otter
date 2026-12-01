@@ -213,10 +213,8 @@ final class StreamSession {
         guard !shouldStop else { throw CancellationError() }
 
         emit(state: .connected, detail: L("Matching display settings with the tablet…"))
-        let (type, body) = try readPacket(from: input, isCancelled: { self.shouldStop })
-        guard type == .hello, let hello = HelloMessage(data: body) else {
-            throw ProtocolError.unsupportedHello
-        }
+        // Same limit as the Python host.
+        let hello = try readHello(from: input, timeout: 6, isStopped: { self.shouldStop })
         guard !shouldStop else { throw CancellationError() }
 
         usbLink = transport.usbLinkInfo()

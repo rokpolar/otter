@@ -45,6 +45,7 @@
 "In System Settings, open Privacy & Security > Screen Recording and allow Otter." = "시스템 설정의 개인정보 보호 및 보안에서 화면 기록 항목을 열고 Otter를 허용해 주세요.";
 "Left" = "왼쪽";
 "Lost the connection to the tablet. Reconnecting." = "태블릿과의 연결이 끊겼어요. 다시 연결합니다.";
+"The tablet didn't send its connection settings. Reconnecting." = "태블릿이 연결 설정을 보내지 않았어요. 다시 연결합니다.";
 "Matching display settings with the tablet…" = "태블릿과 화면 설정을 맞추고 있어요…";
 "Mirror" = "화면 미러링";
 "More than one Android device is connected. Connect only the tablet you want to use." = "Android 기기가 여러 대 연결됐어요. 사용할 태블릿 한 대만 USB로 연결하세요.";
@@ -90,3 +91,4 @@
 "Video throughput" = "영상 전송량";
 "Waiting for tablet" = "태블릿 연결 대기 중";
 "You can use the tablet as a second screen." = "태블릿을 보조 화면으로 사용할 수 있어요.";
+"Another app on the tablet is using Otter's connection. Close it, then open Otter's sidecar screen." = "태블릿의 다른 앱이 Otter 연결을 쓰고 있어요. 그 앱을 닫고 Otter의 사이드카 화면을 여세요.";

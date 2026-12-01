@@ -2,6 +2,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sys
 from pathlib import Path
 
 from .i18n import _
@@ -34,15 +35,58 @@ def executable(name):
     raise SetupRequired(_("{name} is required. See the setup guide.").format(name=name))
 
 
-def run(args, timeout=8):
+def run(args, timeout=8, check=True):
     return subprocess.run(
         args,
         capture_output=True,
         text=True,
         timeout=timeout,
-        check=True,
+        check=check,
         creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
     )
+
+
+def is_usb(row):
+    """True for an `adb devices -l` row attached over USB.
+
+    adb names the USB port (`usb:1-2`) on macOS and Linux, so it is required there. Windows adb
+    leaves it out, so there the serial decides: wireless debugging shows `ip:port` or an mDNS
+    name such as `adb-XYZ._adb-tls-connect._tcp`.
+    """
+    serial = row[0]
+    if ":" in serial or "._" in serial or serial.startswith("emulator-"):
+        return False
+    return sys.platform == "win32" or any(field.startswith("usb:") for field in row[2:])
+
+
+PACKAGE = "com.rokpolar.otter"
+TABLET_PORT = 27183
+# One shell call: Otter's Linux uids, then every TCP socket with the uid that owns it.
+RECEIVER_QUERY = f"pm list packages -U {PACKAGE}; cat /proc/net/tcp /proc/net/tcp6"
+
+
+def receiver(listing):
+    """Who listens on the tablet's Otter port, from the output of RECEIVER_QUERY.
+
+    Returns "otter" when every listener belongs to the installed Otter app, "other" when any
+    belongs to another app, and None when nothing listens yet. ADB approval vouches for the
+    tablet; this vouches for the app that will receive the screen and send input.
+    """
+    otter = set()
+    listeners = set()
+    for line in listing.splitlines():
+        fields = line.split()
+        if fields and fields[0] == f"package:{PACKAGE}":
+            for field in fields[1:]:
+                if field.startswith("uid:"):
+                    otter.update(field[4:].split(","))
+        # sl local_address rem_address st ... uid: LISTEN is state 0A.
+        elif len(fields) > 7 and ":" in fields[1] and fields[3] == "0A":
+            if int(fields[1].rsplit(":", 1)[1], 16) == TABLET_PORT:
+                listeners.add(fields[7])
+    if not listeners:
+        return None
+    return "otter" if listeners <= otter else "other"
 
 
 class AdbConnection:
@@ -60,8 +104,9 @@ class AdbConnection:
                 for line in result.stdout.splitlines()[1:]
                 if len(line.split()) >= 2 and not line.startswith("*")
             ]
-            # Never connect to an arbitrary network adb target or emulator.
-            rows = [row for row in rows if ":" not in row[0] and not row[0].startswith("emulator-")]
+            # Only a tablet on the USB cable shares the screen: never wireless debugging,
+            # a network adb target or an emulator.
+            rows = [row for row in rows if is_usb(row)]
             if self.serial:
                 rows = [row for row in rows if row[0] == self.serial]
             devices = [row[0] for row in rows if row[1] == "device"]
@@ -81,6 +126,20 @@ class AdbConnection:
                 stop.wait(1)
                 continue
             self.serial = devices[0]
+            owner = receiver(
+                run([self.adb, "-s", self.serial, "shell", RECEIVER_QUERY], check=False).stdout
+            )
+            if owner != "otter":
+                emit(
+                    "waiting",
+                    _("Open Otter's sidecar screen on the tablet.")
+                    if owner is None
+                    else _(
+                        "Another app on the tablet is using Otter's connection. Close it, then open Otter's sidecar screen."
+                    ),
+                )
+                stop.wait(1)
+                continue
             port = run(
                 [self.adb, "-s", self.serial, "forward", "tcp:0", "tcp:27183"]
             ).stdout.strip()

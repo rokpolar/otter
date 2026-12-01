@@ -3,8 +3,121 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from otter_sidecar.adb import AdbConnection, SetupRequired
+from otter_sidecar.adb import AdbConnection, SetupRequired, is_usb, receiver
 from otter_sidecar.i18n import _
+
+WIRELESS = "adb-HA1B2C3-AbCdEf._adb-tls-connect._tcp device product:x model:y transport_id:3"
+TCP_HEADER = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+
+
+def socket_row(address, state, uid):
+    zeros = "00000000000000000000000000000000:0000"
+    return f"   0: {address} {zeros} {state} 00000000:00000000 00:00000000 00000000 {uid} 0 1 1\n"
+
+
+# Real Android 16 shapes: Otter (uid 10251) listening on [::ffff:127.0.0.1]:27183 (0x6A2F).
+OTTER_LISTENING = (
+    "package:com.rokpolar.otter uid:10251\n"
+    + TCP_HEADER
+    + socket_row("0100007F:9609", "01", 2000)
+    + TCP_HEADER
+    + socket_row("0000000000000000FFFF00000100007F:6A2F", "0A", 10251)
+)
+
+
+class ReceiverTests(unittest.TestCase):
+    def test_otter_listening_is_trusted(self):
+        self.assertEqual(receiver(OTTER_LISTENING), "otter")
+
+    def test_another_app_on_the_port_is_not(self):
+        listing = OTTER_LISTENING.replace(
+            " 0A 00000000:00000000 00:00000000 00000000 10251",
+            " 0A 00000000:00000000 00:00000000 00000000 10172",
+        )
+        self.assertEqual(receiver(listing), "other")
+
+    def test_any_foreign_listener_spoils_it(self):
+        listing = OTTER_LISTENING + socket_row("0100007F:6A2F", "0A", 10172)
+        self.assertEqual(receiver(listing), "other")
+
+    def test_missing_app_or_closed_screen(self):
+        self.assertIsNone(receiver("package:com.rokpolar.otter uid:10251\n" + TCP_HEADER))
+        self.assertIsNone(receiver(OTTER_LISTENING.replace(":6A2F", ":6A30")))
+        # A connection to the port (not LISTEN) does not count as the receiver.
+        self.assertIsNone(
+            receiver(OTTER_LISTENING.replace(":6A2F 0000", ":6A30 0000").replace(" 0A ", " 01 "))
+        )
+        listing = OTTER_LISTENING.replace("package:com.rokpolar.otter uid:10251\n", "")
+        self.assertEqual(receiver(listing), "other")
+
+    def test_other_profiles_share_the_app(self):
+        listing = OTTER_LISTENING.replace("uid:10251", "uid:10251,1010251").replace(
+            " 10251 ", " 1010251 "
+        )
+        self.assertEqual(receiver(listing), "otter")
+
+    @patch("otter_sidecar.adb.executable", return_value="adb-test")
+    @patch("otter_sidecar.adb.run")
+    def test_impostor_gets_no_forward(self, run, _executable):
+        impostor = OTTER_LISTENING.replace("uid:10251", "uid:10999")
+        run.side_effect = [
+            SimpleNamespace(stdout="List of devices attached\nHA1 device usb:1-2\n"),
+            SimpleNamespace(stdout=impostor),
+        ]
+        stop, messages = threading.Event(), []
+
+        def emit(_state, message):
+            messages.append(message)
+            stop.set()
+
+        with patch("otter_sidecar.adb.sys.platform", "linux"):
+            self.assertRaises(InterruptedError, AdbConnection().connect, stop, emit)
+        self.assertEqual(run.call_count, 2)
+        self.assertEqual(
+            messages[0],
+            _(
+                "Another app on the tablet is using Otter's connection. Close it, then open Otter's sidecar screen."
+            ),
+        )
+
+
+class UsbOnlyTests(unittest.TestCase):
+    def test_usb_port_is_required_on_macos_and_linux(self):
+        with patch("otter_sidecar.adb.sys.platform", "darwin"):
+            self.assertTrue(is_usb("HA1 device usb:1-2 transport_id:10".split()))
+            self.assertFalse(is_usb("HA1 device transport_id:10".split()))
+            self.assertFalse(is_usb(WIRELESS.split()))
+
+    def test_windows_rejects_wireless_names_without_a_usb_field(self):
+        with patch("otter_sidecar.adb.sys.platform", "win32"):
+            self.assertTrue(is_usb("HA1 device product:x transport_id:10".split()))
+            self.assertFalse(is_usb(WIRELESS.split()))
+            self.assertFalse(is_usb("192.168.0.7:5555 device".split()))
+            self.assertFalse(is_usb("emulator-5554 device".split()))
+
+    @patch("otter_sidecar.adb.executable", return_value="adb-test")
+    @patch("otter_sidecar.adb.run")
+    def test_wireless_only_waits_instead_of_forwarding(self, run, _executable):
+        run.return_value = SimpleNamespace(stdout="List of devices attached\n" + WIRELESS + "\n")
+        stop = threading.Event()
+        self.assertRaises(InterruptedError, AdbConnection().connect, stop, lambda *_: stop.set())
+        self.assertEqual(run.call_count, 1)
+
+    @patch("otter_sidecar.adb.executable", return_value="adb-test")
+    @patch("otter_sidecar.adb.socket.create_connection")
+    @patch("otter_sidecar.adb.run")
+    def test_usb_tablet_wins_over_its_wireless_twin(self, run, _connect, _executable):
+        run.side_effect = [
+            SimpleNamespace(
+                stdout="List of devices attached\nHA1 device usb:1-2\n" + WIRELESS + "\n"
+            ),
+            SimpleNamespace(stdout=OTTER_LISTENING),
+            SimpleNamespace(stdout="40511\n"),
+        ]
+        connection = AdbConnection()
+        with patch("otter_sidecar.adb.sys.platform", "linux"):
+            connection.connect(threading.Event(), lambda *_: None)
+        self.assertEqual(connection.serial, "HA1")
 
 
 class AdbTests(unittest.TestCase):
@@ -16,6 +129,7 @@ class AdbTests(unittest.TestCase):
             SimpleNamespace(
                 stdout="List of devices attached\nUSB123 device usb:1-2\n192.168.1.2:5555 device\n"
             ),
+            SimpleNamespace(stdout=OTTER_LISTENING),
             SimpleNamespace(stdout="40511\n"),
             SimpleNamespace(stdout=""),
         ]
@@ -23,12 +137,12 @@ class AdbTests(unittest.TestCase):
         connection.connect(threading.Event(), lambda *_: None)
         self.assertEqual(connection.serial, "USB123")
         self.assertEqual(
-            run.call_args_list[1].args[0],
+            run.call_args_list[2].args[0],
             ["adb-test", "-s", "USB123", "forward", "tcp:0", "tcp:27183"],
         )
         connection.close()
         self.assertEqual(
-            run.call_args_list[2].args[0],
+            run.call_args_list[3].args[0],
             ["adb-test", "-s", "USB123", "forward", "--remove", "tcp:40511"],
         )
         connect.assert_called_once_with(("127.0.0.1", 40511), timeout=2)
@@ -36,7 +150,9 @@ class AdbTests(unittest.TestCase):
     @patch("otter_sidecar.adb.executable", return_value="adb-test")
     @patch("otter_sidecar.adb.run")
     def test_multiple_tablets_require_explicit_selection(self, run, _executable):
-        run.return_value = SimpleNamespace(stdout="List of devices attached\nA device\nB device\n")
+        run.return_value = SimpleNamespace(
+            stdout="List of devices attached\nA device usb:1-1\nB device usb:1-2\n"
+        )
         self.assertRaises(
             SetupRequired, AdbConnection().connect, threading.Event(), lambda *_: None
         )
@@ -45,7 +161,9 @@ class AdbTests(unittest.TestCase):
     @patch("otter_sidecar.adb.executable", return_value="adb-test")
     @patch("otter_sidecar.adb.run")
     def test_unauthorized_device_can_cancel_wait(self, run, _executable):
-        run.return_value = SimpleNamespace(stdout="List of devices attached\nA unauthorized\n")
+        run.return_value = SimpleNamespace(
+            stdout="List of devices attached\nA unauthorized usb:1-1\n"
+        )
         stop, messages = threading.Event(), []
 
         def emit(state, message):

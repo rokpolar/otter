@@ -35,7 +35,7 @@ final class AdbTransport: StreamTransport {
     static func listDevices(adbPath: String) -> String? {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: adbPath)
-        process.arguments = ["devices"]
+        process.arguments = ["devices", "-l"]
         let pipe = Pipe()
         process.standardOutput = pipe
         process.standardError = FileHandle.nullDevice
@@ -56,7 +56,9 @@ final class AdbTransport: StreamTransport {
             guard !isCancelled else { throw CancellationError() }
             let selection = AdbDeviceList(Self.listDevices(adbPath: adbPath) ?? "").select()
             if case .multiple = selection { throw TransportError.multipleDevices }
-            if case .single(let found) = selection {
+            if case .single(let found) = selection, let owner = receiver(serial: found) {
+                // ADB approval vouches for the tablet; this vouches for the app on the port.
+                guard owner == .otter else { throw TransportError.untrustedReceiver }
                 if let port = setupForward(serial: found), let streams = tryOpenSocket(port: port) {
                     lock.lock()
                     guard !cancelled else {
@@ -81,6 +83,41 @@ final class AdbTransport: StreamTransport {
         let current = serial
         lock.unlock()
         return USBLinkInfo.read(serial: current)
+    }
+
+    enum Receiver: Equatable {
+        case otter
+        case other
+    }
+
+    static let package = "com.rokpolar.otter"
+    /// One shell call: Otter's Linux uids, then every TCP socket with the uid that owns it.
+    static let receiverQuery = "pm list packages -U \(package); cat /proc/net/tcp /proc/net/tcp6"
+
+    /// Who listens on the tablet's Otter port; nil while nothing does (the app is not open).
+    private func receiver(serial: String) -> Receiver? {
+        Self.receiver(runAdb(["-s", serial, "shell", Self.receiverQuery]).output)
+    }
+
+    /// Parses the output of `receiverQuery` with the same rules as sidecar_host/otter_sidecar/adb.py.
+    static func receiver(_ listing: String) -> Receiver? {
+        var otter = Set<String>()
+        var listeners = Set<String>()
+        for line in listing.split(whereSeparator: \.isNewline) {
+            let fields = line.split(separator: " ").map(String.init)
+            if fields.first == "package:\(package)" {
+                for field in fields.dropFirst() where field.hasPrefix("uid:") {
+                    otter.formUnion(field.dropFirst(4).split(separator: ",").map(String.init))
+                }
+            } else if fields.count > 7, fields[3] == "0A",  // LISTEN
+                let port = fields[1].split(separator: ":").last.flatMap({ Int($0, radix: 16) }),
+                port == tabletPort
+            {
+                listeners.insert(fields[7])
+            }
+        }
+        if listeners.isEmpty { return nil }
+        return listeners.isSubset(of: otter) ? .otter : .other
     }
 
     /// Returns the Mac-side port, setting up the forward on first use.
@@ -196,8 +233,9 @@ enum AdbLocator {
     }
 }
 
-/// Parses `adb devices` with the same rules as sidecar_host/otter_sidecar/adb.py: only USB
-/// devices in the `device` state count; emulators and network targets (`host:port`) are ignored.
+/// Parses `adb devices -l` with the same rules as sidecar_host/otter_sidecar/adb.py: only devices
+/// in the `device` state on a USB port (`usb:` field) count. Wireless debugging (`ip:port` or an
+/// mDNS `._adb-tls-connect._tcp` name), network targets and emulators are ignored.
 struct AdbDeviceList {
     enum Selection: Equatable {
         case none
@@ -212,7 +250,9 @@ struct AdbDeviceList {
             let fields = line.split(whereSeparator: { $0 == " " || $0 == "\t" })
             guard fields.count >= 2, fields[1] == "device", !line.hasPrefix("*") else { return nil }
             let serial = String(fields[0])
-            guard !serial.contains(":"), !serial.hasPrefix("emulator-") else { return nil }
+            guard !serial.contains(":"), !serial.contains("._"), !serial.hasPrefix("emulator-"),
+                fields.dropFirst(2).contains(where: { $0.hasPrefix("usb:") })
+            else { return nil }
             return serial
         }
     }
@@ -230,12 +270,15 @@ enum TransportError: Error, LocalizedError {
     case deviceNotFound
     case accessoryNotFound
     case multipleDevices
+    case untrustedReceiver
 
     var errorDescription: String? {
         switch self {
         case .deviceNotFound: return L("Couldn't find an Android tablet. Check that USB debugging is allowed.")
         case .multipleDevices:
             return L("More than one Android device is connected. Connect only the tablet you want to use.")
+        case .untrustedReceiver:
+            return L("Another app on the tablet is using Otter's connection. Close it, then open Otter's sidecar screen.")
         case .accessoryNotFound:
             return L("Couldn't find an Android tablet for AOA. Reconnect the cable and allow the tablet's USB accessory request.")
         }
