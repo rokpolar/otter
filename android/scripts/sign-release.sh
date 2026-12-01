@@ -25,11 +25,11 @@ sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
 if [[ -z "$sdk" && "$(uname -s)" == "Darwin" ]]; then
     sdk="$HOME/Library/Android/sdk"
 fi
-apksigner="${MYAPP_APKSIGNER:-$sdk/build-tools/35.0.0/apksigner}"
+apksigner="${OTTER_APKSIGNER:-$sdk/build-tools/35.0.0/apksigner}"
 zipalign="$(dirname "$apksigner")/zipalign"
 
 # The signing tool prompts for passwords. Keep them out of shell history and CI logs.
-tmp="$(mktemp -d "$(dirname "$output")/.myapp-sign.XXXXXX")"
+tmp="$(mktemp -d "$(dirname "$output")/.otter-sign.XXXXXX")"
 trap 'rm -rf "$tmp"' EXIT
 "$zipalign" -c -P 16 4 "$input"
 "$apksigner" sign --ks "$keystore" --ks-key-alias "$alias" --out "$tmp/signed.apk" "$input"

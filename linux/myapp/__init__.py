@@ -1,1 +1,0 @@
-"""MyApp for Ubuntu."""

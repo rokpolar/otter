@@ -3,13 +3,13 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from myapp_sidecar.adb import AdbConnection, SetupRequired
+from otter_sidecar.adb import AdbConnection, SetupRequired
 
 
 class AdbTests(unittest.TestCase):
-    @patch("myapp_sidecar.adb.executable", return_value="adb-test")
-    @patch("myapp_sidecar.adb.socket.create_connection")
-    @patch("myapp_sidecar.adb.run")
+    @patch("otter_sidecar.adb.executable", return_value="adb-test")
+    @patch("otter_sidecar.adb.socket.create_connection")
+    @patch("otter_sidecar.adb.run")
     def test_session_owns_only_its_dynamic_forward(self, run, connect, _executable):
         run.side_effect = [
             SimpleNamespace(
@@ -32,8 +32,8 @@ class AdbTests(unittest.TestCase):
         )
         connect.assert_called_once_with(("127.0.0.1", 40511), timeout=2)
 
-    @patch("myapp_sidecar.adb.executable", return_value="adb-test")
-    @patch("myapp_sidecar.adb.run")
+    @patch("otter_sidecar.adb.executable", return_value="adb-test")
+    @patch("otter_sidecar.adb.run")
     def test_multiple_tablets_require_explicit_selection(self, run, _executable):
         run.return_value = SimpleNamespace(stdout="List of devices attached\nA device\nB device\n")
         self.assertRaises(
@@ -41,8 +41,8 @@ class AdbTests(unittest.TestCase):
         )
         self.assertEqual(run.call_count, 1)
 
-    @patch("myapp_sidecar.adb.executable", return_value="adb-test")
-    @patch("myapp_sidecar.adb.run")
+    @patch("otter_sidecar.adb.executable", return_value="adb-test")
+    @patch("otter_sidecar.adb.run")
     def test_unauthorized_device_can_cancel_wait(self, run, _executable):
         run.return_value = SimpleNamespace(stdout="List of devices attached\nA unauthorized\n")
         stop, messages = threading.Event(), []

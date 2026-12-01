@@ -4,10 +4,10 @@ import threading
 import time
 import unittest
 
-from myapp_sidecar.adb import SetupRequired
-from myapp_sidecar.model import Options
-from myapp_sidecar.protocol import CONFIG, FRAME, HELLO, TOUCH, packet, read_packet
-from myapp_sidecar.session import HostController
+from otter_sidecar.adb import SetupRequired
+from otter_sidecar.model import Options
+from otter_sidecar.protocol import CONFIG, FRAME, HELLO, TOUCH, packet, read_packet
+from otter_sidecar.session import HostController
 
 
 class SessionTests(unittest.TestCase):

@@ -16,30 +16,30 @@ jobs:
             xvfb libxtst6 x11-xserver-utils gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0 \
             gstreamer1.0-pipewire gstreamer1.0-plugins-base gstreamer1.0-plugins-good gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly \
             gstreamer1.0-libav gstreamer1.0-x
-      - run: python3 -m compileall -q linux/myapp
+      - run: python3 -m compileall -q linux/otter
       - run: meson setup linux/build linux && meson compile -C linux/build
       - name: Protocol, real H.264 and X11 capture tests
         run: PYTHONPATH=linux:sidecar_host xvfb-run -a /usr/bin/python3 -m unittest discover -s sidecar_host/tests -v
       - name: Check installed Python modules
         run: |
-          DESTDIR=/tmp/myapp-install meson install -C linux/build
-          installed=$(find /tmp/myapp-install -type f -path '*/myapp/app.py' -print -quit)
+          DESTDIR=/tmp/otter-install meson install -C linux/build
+          installed=$(find /tmp/otter-install -type f -path '*/otter/app.py' -print -quit)
           test -n "$installed"
           cd /tmp
-          PYTHONPATH="$(dirname "$(dirname "$installed")")" xvfb-run -a /usr/bin/python3 -c 'import myapp.app, myapp_sidecar.linux'
+          PYTHONPATH="$(dirname "$(dirname "$installed")")" xvfb-run -a /usr/bin/python3 -c 'import otter.app, otter_sidecar.linux'
       - name: GNOME Wayland virtual monitor and primary mirror
         run: dbus-run-session -- bash sidecar_host/tests/gnome-headless.sh
       - name: Build and install Debian package
         run: |
-          linux/scripts/package-deb.sh /tmp/myapp-deb
-          sudo apt-get install -y /tmp/myapp-deb/*.deb
+          linux/scripts/package-deb.sh /tmp/otter-deb
+          sudo apt-get install -y /tmp/otter-deb/*.deb
           cd /tmp
-          xvfb-run -a /usr/bin/python3 -c 'import myapp.app, myapp_sidecar.linux'
+          xvfb-run -a /usr/bin/python3 -c 'import otter.app, otter_sidecar.linux'
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'
         with:
           name: Otter-ubuntu-24.04
-          path: /tmp/myapp-deb/*.deb
+          path: /tmp/otter-deb/*.deb
           if-no-files-found: error
   python-quality:
     runs-on: ubuntu-24.04
@@ -49,5 +49,5 @@ jobs:
         with:
           python-version: '3.11'
       - run: python -m pip install ruff==0.17.1
-      - run: ruff check --config sidecar_host/pyproject.toml sidecar_host linux/myapp
-      - run: ruff format --check --config sidecar_host/pyproject.toml sidecar_host linux/myapp
+      - run: ruff check --config sidecar_host/pyproject.toml sidecar_host linux/otter
+      - run: ruff format --check --config sidecar_host/pyproject.toml sidecar_host linux/otter

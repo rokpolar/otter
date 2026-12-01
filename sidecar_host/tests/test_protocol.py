@@ -3,10 +3,10 @@ import struct
 import threading
 import unittest
 
-from myapp_sidecar import protocol as p
-from myapp_sidecar.h264 import AnnexB
-from myapp_sidecar.model import Options, Rect, Video, adjacent
-from myapp_sidecar.x11 import outputs
+from otter_sidecar import protocol as p
+from otter_sidecar.h264 import AnnexB
+from otter_sidecar.model import Options, Rect, Video, adjacent
+from otter_sidecar.x11 import outputs
 
 
 class ProtocolTests(unittest.TestCase):

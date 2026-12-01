@@ -8,7 +8,7 @@ enum ScreenRecordingSettings {
     static func requestIfNeeded() -> Bool {
         if CGPreflightScreenCaptureAccess() { return true }
         // Request only when the user presses the permission button. macOS records
-        // MyApp in its privacy list and owns the permission dialog.
+        // Otter in its privacy list and owns the permission dialog.
         guard !didRequestAccess else { return false }
         didRequestAccess = true
         return CGRequestScreenCaptureAccess()

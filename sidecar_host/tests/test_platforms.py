@@ -7,7 +7,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from myapp_sidecar.model import Options, Video
+from otter_sidecar.model import Options, Video
 
 
 class RuntimeTests(unittest.TestCase):
@@ -27,7 +27,7 @@ class RuntimeTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "Windows ABI sizes")
     def test_windows_native_structure_layout(self):
-        from myapp_sidecar.win32 import DEVICE, DEVMODE, INPUT
+        from otter_sidecar.win32 import DEVICE, DEVMODE, INPUT
 
         self.assertEqual(ctypes.sizeof(DEVMODE), 220)
         self.assertEqual(ctypes.sizeof(DEVICE), 840)
@@ -37,12 +37,12 @@ class RuntimeTests(unittest.TestCase):
         sys.platform.startswith("linux") and os.environ.get("DISPLAY"), "Xvfb integration"
     )
     def test_x11_capture_mirror_and_input_cleanup(self):
-        from myapp_sidecar.x11 import X11
+        from otter_sidecar.x11 import X11
 
         capture = X11(
             Options(mode="mirror"), Video(640, 640, 30, 8), threading.Event(), lambda *_: None
         )
-        from myapp_sidecar.protocol import Touch
+        from otter_sidecar.protocol import Touch
 
         try:
             video = capture.prepare()

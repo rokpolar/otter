@@ -3,14 +3,14 @@ import threading
 import time
 import unittest
 
-from myapp_sidecar.model import Options, Video
+from otter_sidecar.model import Options, Video
 
 
-@unittest.skipUnless(os.environ.get("MYAPP_TEST_GNOME") == "1", "Headless GNOME integration")
+@unittest.skipUnless(os.environ.get("OTTER_TEST_GNOME") == "1", "Headless GNOME integration")
 class GnomeTests(unittest.TestCase):
     def test_wayland_virtual_display_capture_input_and_removal(self):
-        from myapp_sidecar.dbus import Bus
-        from myapp_sidecar.gnome import Gnome
+        from otter_sidecar.dbus import Bus
+        from otter_sidecar.gnome import Gnome
 
         observer = Bus()
         capture = Gnome(
@@ -39,7 +39,7 @@ class GnomeTests(unittest.TestCase):
             )
             primary = next(row for row in current[2] if row[4])
             self.assertLess(virtual[0], primary[0])
-            from myapp_sidecar.protocol import Touch
+            from otter_sidecar.protocol import Touch
 
             capture.touch(Touch(0, 0, 32768, 32768, 65535))
             self.assertTrue(capture.down)
@@ -58,7 +58,7 @@ class GnomeTests(unittest.TestCase):
             observer.close()
 
     def test_wayland_primary_mirror_without_remote_input(self):
-        from myapp_sidecar.gnome import Gnome
+        from otter_sidecar.gnome import Gnome
 
         capture = Gnome(
             Options(mode="mirror", input_enabled=False),
@@ -76,8 +76,8 @@ class GnomeTests(unittest.TestCase):
             capture.close()
 
     def test_system_stop_requires_explicit_restart(self):
-        from myapp_sidecar.adb import SetupRequired
-        from myapp_sidecar.gnome import Gnome
+        from otter_sidecar.adb import SetupRequired
+        from otter_sidecar.gnome import Gnome
 
         capture = Gnome(
             Options(mode="mirror", input_enabled=False),

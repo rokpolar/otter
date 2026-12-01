@@ -7,7 +7,7 @@
 
 | 항목 | 상태 | 내용 |
 | --- | --- | --- |
-| applicationId | ⚠️ | `com.rokpolar.myapp`. 첫 업로드 후 변경 불가. 예: `com.rokpolar.otter`로 정할지 결정 필요. 기존 사용자 업데이트 경로가 끊기므로 공개 전 결정 |
+| applicationId | ✅ | `com.rokpolar.otter`. 첫 업로드 후 변경 불가. 이전 `com.rokpolar.myapp` 설치본과는 별개 앱이므로 기존 테스트 기기는 새로 설치 |
 | versionCode / versionName | ✅ | 2 / 1.1.0. 업로드마다 versionCode 증가 필요 |
 | Android App Bundle | ✅ | `./gradlew :app:bundleRelease`, CI에서도 생성 |
 | 업로드 키 서명 | ✅ | `android/secrets.properties`(git 제외) 또는 `OTTER_UPLOAD_*` 환경변수. 없으면 미서명 AAB. 임시 키로 서명 경로 확인함 |

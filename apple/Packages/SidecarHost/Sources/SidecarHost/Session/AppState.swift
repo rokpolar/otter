@@ -59,7 +59,22 @@ final class AppState: ObservableObject {
     @Published private(set) var placement = TabletPlacement.load()
     @Published var displayMode: DisplayMode
 
+    /// Settings saved before the bundle identifier changed from com.rokpolar.myapp. Copied once
+    /// when the new domain has none of them, so the old app's preferences are not lost.
+    static let legacyDefaultsDomain = "com.rokpolar.myapp"
+
+    static func migrateLegacyDefaults(
+        to defaults: UserDefaults = .standard,
+        legacy: [String: Any]? = UserDefaults.standard.persistentDomain(forName: legacyDefaultsDomain)
+    ) {
+        guard let legacy else { return }
+        let keys = legacy.keys.filter { !$0.hasPrefix("NS") && !$0.hasPrefix("Apple") }
+        guard !keys.isEmpty, keys.allSatisfy({ defaults.object(forKey: $0) == nil }) else { return }
+        for key in keys { defaults.set(legacy[key], forKey: key) }
+    }
+
     init() {
+        Self.migrateLegacyDefaults()
         let defaults = UserDefaults.standard
         let env = ProcessInfo.processInfo.environment["SUBMONITOR_TRANSPORT"]
         if let env, let mode = TransportMode(rawValue: env.lowercased()) {
@@ -81,6 +96,8 @@ final class AppState: ObservableObject {
             BitrateChoice(rawValue: defaults.string(forKey: Keys.bitrate) ?? "") ?? .followTablet
         displayMode =
             DisplayMode(rawValue: defaults.string(forKey: Keys.displayMode) ?? "") ?? .extend
+        // The property default ran before the legacy settings were copied.
+        placement = TabletPlacement.load()
     }
 
     var preferences: StreamPreferences {

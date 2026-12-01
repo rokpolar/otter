@@ -1,11 +1,11 @@
 .DS_Store
-config/myapp.env
+config/otter.env
 config/config.json
 apple/Config.xcconfig
 apple/.build/
 apple/.signing-identity
 apple/Packages/SidecarHost/.build/
-apple/MyApp.xcodeproj/
+apple/Otter.xcodeproj/
 apple/App/macOS/Info.plist
 apple/App/iOS/Info.plist
 apple/DerivedData/
@@ -26,5 +26,4 @@ sidecar_host/dist/
 /.release/
 
 android/.kotlin/
-apple/Otter.xcodeproj/
 apple/Generated/

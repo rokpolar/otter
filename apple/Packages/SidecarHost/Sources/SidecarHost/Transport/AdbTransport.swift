@@ -180,7 +180,7 @@ enum AdbLocator {
     }
 }
 
-/// Parses `adb devices` with the same rules as sidecar_host/myapp_sidecar/adb.py: only USB
+/// Parses `adb devices` with the same rules as sidecar_host/otter_sidecar/adb.py: only USB
 /// devices in the `device` state count; emulators and network targets (`host:port`) are ignored.
 struct AdbDeviceList {
     enum Selection: Equatable {

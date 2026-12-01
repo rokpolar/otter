@@ -1,7 +1,7 @@
 # Otter USB 디스플레이 프로토콜 v1
 
 Android 태블릿(`android/.../Protocol.kt`)과 세 호스트(`apple/.../Protocol.swift`,
-`sidecar_host/myapp_sidecar/protocol.py`)가 같은 바이트 형식을 사용합니다.
+`sidecar_host/otter_sidecar/protocol.py`)가 같은 바이트 형식을 사용합니다.
 이 문서는 세 구현이 공통으로 지켜야 하는 계약입니다. 구현을 바꾸면 이 문서와 테스트를 함께 바꿉니다.
 
 ## 전송 계층

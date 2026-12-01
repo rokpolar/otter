@@ -3,8 +3,8 @@
 import threading
 import unittest
 
-from myapp_sidecar import protocol
-from myapp_sidecar.model import Options, Video
+from otter_sidecar import protocol
+from otter_sidecar.model import Options, Video
 
 
 class GStreamerTests(unittest.TestCase):
@@ -12,7 +12,7 @@ class GStreamerTests(unittest.TestCase):
         __import__("sys").platform.startswith("linux"), "GStreamer integration runs on Ubuntu"
     )
     def test_actual_encoded_access_units_config_and_decode(self):
-        from myapp_sidecar.capture import Capture
+        from otter_sidecar.capture import Capture
 
         class Pattern(Capture):
             def cancel_input(self):

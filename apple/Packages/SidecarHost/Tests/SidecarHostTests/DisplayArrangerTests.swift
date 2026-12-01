@@ -44,3 +44,28 @@ final class DisplayArrangerTests: XCTestCase {
         XCTAssertEqual(TabletPlacement.load(from: defaults), saved)
     }
 }
+
+final class LegacyDefaultsMigrationTests: XCTestCase {
+    private func makeDefaults() -> UserDefaults {
+        let name = "otter.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: name) }
+        return defaults
+    }
+
+    func testCopiesLegacySettingsIntoEmptyDomain() {
+        let defaults = makeDefaults()
+        AppState.migrateLegacyDefaults(
+            to: defaults, legacy: ["fps": "30", "NSWindow Frame main": "x"])
+        XCTAssertEqual(defaults.string(forKey: "fps"), "30")
+        XCTAssertNil(defaults.object(forKey: "NSWindow Frame main"))
+    }
+
+    func testKeepsSettingsAlreadySavedUnderNewIdentifier() {
+        let defaults = makeDefaults()
+        defaults.set("60", forKey: "fps")
+        AppState.migrateLegacyDefaults(to: defaults, legacy: ["fps": "30", "bitrate": "8"])
+        XCTAssertEqual(defaults.string(forKey: "fps"), "60")
+        XCTAssertNil(defaults.object(forKey: "bitrate"))
+    }
+}

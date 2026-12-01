@@ -13,10 +13,10 @@ class GtkTests(unittest.TestCase):
         gi.require_version("Gtk", "4.0")
         gi.require_version("Adw", "1")
         from gi.repository import Adw, GLib
-        from myapp.features.sidecar import SidecarPage
+        from otter.features.sidecar import SidecarPage
 
         Adw.init()
-        application = Adw.Application(application_id="com.rokpolar.myapp.SidecarSmoke")
+        application = Adw.Application(application_id="com.rokpolar.otter.SidecarSmoke")
         application.register()
         page = SidecarPage()
         window = Adw.ApplicationWindow(

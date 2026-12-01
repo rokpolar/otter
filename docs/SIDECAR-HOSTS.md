@@ -57,7 +57,7 @@ sudo apt-get install adb python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 \
 meson setup linux/build linux
 meson compile -C linux/build
 sudo meson install -C linux/build
-myapp
+otter
 ```
 
 ### GNOME Wayland
@@ -83,20 +83,20 @@ GPU 드라이버가 해당 가상 출력과 선택한 해상도를 제공해야 
 
 ## 설정과 실행 파일
 
-Windows 설정은 `%APPDATA%/MyApp/sidecar.json`, Ubuntu 설정은
-`$XDG_CONFIG_HOME/myapp/sidecar.json`(기본 `~/.config/myapp/sidecar.json`)에 저장합니다.
+Windows 설정은 `%APPDATA%/Otter/sidecar.json`, Ubuntu 설정은
+`$XDG_CONFIG_HOME/otter/sidecar.json`(기본 `~/.config/otter/sidecar.json`)에 저장합니다.
 
 선택적 환경변수:
 
-- `MYAPP_PYTHON`: Windows 호스트에서 실행할 Python 파일의 전체 경로.
-- `MYAPP_ADB`: ADB 실행 파일의 전체 경로.
-- `MYAPP_FFMPEG`: Windows FFmpeg 실행 파일의 전체 경로.
+- `OTTER_PYTHON`: Windows 호스트에서 실행할 Python 파일의 전체 경로.
+- `OTTER_ADB`: ADB 실행 파일의 전체 경로.
+- `OTTER_FFMPEG`: Windows FFmpeg 실행 파일의 전체 경로.
 
 개발 중 공통 호스트 실행:
 
 ```bash
 python3 -m pip install -e ./sidecar_host
-python3 -m myapp_sidecar.cli
+python3 -m otter_sidecar.cli
 ```
 
 CLI는 stdin/stdout의 JSON 한 줄 메시지로 통신합니다.

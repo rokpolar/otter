@@ -1,7 +1,7 @@
 import Foundation
 
 final class AoaTransport: StreamTransport {
-    private static let usbQueue = DispatchQueue(label: "MyApp.AOA.Lifecycle", qos: .utility)
+    private static let usbQueue = DispatchQueue(label: "Otter.AOA.Lifecycle", qos: .utility)
     private let lock = NSLock()
     private var cancelled = false
     private var readFd: Int32 = -1

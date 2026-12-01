@@ -47,7 +47,7 @@ Otter는 USB 사이드카(보조 디스플레이) 전용 앱입니다. 생산성
 | A3 | AOA 핸드셰이크가 URI로 `https://github.com/submonitor`(이 프로젝트 소유가 아닌 계정으로 보임)를 보냄. 앱 미설치 시 Android가 이 주소를 사용자에게 제시 | `aoa_usb.c` 197행 | **수정**: URI 비움, 설명을 `Otter USB Display`로. 필터 일치 필드는 유지 |
 | A4 | Android 릴리스 서명·AAB 구성 없음. CI는 미서명 APK만 생성 | `build.gradle.kts` | **수정**: `secrets.properties`/환경변수 기반 선택 서명, CI에 `bundleRelease` 추가 |
 | A5 | `targetSdk 36` + `screenOrientation="landscape"`. Android 16의 큰 화면(sw≥600dp)에서는 방향·크기 제한이 무시됨. HELLO는 항상 가로 해상도를 보내므로 세로 사용 시 레터박스·재연결 가능 | `AndroidManifest.xml`, `AppSettings.resolveResolution` | 미수정 [추정] — 실기 확인 필요 |
-| A6 | `applicationId = com.rokpolar.myapp`. 첫 Play 업로드 후 바꿀 수 없음 | `build.gradle.kts` | 사용자 결정 필요 |
+| A6 | `applicationId`가 `com.rokpolar.myapp`이었음. 첫 Play 업로드 후 바꿀 수 없음 | `build.gradle.kts` | **변경**: `com.rokpolar.otter`(제품 이름 전체를 Otter로 변경) |
 | A7 | 저장소에 LICENSE 파일 없음 | 루트 | 사용자 결정 필요 |
 | A8 | macOS 확장 디스플레이는 비공개 CGVirtualDisplay API 사용. Mac App Store 배포 불가, OS 업데이트로 깨질 수 있음 | `virtual_display.m`, `SIDECAR-TEST.md` | 위험 문서화 |
 
@@ -57,9 +57,9 @@ Otter는 USB 사이드카(보조 디스플레이) 전용 앱입니다. 생산성
 | --- | --- |
 | B1 | 프로토콜이 Swift·Kotlin·Python 3곳에 중복 구현됐고 공유 테스트 벡터가 없음. HELLO 범위 검증도 다름(Python 640–3840×640–2400 거부, Swift는 클램프, Kotlin은 1–8192) |
 | B2 | 능력 교환(capability negotiation) 패킷이 없음. 호스트가 태블릿이 지원하는 기능을, 태블릿이 호스트 OS의 지원 범위(필압, 확장 가능 여부)를 알 수 없음 |
-| B3 | 용어 불일치: 사용자 화면에 "MyApp"(Python·WPF 안내 문구), "SubMonitor"(내부 이름), "Otter"가 섞여 있음 |
+| B3 | 이름 불일치: "MyApp"이 패키지·경로·안내 문구에 섞여 있었음 → **모두 Otter로 변경**. "SubMonitor"는 내부 이름과 AOA 식별자(태블릿 필터 호환)로 남아 있음 |
 | B4 | macOS 오류 문구 일부 영어(`TransportError` 등). 이번에 ADB 관련 문구만 한국어로 맞춤 |
-| B5 | 설정이 플랫폼마다 따로 저장(Mac UserDefaults, Windows `%APPDATA%/MyApp`, Ubuntu `~/.config/myapp`, Android SharedPreferences `submonitor_settings`). 공통 스키마·프로필 없음 |
+| B5 | 설정이 플랫폼마다 따로 저장(Mac UserDefaults, Windows `%APPDATA%/Otter`, Ubuntu `~/.config/otter`, Android SharedPreferences `submonitor_settings`). 공통 스키마·프로필 없음 |
 | B6 | macOS는 고정 호스트 포트 27183, Python 호스트는 `tcp:0` 동적 포트. 다른 프로그램이 27183을 쓰면 Mac만 실패 [추정] |
 
 ### P2 — 성능·자동화
@@ -77,7 +77,7 @@ Otter는 USB 사이드카(보조 디스플레이) 전용 앱입니다. 생산성
 
 | 문서 | 차이 | 조치 |
 | --- | --- | --- |
-| `SIDECAR-TEST.md` 절차 | `apple/.build/MyApp.app`을 엶 → 실제 번들은 `Otter.app` | 이번에 수정 |
+| `SIDECAR-TEST.md` 절차 | `apple/.build/Otter.app`을 엶 → 실제 번들은 `Otter.app` | 이번에 수정 |
 | `SIDECAR-TEST.md` 10월 기록 | `:feature-sidecar` 모듈은 현재 없음(`:app`) | 과거 기록이므로 유지, 주석 추가 |
 | `SIDECAR-HOSTS.md` | "동기화 서버 토큰·할 일 설정" 언급 → 분리된 앱의 기능 | 문구 정리 |
 | README | 사이드카 기능만 설명 → 구현과 일치 | — |
@@ -93,3 +93,19 @@ Otter는 USB 사이드카(보조 디스플레이) 전용 앱입니다. 생산성
 - macOS 변경(A1, A2)은 로컬에서 `swift build` 성공과 임시 실행 파일 검증만 했습니다. XCTest는 CI에서 실행됩니다.
 - 실기 태블릿·Windows·Ubuntu 그래픽 세션에서 재확인하지 않았습니다.
 - A5~A8은 사용자 결정 또는 실기 확인이 필요합니다.
+
+## 6. 이름 변경(MyApp → Otter)
+
+패키지·경로·식별자·안내 문구의 `MyApp`/`myapp`/`MYAPP`를 모두 `Otter`/`otter`/`OTTER`로 바꿨습니다.
+
+| 바뀐 것 | 이전 → 이후 | 기존 사용자 영향 |
+| --- | --- | --- |
+| Android applicationId·패키지 | `com.rokpolar.myapp` → `com.rokpolar.otter` | 별개 앱으로 설치됨. 이전 앱의 태블릿 설정은 넘어오지 않음(다른 앱의 저장소는 읽을 수 없음) |
+| macOS 번들 ID·URL 스킴 | `com.rokpolar.myapp`, `myapp://` → `com.rokpolar.otter`, `otter://` | 설정은 첫 실행 때 이전 도메인에서 복사. **화면 기록·손쉬운 사용 권한은 다시 허용해야 함** |
+| macOS 로컬 서명 인증서 | `MyApp Local Development` → `Otter Local Development` | `setup-local-signing.sh`를 다시 실행하면 새 인증서 생성 |
+| Windows 설정 | `%APPDATA%/MyApp/sidecar.json` → `%APPDATA%/Otter/sidecar.json` | 새 파일이 없으면 이전 파일을 읽음 |
+| Ubuntu 설정·명령·패키지 | `~/.config/myapp`, `myapp`, `myapp.desktop` → `otter` | 설정은 이전 파일을 읽음. 이전 .deb는 따로 제거 |
+| Python 패키지 | `myapp_sidecar` → `otter_sidecar` | |
+| 환경변수 | `MYAPP_PYTHON`·`MYAPP_ADB`·`MYAPP_FFMPEG`·`MYAPP_APKSIGNER` → `OTTER_*` | 이전 이름은 더 이상 읽지 않음 |
+
+이전 설정 경로를 읽는 코드에는 호환을 위해 `MyApp`/`myapp` 문자열이 의도적으로 남아 있습니다.

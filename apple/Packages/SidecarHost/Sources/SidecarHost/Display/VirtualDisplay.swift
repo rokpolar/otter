@@ -14,13 +14,13 @@ final class VirtualDisplay {
         logicalWidth = scale.logicalDimension(for: width)
         logicalHeight = scale.logicalDimension(for: height)
         backingScale = scale == .standard ? 1 : 2
-        display = "MyApp Sidecar".withCString {
-            myapp_virtual_display_create(
+        display = "Otter Sidecar".withCString {
+            otter_virtual_display_create(
                 UInt32(width), UInt32(height),
                 UInt32(logicalWidth), UInt32(logicalHeight),
                 scale != .standard, $0)
         }
-        displayID = myapp_virtual_display_id(display)
+        displayID = otter_virtual_display_id(display)
     }
 
     static func create(
@@ -31,7 +31,7 @@ final class VirtualDisplay {
             guard !isCancelled() else { throw CancellationError() }
             let candidate = VirtualDisplay(width: width, height: height, scale: scale)
             if candidate.displayID != 0 {
-                fputs("MyApp: virtual display \(candidate.displayID) \(width)x\(height)\n", stderr)
+                fputs("Otter: virtual display \(candidate.displayID) \(width)x\(height)\n", stderr)
                 return candidate
             }
             // WindowServer may still be deregistering this display after a session restart.
@@ -45,7 +45,7 @@ final class VirtualDisplay {
         if selectMode(backingScale: backingScale) { return }
         // Some small workspaces are available at 1× even when macOS rejects their HiDPI mode.
         guard let display, backingScale == 2,
-            myapp_virtual_display_configure(
+            otter_virtual_display_configure(
                 display, UInt32(logicalWidth), UInt32(logicalHeight), false),
             selectMode(backingScale: 1)
         else { throw CaptureError.scaleUnavailable }
@@ -70,7 +70,7 @@ final class VirtualDisplay {
 
     func destroy() {
         if let display {
-            myapp_virtual_display_destroy(display)
+            otter_virtual_display_destroy(display)
             self.display = nil
             displayID = 0
         }

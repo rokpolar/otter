@@ -163,7 +163,7 @@ enum CaptureError: Error, LocalizedError {
         case .startTimedOut: return "화면 공유 시작 시간이 초과됐어요. 다시 연결합니다."
         case .videoStalled: return "화면 전송이 멈춰 다시 연결합니다."
         case .permissionRequired:
-            return "이 MyApp의 화면 기록 권한이 아직 적용되지 않았어요. ‘화면 기록 허용…’에서 MyApp을 허용하고 앱을 다시 실행해 주세요."
+            return "이 Otter의 화면 기록 권한이 아직 적용되지 않았어요. ‘화면 기록 허용…’에서 Otter을 허용하고 앱을 다시 실행해 주세요."
         }
     }
 }

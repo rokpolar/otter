@@ -4,7 +4,7 @@
 
 // CoreGraphics exposes runtime objects, not CGVirtualDisplayCreate C functions.
 // Keep the SPI behind a nullable bridge for OS compatibility.
-@interface NSObject (MyAppVirtualDisplaySPI)
+@interface NSObject (OtterVirtualDisplaySPI)
 - (id)initWithDescriptor:(id)descriptor;
 - (id)initWithWidth:(unsigned int)width height:(unsigned int)height refreshRate:(double)rate;
 - (BOOL)applySettings:(id)settings;
@@ -26,7 +26,7 @@
 - (void)setModes:(NSArray *)modes;
 @end
 
-bool myapp_virtual_display_configure(void *display, uint32_t width, uint32_t height, bool hiDPI) {
+bool otter_virtual_display_configure(void *display, uint32_t width, uint32_t height, bool hiDPI) {
     @autoreleasepool {
         Class modeClass = NSClassFromString(@"CGVirtualDisplayMode");
         Class settingsClass = NSClassFromString(@"CGVirtualDisplaySettings");
@@ -39,13 +39,13 @@ bool myapp_virtual_display_configure(void *display, uint32_t width, uint32_t hei
             [settings setModes:@[mode]];
             return [(__bridge id)display applySettings:settings];
         } @catch (NSException *exception) {
-            fprintf(stderr, "MyApp: virtual display mode unavailable: %s\n", exception.reason.UTF8String);
+            fprintf(stderr, "Otter: virtual display mode unavailable: %s\n", exception.reason.UTF8String);
             return false;
         }
     }
 }
 
-void *myapp_virtual_display_create(uint32_t width, uint32_t height, uint32_t logicalWidth,
+void *otter_virtual_display_create(uint32_t width, uint32_t height, uint32_t logicalWidth,
                                    uint32_t logicalHeight, bool hiDPI, const char *name) {
     @autoreleasepool {
         Class displayClass = NSClassFromString(@"CGVirtualDisplay");
@@ -74,22 +74,22 @@ void *myapp_virtual_display_create(uint32_t width, uint32_t height, uint32_t log
             [descriptor setWhitePoint:CGPointMake(0.3127, 0.3290)];
             display = [[displayClass alloc] initWithDescriptor:descriptor];
             if (!display) return NULL;
-            if (!myapp_virtual_display_configure((__bridge void *)display, logicalWidth,
+            if (!otter_virtual_display_configure((__bridge void *)display, logicalWidth,
                                                   logicalHeight, hiDPI) || [display displayID] == 0) {
                 return NULL;
             }
             return (__bridge_retained void *)display;
         } @catch (NSException *exception) {
-            fprintf(stderr, "MyApp: virtual display unavailable: %s\n", exception.reason.UTF8String);
+            fprintf(stderr, "Otter: virtual display unavailable: %s\n", exception.reason.UTF8String);
             return NULL;
         }
     }
 }
 
-uint32_t myapp_virtual_display_id(void *display) {
+uint32_t otter_virtual_display_id(void *display) {
     return display ? [(__bridge id)display displayID] : 0;
 }
 
-void myapp_virtual_display_destroy(void *display) {
+void otter_virtual_display_destroy(void *display) {
     if (display) CFRelease(display);
 }

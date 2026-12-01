@@ -14,21 +14,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.11'
-      - run: dotnet build windows/MyApp.sln -c Release
+      - run: dotnet build windows/Otter.sln -c Release
       - name: Shared Android protocol and session tests
         run: |
           $env:PYTHONPATH = "sidecar_host"
           python -m unittest discover -s sidecar_host/tests -v
       - name: Check packaged Sidecar runtime
         run: |
-          if (!(Test-Path windows/MyApp/bin/Release/net8.0-windows/SidecarRuntime/sidecar_launcher.py)) { throw "Sidecar runtime missing" }
-          if (!(Test-Path windows/MyApp/bin/Release/net8.0-windows/SidecarRuntime/myapp_sidecar/windows.py)) { throw "Windows capture backend missing" }
+          if (!(Test-Path windows/Otter/bin/Release/net8.0-windows/SidecarRuntime/sidecar_launcher.py)) { throw "Sidecar runtime missing" }
+          if (!(Test-Path windows/Otter/bin/Release/net8.0-windows/SidecarRuntime/otter_sidecar/windows.py)) { throw "Windows capture backend missing" }
       - name: Native WPF Sidecar page smoke test
-        run: dotnet run --project windows/tests/MyApp.Sidecar.Smoke/MyApp.Sidecar.Smoke.csproj -c Release
+        run: dotnet run --project windows/tests/Otter.Sidecar.Smoke/Otter.Sidecar.Smoke.csproj -c Release
       - name: Package Windows x64
         if: github.event_name == 'workflow_dispatch'
         run: |
-          dotnet publish windows/MyApp/MyApp.csproj -c Release -r win-x64 --self-contained true -o build/windows
+          dotnet publish windows/Otter/Otter.csproj -c Release -r win-x64 --self-contained true -o build/windows
           if (!(Test-Path build/windows/SidecarRuntime/sidecar_launcher.py)) { throw "Published sidecar runtime missing" }
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch'

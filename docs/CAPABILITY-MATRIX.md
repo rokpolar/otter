@@ -43,7 +43,7 @@
 
 | 기능 | Android | macOS | Windows | Ubuntu |
 | --- | --- | --- | --- | --- |
-| 설정 저장 | ✅ | ✅ | ✅ `%APPDATA%/MyApp/sidecar.json` | ✅ `~/.config/myapp/sidecar.json` |
+| 설정 저장 | ✅ | ✅ | ✅ `%APPDATA%/Otter/sidecar.json` | ✅ `~/.config/otter/sidecar.json` |
 | 태블릿별 설정 기억·재연결 시 복원 | ❌ 📋 | ❌ 📋 | ❌ 📋 | ❌ 📋 |
 | 호스트 지원 범위 교환(CAPS) | ❌ 📋 | ❌ 📋 | ❌ 📋 | ❌ 📋 |
 

@@ -6,5 +6,5 @@ let package = Package(
     platforms: [.macOS(.v14)],
     dependencies: [.package(path: "Packages/SidecarHost")],
     targets: [.executableTarget(name: "Otter", dependencies: ["SidecarHost"], path: "App/macOS",
-                                sources: ["MyAppMain.swift"])]
+                                sources: ["OtterMain.swift"])]
 )

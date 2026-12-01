@@ -1,6 +1,6 @@
 # 사이드카 실기 확인
 
-MyApp의 macOS 호스트와 Android 태블릿을 USB로 연결해 확인한 기록입니다.
+Otter의 macOS 호스트와 Android 태블릿을 USB로 연결해 확인한 기록입니다.
 현재 빌드 및 설치 방법은 [Otter 안내](../README.md)를 참고하세요.
 
 ## 2026-11-17 로컬 변경 검토
@@ -35,7 +35,7 @@ MyApp의 macOS 호스트와 Android 태블릿을 USB로 연결해 확인한 기�
 - 10월 23일 최종 APK를 `adb install -r`로 다시 설치하고 사이드카 화면을 실행했습니다.
   APK SHA-256: `c14351b79533a58e86500151ba86cc0fcc043774bbf1bffd07f187b485d30b43`.
 - 최종 Mac 빌드는 임시 서명 변경으로 이전 화면 기록 허용과 서명이 불일치했습니다.
-  MyApp의 ScreenCapture 기록만 초기화하고 사용자가 현재 앱을 다시 허용한 뒤 해결됐습니다.
+  Otter의 ScreenCapture 기록만 초기화하고 사용자가 현재 앱을 다시 허용한 뒤 해결됐습니다.
 - 최종 빌드에서 확장 3200×2000, 미러링 3074×2000과 앱 본화면에서 사이드카로 복귀한 후
   첫 프레임 표시를 확인했습니다. 디코더 설정 → 첫 표시 간격은 각각 56ms, 53ms, 39ms입니다.
 - 최종 테스트 프로세스의 AndroidRuntime 오류 로그는 없었습니다. 화면 전환 중
@@ -89,16 +89,16 @@ AOA 연결과 다른 macOS·Android 기기 조합은 이번 실기 확인 범위
 ```bash
 (cd android && ./gradlew :app:assembleDebug)
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.rokpolar.myapp/.sidecar.MainActivity
+adb shell am start -n com.rokpolar.otter/.sidecar.MainActivity
 apple/scripts/bundle.sh
 open apple/.build/Otter.app
-open 'myapp://sidecar'
+open 'otter://sidecar'
 ```
 
-4. macOS가 요청하면 MyApp의 화면 기록 권한을 허용하고 앱을 다시 실행합니다.
+4. macOS가 요청하면 Otter의 화면 기록 권한을 허용하고 앱을 다시 실행합니다.
 5. Mac의 화면 모드에서 미러링 또는 확장을 선택합니다.
 6. 준비 단계가 표시되고 영상이 나오면 확장 화면으로 창을 옮겨 확인합니다.
-7. 터치·펜 입력은 Mac에서 MyApp의 손쉬운 사용 권한도 허용한 뒤 확인합니다.
+7. 터치·펜 입력은 Mac에서 Otter의 손쉬운 사용 권한도 허용한 뒤 확인합니다.
 8. 설정을 바꾸거나 연결을 끊었다 다시 연결해 세션이 정상 종료·재연결되는지 확인합니다.
 
 여러 Android 기기가 연결되어 있다면 `adb -s <기기 ID>`를 사용합니다.
@@ -108,7 +108,7 @@ ADB 모드의 영상 전송은 `adb forward tcp:27183 tcp:27183`을 사용합니
 
 1. Mac에서 USB 연결 방식을 AOA로 바꿉니다.
 2. 케이블을 뽑았다가 다시 연결합니다.
-3. Android의 USB 액세서리 요청에서 MyApp을 열고 준비 단계와 영상 출력을 확인합니다.
+3. Android의 USB 액세서리 요청에서 Otter을 열고 준비 단계와 영상 출력을 확인합니다.
 4. 터치·펜 입력과 재연결을 확인합니다. AOA는 USB 디버깅이 필요 없습니다.
 
 ## 문제 확인

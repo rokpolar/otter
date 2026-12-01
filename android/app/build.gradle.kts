@@ -24,11 +24,11 @@ val hasReleaseSigning =
     }
 
 android {
-    namespace = "com.rokpolar.myapp.sidecar"
+    namespace = "com.rokpolar.otter.sidecar"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.rokpolar.myapp"
+        applicationId = "com.rokpolar.otter"
         versionCode = 2
         versionName = "1.1.0"
         targetSdk = 36

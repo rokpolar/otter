@@ -1,4 +1,4 @@
-from myapp_sidecar.cli import main
+from otter_sidecar.cli import main
 
 if __name__ == "__main__":
     main()
