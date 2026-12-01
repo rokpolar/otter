@@ -81,7 +81,7 @@ final class AppState: ObservableObject {
         }
         resolution =
             ResolutionChoice(rawValue: defaults.string(forKey: Keys.resolution) ?? "")
-            ?? .followTablet
+            ?? .fit1920
         displayScale =
             DisplayScale(rawValue: defaults.integer(forKey: Keys.displayScale)) ?? .standard
         fps = FpsChoice(rawValue: defaults.string(forKey: Keys.fps) ?? "") ?? .followTablet

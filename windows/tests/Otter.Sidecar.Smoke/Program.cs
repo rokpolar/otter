@@ -30,7 +30,7 @@ internal static class Program
         mode.SelectedIndex = 0;
         if (arrangement.Visibility != Visibility.Visible)
             throw new InvalidOperationException("Extend mode hides arrangement");
-        if (((ComboBox)page.FindName("Resolution")).Items.Count != 4)
+        if (((ComboBox)page.FindName("Resolution")).Items.Count != 5)
             throw new InvalidOperationException("Resolution choices differ from Mac");
         var languages = new[] { "en", "ko" }.Select(language =>
             Strings.Load(language).Keys.Cast<string>().OrderBy(key => key, StringComparer.Ordinal).ToArray()).ToArray();

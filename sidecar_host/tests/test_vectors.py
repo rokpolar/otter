@@ -93,10 +93,21 @@ class VectorTests(unittest.TestCase):
         def size(video):
             return video.width, video.height
 
-        options = Options()
+        options = Options(resolution="followTablet")
         self.assertEqual(size(options.resolve(hello(8192, 8192))), (3840, 2400))
         self.assertEqual(size(options.resolve(hello(320, 200))), (1920, 1200))
         self.assertEqual(size(options.resolve(hello(2960, 1848))), (2960, 1848))
+
+    def test_default_is_1920_wide_at_the_tablet_ratio(self):
+        def size(width, height):
+            video = Options().resolve(p.Hello(width, height, 60, 18))
+            return video.width, video.height
+
+        self.assertEqual(size(3200, 2000), (1920, 1200))  # 16:10
+        self.assertEqual(size(2560, 1440), (1920, 1080))  # 16:9
+        self.assertEqual(size(2960, 1848), (1920, 1198))  # 1.6017, even height
+        self.assertEqual(size(2800, 1752), (1920, 1200))
+        self.assertEqual(size(1280, 800), (1280, 800))  # never upscaled
 
 
 if __name__ == "__main__":

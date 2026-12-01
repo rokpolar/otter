@@ -24,6 +24,7 @@
     <sys:String x:Key="Str.Quality">Quality</sys:String>
     <sys:String x:Key="Str.Resolution">Resolution</sys:String>
     <sys:String x:Key="Str.FollowTablet">Follow tablet</sys:String>
+    <sys:String x:Key="Str.Fit1920">1920 wide (tablet ratio)</sys:String>
     <sys:String x:Key="Str.FrameRate">Frame rate</sys:String>
     <sys:String x:Key="Str.Bitrate">Bitrate</sys:String>
     <sys:String x:Key="Str.QualityHint">Changes close the current connection and reconnect.</sys:String>
