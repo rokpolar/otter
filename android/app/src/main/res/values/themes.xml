@@ -15,4 +15,9 @@
         <item name="android:textColorPrimary">@color/text_primary</item>
         <item name="android:textColorSecondary">@color/text_secondary</item>
     </style>
+
+    <!-- Video screen: black window so the layout does not paint over the light background. -->
+    <style name="Theme.SubMonitor.Video">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
 </resources>

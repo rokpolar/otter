@@ -4,7 +4,6 @@
     <color name="bg_card">#FFFFFF</color>
     <color name="bg_card_stroke">#D8D8DE</color>
     <color name="accent">#0066CC</color>
-    <color name="accent_dim">#DCEBFF</color>
     <color name="text_primary">#1D1D1F</color>
     <color name="text_secondary">#5F636C</color>
     <color name="dot_waiting">#5F636C</color>

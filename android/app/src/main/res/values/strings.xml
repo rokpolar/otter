@@ -5,11 +5,13 @@
     <string name="waiting">Waiting for computer…</string>
     <string name="connected">Preparing screen sharing…</string>
     <string name="streaming">Streaming</string>
-    <string name="error">Connection error</string>
     <string name="settings">Settings</string>
     <string name="settings_title">Stream Settings</string>
     <string name="settings_note">Changes apply on the next connection.</string>
     <string name="section_resolution">Resolution</string>
+    <string name="res_1920" translatable="false">1920 × 1200</string>
+    <string name="res_1600" translatable="false">1600 × 1000</string>
+    <string name="res_1280" translatable="false">1280 × 800</string>
     <string name="res_native">Tablet native</string>
     <string name="section_fps">Frame rate</string>
     <string name="fps_30">30 fps — saves battery</string>

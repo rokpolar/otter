@@ -2,6 +2,7 @@ package com.rokpolar.otter.sidecar
 
 import android.content.Context
 import android.util.DisplayMetrics
+import androidx.core.content.edit
 
 /**
  * User-configurable stream settings, sent to the Mac in the HELLO packet.
@@ -12,29 +13,29 @@ class AppSettings(context: Context) {
 
     var resolutionPreset: String
         get() = prefs.getString(KEY_RESOLUTION, RES_NATIVE) ?: RES_NATIVE
-        set(value) = prefs.edit().putString(KEY_RESOLUTION, value).apply()
+        set(value) = prefs.edit { putString(KEY_RESOLUTION, value) }
 
     var fps: Int
         get() = prefs.getInt(KEY_FPS, 60)
-        set(value) = prefs.edit().putInt(KEY_FPS, value).apply()
+        set(value) = prefs.edit { putInt(KEY_FPS, value) }
 
     var bitrateMbps: Int
         get() = prefs.getInt(KEY_BITRATE, 18)
-        set(value) = prefs.edit().putInt(KEY_BITRATE, value).apply()
+        set(value) = prefs.edit { putInt(KEY_BITRATE, value) }
 
     var showStats: Boolean
         get() = prefs.getBoolean(KEY_SHOW_STATS, true)
-        set(value) = prefs.edit().putBoolean(KEY_SHOW_STATS, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_SHOW_STATS, value) }
 
     /** How touches on the tablet are forwarded to the Mac. */
     var touchMode: String
         get() = prefs.getString(KEY_TOUCH_MODE, TOUCH_ALL) ?: TOUCH_ALL
-        set(value) = prefs.edit().putString(KEY_TOUCH_MODE, value).apply()
+        set(value) = prefs.edit { putString(KEY_TOUCH_MODE, value) }
 
     /** Draw pen strokes locally the moment the stylus touches (hides latency). */
     var inkPreview: Boolean
         get() = prefs.getBoolean(KEY_INK_PREVIEW, true)
-        set(value) = prefs.edit().putBoolean(KEY_INK_PREVIEW, value).apply()
+        set(value) = prefs.edit { putBoolean(KEY_INK_PREVIEW, value) }
 
     /** Returns the requested virtual display size (landscape width x height). */
     fun resolveResolution(metrics: DisplayMetrics): Pair<Int, Int> {
