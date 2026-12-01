@@ -23,6 +23,15 @@ val hasReleaseSigning =
         !releaseSigning.getProperty(it).isNullOrBlank()
     }
 
+// Release builds pass -PrequireReleaseSigning=true so a missing upload key fails the build
+// instead of silently producing an unsigned bundle.
+if (providers.gradleProperty("requireReleaseSigning").orNull == "true" && !hasReleaseSigning) {
+    throw GradleException(
+        "requireReleaseSigning=true but the upload key is not configured: set android/secrets.properties " +
+            "or OTTER_UPLOAD_STORE_FILE, OTTER_UPLOAD_STORE_PASSWORD, OTTER_UPLOAD_KEY_ALIAS, OTTER_UPLOAD_KEY_PASSWORD"
+    )
+}
+
 android {
     namespace = "com.rokpolar.otter.sidecar"
     compileSdk = 36
