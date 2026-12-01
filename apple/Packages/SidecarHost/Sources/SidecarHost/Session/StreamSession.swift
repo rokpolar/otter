@@ -128,7 +128,7 @@ final class StreamSession {
     private func runLoop() {
         var requiresUserAction = false
         while !shouldStop {
-            emit(state: .waiting, detail: "USB 케이블을 연결하고 태블릿에서 Otter를 열어 주세요")
+            emit(state: .waiting, detail: L("Connect the USB cable and open Otter on the tablet"))
             do {
                 try runSession()
             } catch {
@@ -206,13 +206,13 @@ final class StreamSession {
         self.transport = transport
         lifecycleLock.unlock()
 
-        emit(state: .waiting, detail: "태블릿에 연결하고 있어요…")
+        emit(state: .waiting, detail: L("Connecting to the tablet…"))
         // Keep these stream references for this session. Closing the transport
         // must produce an I/O error, never a fatal getter on a cleared socket.
         let (input, output) = try transport.connect(timeout: 60)
         guard !shouldStop else { throw CancellationError() }
 
-        emit(state: .connected, detail: "태블릿과 화면 설정을 맞추고 있어요…")
+        emit(state: .connected, detail: L("Matching display settings with the tablet…"))
         let (type, body) = try readPacket(from: input, isCancelled: { self.shouldStop })
         guard type == .hello, let hello = HelloMessage(data: body) else {
             throw ProtocolError.unsupportedHello
@@ -246,11 +246,11 @@ final class StreamSession {
             }
             targetDisplayID = mainID
             emit(
-                state: .connected, detail: "Mac 화면을 준비하고 있어요…", width: width, height: height,
+                state: .connected, detail: L("Preparing the Mac screen…"), width: width, height: height,
                 fps: fps, bitrateMbps: bitrateMbps)
         } else {
             emit(
-                state: .connected, detail: "확장 디스플레이를 만들고 있어요…", width: width, height: height,
+                state: .connected, detail: L("Creating the extended display…"), width: width, height: height,
                 fps: fps, bitrateMbps: bitrateMbps)
             let vd = try VirtualDisplay.create(
                 width: width, height: height, scale: preferences.displayScale,
@@ -271,7 +271,7 @@ final class StreamSession {
             }
             try vd.applyScale()
             emit(
-                state: .connected, detail: "확장 디스플레이를 배치하고 있어요…", width: width, height: height,
+                state: .connected, detail: L("Positioning the extended display…"), width: width, height: height,
                 fps: fps, bitrateMbps: bitrateMbps)
             if !DisplayArranger.place(virtualID: vd.displayID, placement: .load()) {
                 fputs("SubMonitor: could not restore tablet placement\n", stderr)
@@ -286,7 +286,7 @@ final class StreamSession {
     private func startEncoder(video: VideoSettings, output: OutputStream, capture: DisplayCapture) throws {
         let (width, height, fps, bitrateMbps) = video
         emit(
-            state: .connected, detail: "영상 전송을 준비하고 있어요…", width: width, height: height, fps: fps,
+            state: .connected, detail: L("Preparing video…"), width: width, height: height, fps: fps,
             bitrateMbps: bitrateMbps)
         var configDelivered = false
 
@@ -340,7 +340,7 @@ final class StreamSession {
         let captureReady = DispatchSemaphore(value: 0)
         var captureError: Error?
         emit(
-            state: .connected, detail: "화면 캡처를 시작하고 있어요…", width: width, height: height, fps: fps,
+            state: .connected, detail: L("Starting screen capture…"), width: width, height: height, fps: fps,
             bitrateMbps: bitrateMbps)
         let captureTask = Task {
             defer { captureReady.signal() }
@@ -369,7 +369,7 @@ final class StreamSession {
     private func streamUntilDisconnected(input: InputStream, video: VideoSettings) throws {
         let (width, height, fps, bitrateMbps) = video
         emit(
-            state: .connected, detail: "태블릿에 첫 화면을 보내고 있어요…", width: width, height: height,
+            state: .connected, detail: L("Sending the first frame to the tablet…"), width: width, height: height,
             fps: fps, bitrateMbps: bitrateMbps)
         let firstFrameDeadline = ProcessInfo.processInfo.systemUptime + 10
         var announcedStreaming = false
@@ -457,7 +457,7 @@ final class StreamSession {
             framesSent += 1
             bytesSent += payload.count + 4
             writeLock.unlock()
-            if firstFrame { logPreparation("첫 영상 프레임 전송 완료") }
+            if firstFrame { logPreparation("first video frame sent") }
         } catch {
             transportBroken = true
             fputs("SubMonitor: frame send failed: \(error)\n", stderr)

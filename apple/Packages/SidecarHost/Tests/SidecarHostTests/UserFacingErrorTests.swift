@@ -3,10 +3,10 @@ import XCTest
 
 @testable import SidecarHost
 
-/// StreamSession shows `error.localizedDescription` in the UI. An error without a Korean
-/// description would surface as the system's generic English text.
+/// StreamSession shows `error.localizedDescription` in the UI. An error without its own
+/// description surfaces as the system's generic "The operation couldn't be completed" text.
 final class UserFacingErrorTests: XCTestCase {
-    func testEverySessionErrorHasAKoreanDescription() {
+    func testEverySessionErrorHasItsOwnDescription() {
         let errors: [Error] = [
             ProtocolError.invalidPacket, ProtocolError.payloadTooLarge, ProtocolError.unsupportedHello,
             TransportError.deviceNotFound, TransportError.accessoryNotFound, TransportError.multipleDevices,
@@ -16,13 +16,12 @@ final class UserFacingErrorTests: XCTestCase {
         ]
         for error in errors {
             let text = error.localizedDescription
-            XCTAssertTrue(
-                text.unicodeScalars.contains { (0xAC00...0xD7A3).contains($0.value) },
-                "\(error): \(text)")
+            XCTAssertFalse(text.isEmpty, "\(error)")
+            XCTAssertFalse(text.contains("couldn’t be completed") || text.contains("couldn't be completed"), "\(error): \(text)")
         }
     }
 
     func testAoaMissingDeviceDoesNotMentionUsbDebugging() {
-        XCTAssertFalse(TransportError.accessoryNotFound.localizedDescription.contains("USB 디버깅"))
+        XCTAssertFalse(TransportError.accessoryNotFound.localizedDescription.contains("USB debugging"))
     }
 }

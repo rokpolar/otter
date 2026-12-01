@@ -118,10 +118,10 @@ enum ProtocolError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidPacket: return "태블릿과의 연결이 끊겼어요. 다시 연결합니다."
-        case .payloadTooLarge: return "태블릿에서 올바르지 않은 데이터를 받았어요. 다시 연결합니다."
+        case .invalidPacket: return L("Lost the connection to the tablet. Reconnecting.")
+        case .payloadTooLarge: return L("Received invalid data from the tablet. Reconnecting.")
         case .unsupportedHello:
-            return "태블릿 앱의 프로토콜 버전을 지원하지 않아요. 태블릿과 컴퓨터의 Otter를 최신 버전으로 업데이트하세요."
+            return L("This tablet app's protocol version isn't supported. Update Otter on the tablet and the computer.")
         }
     }
 }

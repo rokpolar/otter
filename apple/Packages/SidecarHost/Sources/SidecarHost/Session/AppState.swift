@@ -29,10 +29,10 @@ struct SessionSnapshot {
 
     var statusTitle: String {
         switch state {
-        case .waiting: return "태블릿 연결 대기 중"
-        case .connected: return "화면 공유 준비 중"
-        case .streaming: return "화면 공유 중"
-        case .error: return "연결을 확인하세요"
+        case .waiting: return L("Waiting for tablet")
+        case .connected: return L("Preparing screen sharing")
+        case .streaming: return L("Sharing screen")
+        case .error: return L("Check the connection")
         }
     }
 

@@ -158,12 +158,12 @@ enum CaptureError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .displayNotFound: return "확장 디스플레이를 만들 수 없어요. 화면 모드를 미러링으로 바꿔 연결해 주세요."
-        case .scaleUnavailable: return "이 해상도에서 화면 배율을 적용할 수 없어요. 다른 배율이나 해상도를 선택해 주세요."
-        case .startTimedOut: return "화면 공유 시작 시간이 초과됐어요. 다시 연결합니다."
-        case .videoStalled: return "화면 전송이 멈춰 다시 연결합니다."
+        case .displayNotFound: return L("Couldn't create the extended display. Switch the screen mode to Mirror and connect again.")
+        case .scaleUnavailable: return L("Can't apply this display scale at this resolution. Choose another scale or resolution.")
+        case .startTimedOut: return L("Screen sharing took too long to start. Reconnecting.")
+        case .videoStalled: return L("Video stopped. Reconnecting.")
         case .permissionRequired:
-            return "이 Otter의 화면 기록 권한이 아직 적용되지 않았어요. ‘화면 기록 허용…’에서 Otter을 허용하고 앱을 다시 실행해 주세요."
+            return L("Screen recording permission for this Otter isn't active yet. Allow Otter under “Allow Screen Recording…” and reopen the app.")
         }
     }
 }

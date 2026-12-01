@@ -233,11 +233,11 @@ enum TransportError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .deviceNotFound: return "Android 태블릿을 찾지 못했어요. USB 디버깅을 허용했는지 확인하세요."
+        case .deviceNotFound: return L("Couldn't find an Android tablet. Check that USB debugging is allowed.")
         case .multipleDevices:
-            return "Android 기기가 여러 대 연결됐어요. 사용할 태블릿 한 대만 USB로 연결하세요."
+            return L("More than one Android device is connected. Connect only the tablet you want to use.")
         case .accessoryNotFound:
-            return "AOA로 연결할 Android 태블릿을 찾지 못했어요. 케이블을 다시 연결하고 태블릿의 USB 액세서리 요청을 허용하세요."
+            return L("Couldn't find an Android tablet for AOA. Reconnect the cable and allow the tablet's USB accessory request.")
         }
     }
 }
