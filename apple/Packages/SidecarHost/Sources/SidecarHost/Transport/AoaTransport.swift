@@ -7,15 +7,27 @@ final class AoaTransport: StreamTransport {
     private var readFd: Int32 = -1
     private var _inputStream: FdInputStream?
     private var _outputStream: FdOutputStream?
+    /// Read by the C search loop from the USB queue; set from any thread by close().
+    private let cancelFlag: UnsafeMutablePointer<Int32> = {
+        let flag = UnsafeMutablePointer<Int32>.allocate(capacity: 1)
+        flag.initialize(to: 0)
+        return flag
+    }()
+
+    deinit {
+        cancelFlag.deallocate()
+    }
 
     func connect(timeout: TimeInterval = 30) throws -> (InputStream, OutputStream) {
         lock.lock()
         let wasCancelled = cancelled
         lock.unlock()
         guard !wasCancelled else { throw CancellationError() }
-        let fd = Self.usbQueue.sync { aoa_usb_connect(Int32(timeout)) }
+        let fd = Self.usbQueue.sync { aoa_usb_connect(Int32(timeout), cancelFlag) }
         guard fd >= 0 else {
-            throw TransportError.accessoryNotFound
+            lock.lock()
+            defer { lock.unlock() }
+            throw cancelled ? CancellationError() : TransportError.accessoryNotFound
         }
         let input = FdInputStream(fd: fd)
         let output = FdOutputStream()
@@ -38,6 +50,7 @@ final class AoaTransport: StreamTransport {
     func close() {
         lock.lock()
         cancelled = true
+        aoa_usb_cancel(cancelFlag)
         let input = _inputStream
         let output = _outputStream
         let hadConnection = readFd >= 0
@@ -68,7 +81,11 @@ private final class FdInputStream: InputStream {
         defer { statusLock.unlock() }
         return _status
     }
-    override var hasBytesAvailable: Bool { true }
+    /// True when a read will not block, so readExact can check its deadline between reads.
+    override var hasBytesAvailable: Bool {
+        var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        return poll(&descriptor, 1, 0) != 0
+    }
 
     override func open() {
         statusLock.lock()
@@ -119,7 +136,10 @@ private final class FdOutputStream: OutputStream {
 }
 
 @_silgen_name("aoa_usb_connect")
-func aoa_usb_connect(_ timeoutSeconds: Int32) -> Int32
+func aoa_usb_connect(_ timeoutSeconds: Int32, _ cancel: UnsafePointer<Int32>) -> Int32
+
+@_silgen_name("aoa_usb_cancel")
+func aoa_usb_cancel(_ cancel: UnsafeMutablePointer<Int32>)
 
 @_silgen_name("aoa_usb_read")
 func aoa_usb_read(_ fd: Int32, _ buffer: UnsafeMutableRawPointer, _ length: Int) -> Int

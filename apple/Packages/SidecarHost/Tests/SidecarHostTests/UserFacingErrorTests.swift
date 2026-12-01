@@ -9,6 +9,7 @@ final class UserFacingErrorTests: XCTestCase {
     func testEverySessionErrorHasItsOwnDescription() {
         let errors: [Error] = [
             ProtocolError.invalidPacket, ProtocolError.payloadTooLarge, ProtocolError.unsupportedHello,
+            ProtocolError.helloTimedOut,
             TransportError.deviceNotFound, TransportError.accessoryNotFound, TransportError.multipleDevices,
             CaptureError.displayNotFound, CaptureError.scaleUnavailable, CaptureError.startTimedOut,
             CaptureError.permissionRequired, CaptureError.videoStalled,

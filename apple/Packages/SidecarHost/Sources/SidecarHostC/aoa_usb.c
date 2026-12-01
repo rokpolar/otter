@@ -83,9 +83,44 @@ static int isAccessory(UInt16 vid, UInt16 pid) {
     return pid == 0x2D00 || pid == 0x2D01 || pid == 0x2D04 || pid == 0x2D05;
 }
 
+// Vendors whose Android devices are asked for AOA support. A device that does not speak AOA
+// just fails the GET_PROTOCOL request, so a wider list costs one control transfer per device.
+static const UInt16 kAndroidVendors[] = {
+    0x18D1,  // Google
+    0x04E8,  // Samsung
+    0x22B8,  // Motorola
+    0x2717,  // Xiaomi
+    0x2A45,  // Meizu
+    0x0E8D,  // MediaTek
+    0x17EF,  // Lenovo (Yoga Tab, Tab P series)
+    0x12D1,  // Huawei
+    0x0B05,  // ASUS
+    0x0FCE,  // Sony
+    0x1004,  // LG
+    0x2A70,  // OnePlus
+    0x22D9,  // OPPO / realme
+    0x2D95,  // vivo
+    0x1949,  // Amazon
+};
+
 static int isAndroidCandidate(UInt16 vid) {
-    if (vid == 0x05AC) return 0;
-    return vid == 0x18D1 || vid == 0x04E8 || vid == 0x22B8 || vid == 0x2717 || vid == 0x2A45 || vid == 0x0E8D;
+    for (size_t i = 0; i < sizeof(kAndroidVendors) / sizeof(kAndroidVendors[0]); i++) {
+        if (kAndroidVendors[i] == vid) return 1;
+    }
+    return 0;
+}
+
+static int isCancelled(const int *cancel) { return __atomic_load_n(cancel, __ATOMIC_RELAXED) != 0; }
+
+void aoa_usb_cancel(int *cancel) { __atomic_store_n(cancel, 1, __ATOMIC_RELAXED); }
+
+/// Sleeps in 50 ms steps; returns 0 as soon as the search is cancelled.
+static int waitUnlessCancelled(const int *cancel, useconds_t micros) {
+    for (useconds_t slept = 0; slept < micros; slept += 50000) {
+        if (isCancelled(cancel)) return 0;
+        usleep(50000);
+    }
+    return !isCancelled(cancel);
 }
 
 static IOUSBDeviceInterface **openDevice(io_service_t service) {
@@ -278,7 +313,6 @@ static int tryAoaHandshake(void) {
         if (sendAoaHandshake(device)) {
             (*device)->Release(device);
             IOObjectRelease(iter);
-            usleep(1000000);
             return 1;
         }
         (*device)->Release(device);
@@ -316,7 +350,7 @@ static void *readLoop(void *arg) {
     return NULL;
 }
 
-int aoa_usb_connect(int timeoutSeconds) {
+int aoa_usb_connect(int timeoutSeconds, const int *cancel) {
     pthread_mutex_lock(&g_lock);
     int connected = g_ctx != NULL;
     pthread_mutex_unlock(&g_lock);
@@ -324,13 +358,22 @@ int aoa_usb_connect(int timeoutSeconds) {
     AoaContext *ctx = calloc(1, sizeof(AoaContext));
     if (!ctx) return -1;
 
-    for (int i = 0; i < timeoutSeconds * 2; i++) {
+    for (int i = 0; i < timeoutSeconds * 2 && !isCancelled(cancel); i++) {
         if (tryConnectAccessory(ctx)) break;
+        // The device re-enumerates as an accessory after the handshake.
         if (tryAoaHandshake()) {
-            usleep(500000);
+            if (!waitUnlessCancelled(cancel, 1500000)) break;
             if (tryConnectAccessory(ctx)) break;
         }
-        usleep(500000);
+        if (!waitUnlessCancelled(cancel, 500000)) break;
+    }
+
+    if (ctx->interface && isCancelled(cancel)) {
+        (*ctx->interface)->USBInterfaceClose(ctx->interface);
+        (*ctx->interface)->Release(ctx->interface);
+        (*ctx->device)->USBDeviceClose(ctx->device);
+        (*ctx->device)->Release(ctx->device);
+        ctx->interface = NULL;
     }
 
     if (!ctx->interface) {

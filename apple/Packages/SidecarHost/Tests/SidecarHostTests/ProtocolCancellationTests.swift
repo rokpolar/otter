@@ -54,3 +54,36 @@ final class ProtocolCancellationTests: XCTestCase {
         XCTAssertEqual(body, Data([9]))
     }
 }
+
+final class HelloDeadlineTests: XCTestCase {
+    private final class SilentInput: InputStream {
+        var prefix: [UInt8]
+        init(_ prefix: [UInt8]) {
+            self.prefix = prefix
+            super.init(data: Data())
+        }
+        override var streamStatus: Stream.Status { .open }
+        override var hasBytesAvailable: Bool { !prefix.isEmpty }
+        override func read(_ buffer: UnsafeMutablePointer<UInt8>, maxLength: Int) -> Int {
+            let count = min(prefix.count, maxLength)
+            for index in 0..<count { buffer[index] = prefix[index] }
+            prefix.removeFirst(count)
+            return count
+        }
+    }
+
+    func testSilentOrStalledTabletTimesOut() {
+        // Nothing at all, then a partial length header, then a header with half a body.
+        for prefix: [UInt8] in [[], [17, 0], [17, 0, 0, 0, 1, 1, 0]] {
+            XCTAssertThrowsError(try readHello(from: SilentInput(prefix), timeout: 0.05, isStopped: { false })) {
+                XCTAssertEqual($0 as? ProtocolError, .helloTimedOut, "\(prefix)")
+            }
+        }
+    }
+
+    func testUserStopIsNotATimeout() {
+        XCTAssertThrowsError(try readHello(from: SilentInput([]), timeout: 5, isStopped: { true })) {
+            XCTAssertTrue($0 is CancellationError)
+        }
+    }
+}
