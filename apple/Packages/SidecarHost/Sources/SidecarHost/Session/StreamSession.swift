@@ -44,6 +44,11 @@ final class StreamSession {
     private var bytesSent = 0
     private var usbLink: USBLinkInfo?
     private var framesDropped = 0
+    /// Per stats window (writeLock): complete frames from ScreenCaptureKit, and frame write times.
+    private var framesCaptured = 0
+    private var windowDropped = 0
+    private var writeSeconds = 0.0
+    private var slowestWrite = 0.0
     private var lastStatsTime = ProcessInfo.processInfo.systemUptime
 
     // Backpressure: only one frame in flight on the wire
@@ -327,12 +332,18 @@ final class StreamSession {
             // Encoding the first frame produces the SPS/PPS needed for CONFIG.
             // Waiting for CONFIG here would prevent encoding from ever starting.
             guard let self, !self.shouldStop, !self.transportBroken else { return true }
+            self.writeLock.lock()
+            self.framesCaptured += 1
+            self.writeLock.unlock()
             return self.encoder?.encode(pixelBuffer: pixelBuffer, pts: pts) { [weak self] in
                 guard let self else { return false }
                 self.writeLock.lock()
                 defer { self.writeLock.unlock() }
                 guard self.writeStartedAt != nil else { return true }
-                if self.needsCaptureRetry { self.framesDropped += 1 }
+                if self.needsCaptureRetry {
+                    self.framesDropped += 1
+                    self.windowDropped += 1
+                }
                 self.needsCaptureRetry = true
                 return false
             } ?? true
@@ -395,8 +406,20 @@ final class StreamSession {
             let transferMbps = Double(bytesSent) * 8 / elapsed / 1_000_000
             let publish = hasFirstFrame && (!announcedStreaming || elapsed >= 2)
             if publish {
+                // Where frames go missing: capture rate, frames skipped while a write was still
+                // running, and how long writes into the adb/AOA stream take.
+                fputs(
+                    String(
+                        format: "Sidecar stats %.1fs: captured %d, sent %d, skipped %d, write avg %.1f ms max %.1f ms\n",
+                        elapsed, framesCaptured, framesSent, windowDropped,
+                        framesSent > 0 ? writeSeconds * 1000 / Double(framesSent) : 0, slowestWrite * 1000),
+                    stderr)
                 framesSent = 0
                 bytesSent = 0
+                framesCaptured = 0
+                windowDropped = 0
+                writeSeconds = 0
+                slowestWrite = 0
             }
             writeLock.unlock()
             if stalledWrite || (!hasFirstFrame && now >= firstFrameDeadline) {
@@ -449,10 +472,12 @@ final class StreamSession {
         writeLock.lock()
         if writeStartedAt != nil {
             framesDropped += 1
+            windowDropped += 1
             writeLock.unlock()
             return
         }
-        writeStartedAt = ProcessInfo.processInfo.systemUptime
+        let started = ProcessInfo.processInfo.systemUptime
+        writeStartedAt = started
         writeLock.unlock()
 
         do {
@@ -462,6 +487,9 @@ final class StreamSession {
             didSendFirstFrame = true
             framesSent += 1
             bytesSent += payload.count + 4
+            let took = ProcessInfo.processInfo.systemUptime - started
+            writeSeconds += took
+            slowestWrite = max(slowestWrite, took)
             writeLock.unlock()
             if firstFrame { logPreparation("first video frame sent") }
         } catch {
