@@ -10,6 +10,7 @@ final class UserFacingErrorTests: XCTestCase {
         let errors: [Error] = [
             ProtocolError.invalidPacket, ProtocolError.payloadTooLarge, ProtocolError.unsupportedHello,
             TransportError.deviceNotFound, TransportError.accessoryNotFound, TransportError.multipleDevices,
+            TransportError.untrustedReceiver,
             CaptureError.displayNotFound, CaptureError.scaleUnavailable, CaptureError.startTimedOut,
             CaptureError.permissionRequired, CaptureError.videoStalled,
             EncoderError.sessionCreationFailed(-12902),

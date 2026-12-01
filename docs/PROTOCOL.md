@@ -11,6 +11,21 @@ Android 태블릿(`android/.../Protocol.kt`)과 세 호스트(`apple/.../Protoco
 | ADB | macOS, Windows, Ubuntu | `127.0.0.1:27183` TCP 서버(루프백 연결만 허용). 호스트는 `adb -s <serial> forward tcp:0 tcp:27183`으로 adb가 고른 빈 포트에 접속합니다. |
 | AOA | macOS | USB Accessory 스트림. USB 디버깅이 필요 없습니다. |
 
+### 수신 앱 확인
+
+ADB 승인은 태블릿 기기를 믿는다는 뜻일 뿐, 27183 포트에서 응답하는 앱이 Otter라는 보장은 아닙니다.
+그래서 ADB 호스트는 포워딩 전에 `adb shell "pm list packages -U com.rokpolar.otter; cat /proc/net/tcp /proc/net/tcp6"`를 실행합니다.
+그리고 27183을 LISTEN 중인 모든 소켓의 uid가 설치된 Otter 앱의 uid인지 확인합니다.
+
+| 결과 | 처리 |
+| --- | --- |
+| 모든 소켓이 Otter의 uid | 연결합니다. |
+| 듣는 소켓이 없음 | 사이드카 화면을 열라고 안내하고 기다립니다. |
+| 다른 앱의 uid가 하나라도 있음 | 포워딩하지 않고, 다른 앱이 연결을 쓰고 있다고 안내합니다. |
+
+판정 규칙은 `otter_sidecar/adb.py`의 `receiver()`와 `AdbTransport.receiver(_:)`가 같습니다.
+AOA에서는 Android가 `accessory_filter.xml`이 맞고 사용자가 허락한 앱에만 액세서리를 넘깁니다.
+
 AOA 식별 문자열 중 manufacturer·model·version(`SubMonitor`/`SubMonitor`/`1.0`)은
 `android/app/src/main/res/xml/accessory_filter.xml`과 일치해야 하므로 바꾸지 않습니다.
 설명은 `Otter USB Display`, URI는 빈 문자열입니다. 이 프로젝트가 관리하지 않는 주소를 넣지 않습니다.
