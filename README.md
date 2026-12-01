@@ -31,3 +31,23 @@ cd android
 PDF에 필기하려면 PDF 창을 태블릿으로 옮기고 해당 앱에서 펜 도구를 선택하세요.
 
 Windows와 Ubuntu의 확장 화면 드라이버, 캡처 도구와 설치 절차는 [플랫폼별 호스트 안내](docs/SIDECAR-HOSTS.md)를 참고하세요.
+
+## Android 릴리스 빌드
+
+```bash
+cd android
+./gradlew :app:bundleRelease
+```
+
+`android/secrets.properties`(git 제외) 또는 `OTTER_UPLOAD_STORE_FILE`·`OTTER_UPLOAD_STORE_PASSWORD`·`OTTER_UPLOAD_KEY_ALIAS`·`OTTER_UPLOAD_KEY_PASSWORD`
+환경변수가 있으면 업로드 키로 서명하고, 없으면 미서명 AAB를 만듭니다.
+자세한 항목은 [Google Play 출시 준비 체크리스트](docs/PLAY-RELEASE-CHECKLIST.md)를 참고하세요.
+
+## 문서
+
+- [저장소 감사 보고서](docs/AUDIT.md) — 현재 구현, 기준선, 발견 사항
+- [플랫폼 기능 매트릭스](docs/CAPABILITY-MATRIX.md)
+- [USB 디스플레이 프로토콜 v1](docs/PROTOCOL.md)
+- [제품 전략·목표 아키텍처·로드맵](docs/PRODUCT-STRATEGY.md)
+- [성능 벤치마크 보고서](docs/BENCHMARKS.md)
+- [Google Play 출시 준비 체크리스트](docs/PLAY-RELEASE-CHECKLIST.md)

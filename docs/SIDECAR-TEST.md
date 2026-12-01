@@ -18,6 +18,8 @@ MyApp의 macOS 호스트와 Android 태블릿을 USB로 연결해 확인한 기�
 
 ## 2026-10-22~23 리팩토링 확인
 
+당시 모듈 이름은 `:feature-sidecar`였고 현재는 `:app`입니다.
+
 대상은 이 Mac과 USB ADB로 연결한 Lenovo TB710FU입니다.
 작업 브랜치는 `refactor/sidecar-session-performance`입니다.
 
@@ -89,7 +91,7 @@ AOA 연결과 다른 macOS·Android 기기 조합은 이번 실기 확인 범위
 adb install -r android/app/build/outputs/apk/debug/app-debug.apk
 adb shell am start -n com.rokpolar.myapp/.sidecar.MainActivity
 apple/scripts/bundle.sh
-open apple/.build/MyApp.app
+open apple/.build/Otter.app
 open 'myapp://sidecar'
 ```
 
