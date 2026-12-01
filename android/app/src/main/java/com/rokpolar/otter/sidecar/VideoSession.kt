@@ -84,7 +84,10 @@ class VideoSession(
                     }
                     PacketType.CAPS ->
                         HostCaps.parse(packet.buffer, packet.bodyOffset, packet.bodyLength)
-                            ?.let { onHostCaps(this, it) }
+                            ?.let { caps ->
+                                touchSender?.hostGestures = caps.gestures
+                                onHostCaps(this, caps)
+                            }
                     // Optional packet types from a newer host are ignored (docs/PROTOCOL.md).
                     else -> Unit
                 }

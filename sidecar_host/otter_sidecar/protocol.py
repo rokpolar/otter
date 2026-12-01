@@ -7,8 +7,11 @@ from socket import timeout
 
 from .i18n import _
 
-HELLO, CONFIG, FRAME, TOUCH, CAPS = 1, 2, 3, 4, 0x10
-CAPS_EXTENDED, CAPS_INPUT, CAPS_PRESSURE, CAPS_TILT = 1, 2, 4, 8
+HELLO, CONFIG, FRAME, TOUCH, CAPS, GESTURE = 1, 2, 3, 4, 0x10, 0x11
+CAPS_EXTENDED, CAPS_INPUT, CAPS_PRESSURE, CAPS_TILT, CAPS_GESTURES = 1, 2, 4, 8, 16
+# GESTURE kinds and scroll phases (docs/PROTOCOL.md)
+SCROLL, SECONDARY_CLICK = 0, 1
+BEGAN, CHANGED, ENDED, MOMENTUM, MOMENTUM_END = 0, 1, 2, 3, 4
 HOST_MACOS, HOST_WINDOWS, HOST_LINUX = 1, 2, 3
 MAX_PACKET = 4 * 1024 * 1024
 
@@ -90,6 +93,27 @@ def frame(nals, pts):
     key = any(nal[0] & 31 == 5 for nal in nals)
     body = struct.pack("<QBH", pts, key, len(nals))
     return packet(FRAME, body + b"".join(struct.pack("<I", len(nal)) + nal for nal in nals))
+
+
+@dataclass(frozen=True)
+class Gesture:
+    """A scroll step or a secondary click. x, y and dx, dy are in 1/65535 of the video size."""
+
+    kind: int
+    phase: int
+    x: int
+    y: int
+    dx: int
+    dy: int
+
+    @classmethod
+    def parse(cls, body):
+        if len(body) < 10:
+            raise ValueError(_("The input packet is incomplete."))
+        fields = struct.unpack_from("<BBHHhh", body)
+        if fields[0] > SECONDARY_CLICK or fields[1] > MOMENTUM_END:
+            raise ValueError(_("Unsupported input."))
+        return cls(*fields)
 
 
 @dataclass(frozen=True)

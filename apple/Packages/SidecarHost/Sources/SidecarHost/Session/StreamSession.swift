@@ -291,7 +291,7 @@ final class StreamSession {
         var configDelivered = false
         // Pressure and tilt reach apps only when macOS lets Otter post input events.
         let canInject = CGPreflightPostEventAccess()
-        var flags: CapsMessage.Flags = canInject ? [.input, .pressure, .tilt] : []
+        var flags: CapsMessage.Flags = canInject ? [.input, .pressure, .tilt, .gestures] : []
         if preferences.mode == .extend { flags.insert(.extended) }
         let capabilities = CapsMessage(flags: flags)
 
@@ -436,6 +436,8 @@ final class StreamSession {
                 else { break }
                 if type == .touch, let touch = TouchMessage(data: body) {
                     injector.handle(touch)
+                } else if type == .gesture, let gesture = GestureMessage(data: body) {
+                    injector.handle(gesture)
                 }
             }
             injector.cancel()

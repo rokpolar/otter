@@ -100,8 +100,28 @@ class ProtocolVectorsTest {
                 want.getBoolean("input"),
                 want.getBoolean("pressure"),
                 want.getBoolean("tilt"),
+                want.getBoolean("gestures"),
             )
             assertEquals(name, expected, parsed)
+        }
+    }
+
+    @Test
+    fun serializesCanonicalGesture() {
+        val canonical = cases("gesture").filter { it.optBoolean("canonical") }
+        assertTrue(canonical.isNotEmpty())
+        for (case in canonical) {
+            val want = case.getJSONObject("expect")
+            val body =
+                GestureMessage.serialize(
+                    want.getInt("kind"),
+                    want.getInt("phase"),
+                    want.getInt("x"),
+                    want.getInt("y"),
+                    want.getInt("dx"),
+                    want.getInt("dy"),
+                )
+            assertArrayEquals(case.getString("name"), hex(case.getString("body")), body)
         }
     }
 

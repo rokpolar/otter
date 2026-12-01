@@ -32,6 +32,7 @@ python.install_sources(
     '../sidecar_host/otter_sidecar/protocol.py',
     '../sidecar_host/otter_sidecar/h264.py',
     '../sidecar_host/otter_sidecar/i18n.py',
+    '../sidecar_host/otter_sidecar/scroll.py',
     '../sidecar_host/otter_sidecar/adb.py',
     '../sidecar_host/otter_sidecar/session.py',
     '../sidecar_host/otter_sidecar/streaming.py',

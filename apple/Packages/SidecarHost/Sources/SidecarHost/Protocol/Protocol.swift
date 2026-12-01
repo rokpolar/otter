@@ -6,6 +6,7 @@ enum PacketType: UInt8 {
     case frame = 0x03
     case touch = 0x04
     case caps = 0x10
+    case gesture = 0x11
 }
 
 struct HelloMessage {
@@ -74,6 +75,7 @@ struct CapsMessage {
         static let input = Flags(rawValue: 1 << 1)
         static let pressure = Flags(rawValue: 1 << 2)
         static let tilt = Flags(rawValue: 1 << 3)
+        static let gestures = Flags(rawValue: 1 << 4)
     }
 
     static let macOS: UInt8 = 1
@@ -85,6 +87,44 @@ struct CapsMessage {
         d.append(Self.macOS)
         d.appendUInt32LE(flags.rawValue)
         return d
+    }
+}
+
+/// A finger scroll step or a secondary click from the tablet (docs/PROTOCOL.md).
+struct GestureMessage {
+    enum Kind: UInt8 {
+        case scroll = 0
+        case secondaryClick = 1
+    }
+
+    enum Phase: UInt8 {
+        case began = 0
+        case changed = 1
+        case ended = 2
+        case momentum = 3
+        case momentumEnded = 4
+    }
+
+    let kind: Kind
+    let phase: Phase
+    /// Normalized 0...65535 within the video frame
+    let x: UInt16
+    let y: UInt16
+    /// Finger movement in 1/65535 of the video size, positive = right/down
+    let dx: Int16
+    let dy: Int16
+
+    init?(data: Data) {
+        guard data.count >= 10,
+            let kind = Kind(rawValue: data[0]),
+            let phase = Phase(rawValue: data[1])
+        else { return nil }
+        self.kind = kind
+        self.phase = phase
+        x = data.readUInt16LE(at: 2)
+        y = data.readUInt16LE(at: 4)
+        dx = Int16(bitPattern: data.readUInt16LE(at: 6))
+        dy = Int16(bitPattern: data.readUInt16LE(at: 8))
     }
 }
 

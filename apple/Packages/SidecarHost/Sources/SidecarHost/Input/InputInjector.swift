@@ -16,6 +16,7 @@ final class InputInjector {
     private var isDown = false
     private var inProximity = false
     private var currentPointerType: Int64 = 0
+    private var scroll = ScrollState()
     private let source = CGEventSource(stateID: .hidSystemState)
 
     private static var promptedForAccessibility = false
@@ -63,6 +64,77 @@ final class InputInjector {
                 post(type: .mouseMoved, at: point, touch: touch, pressure: 0, isPen: isPen)
             }
         }
+    }
+
+    /// Scrolls like a trackpad (continuous, with gesture and momentum phases) or right-clicks.
+    func handle(_ gesture: GestureMessage) {
+        guard targetDisplayID != 0 else { return }
+        ensureAccessibility()
+        let bounds = CGDisplayBounds(targetDisplayID)
+        guard !bounds.isEmpty else { return }
+        let point = Self.displayPoint(x: gesture.x, y: gesture.y, in: bounds)
+
+        switch gesture.kind {
+        case .secondaryClick:
+            for type in [CGEventType.rightMouseDown, .rightMouseUp] {
+                CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .right)?
+                    .post(tap: .cghidEventTap)
+            }
+        case .scroll:
+            if gesture.phase == .began {
+                // Scroll events go to the window under the cursor.
+                CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)?
+                    .post(tap: .cghidEventTap)
+            }
+            guard let event = Self.scrollEvent(gesture, in: bounds, state: &scroll, source: source) else { return }
+            event.location = point
+            event.post(tap: .cghidEventTap)
+        }
+    }
+
+    struct ScrollState {
+        var restX = 0.0
+        var restY = 0.0
+        var inMomentum = false
+    }
+
+    // CGEventField raw values: kCGScrollWheelEventScrollPhase, kCGScrollWheelEventMomentumPhase
+    static let scrollPhaseField = CGEventField(rawValue: 99)!
+    static let momentumPhaseField = CGEventField(rawValue: 123)!
+
+    /// Positive wheel values move the content down/right, so the content follows the finger.
+    static func scrollEvent(
+        _ gesture: GestureMessage, in bounds: CGRect, state: inout ScrollState, source: CGEventSource?
+    ) -> CGEvent? {
+        if gesture.phase == .began { state = ScrollState() }
+        let x = Double(gesture.dx) * Double(bounds.width) / 65535 + state.restX
+        let y = Double(gesture.dy) * Double(bounds.height) / 65535 + state.restY
+        let wheelX = x.rounded(.towardZero)
+        let wheelY = y.rounded(.towardZero)
+        state.restX = x - wheelX
+        state.restY = y - wheelY
+
+        // CGScrollPhase: 1 began, 2 changed, 4 ended. CGMomentumScrollPhase: 1 begin, 2 continue, 3 end.
+        let phases: (scroll: Int64, momentum: Int64)
+        switch gesture.phase {
+        case .began: phases = (1, 0)
+        case .changed: phases = (2, 0)
+        case .ended: phases = (4, 0)
+        case .momentum:
+            phases = (0, state.inMomentum ? 2 : 1)
+            state.inMomentum = true
+        case .momentumEnded:
+            phases = (0, 3)
+            state = ScrollState()
+        }
+        guard let event = CGEvent(
+            scrollWheelEvent2Source: source, units: .pixel, wheelCount: 2,
+            wheel1: Int32(wheelY), wheel2: Int32(wheelX), wheel3: 0
+        ) else { return nil }
+        event.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+        event.setIntegerValueField(scrollPhaseField, value: phases.scroll)
+        event.setIntegerValueField(momentumPhaseField, value: phases.momentum)
+        return event
     }
 
     static func displayPoint(x: UInt16, y: UInt16, in bounds: CGRect) -> CGPoint {

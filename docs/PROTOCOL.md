@@ -32,6 +32,7 @@ u8  body[length - 1]
 | 0x03 | FRAME | 호스트 → 태블릿 | `u64 ptsMicros · u8 keyframe · u16 nalCount · (u32 nalLen · nal)×nalCount` |
 | 0x04 | TOUCH | 태블릿 → 호스트 | `u8 action(0 DOWN,1 MOVE,2 UP,3 HOVER) · u8 tool(0 손가락,1 펜,2 지우개) · u16 x · u16 y · u16 pressure · [i8 tiltX · i8 tiltY]` |
 | 0x10 | CAPS | 호스트 → 태블릿 | `u16 version(=1) · u8 os(0 알 수 없음,1 macOS,2 Windows,3 Linux) · u32 flags` (선택 패킷, 아래) |
+| 0x11 | GESTURE | 태블릿 → 호스트 | `u8 kind(0 스크롤,1 오른쪽 클릭) · u8 phase(0 시작,1 진행,2 끝,3 관성,4 관성 끝) · u16 x · u16 y · i16 dx · i16 dy` (선택 패킷, 아래) |
 
 대괄호 필드는 선택 필드입니다. 수신 측은 없으면 기본값(fps 60, 18 Mbps, 기울기 0)을 사용하고,
 알 수 없는 추가 후행 바이트가 있어도 실패하지 않아야 합니다. FRAME은 예외로, 후행 바이트가 있으면 손상 패킷입니다.
@@ -57,11 +58,22 @@ CONFIG의 선택 필드 묶음(10바이트)은 전부 있거나 전부 없는 �
 | 1 | 터치·펜 입력을 컴퓨터에 전달 |
 | 2 | 펜 필압이 앱까지 전달 |
 | 3 | 펜 기울기가 앱까지 전달 |
+| 4 | GESTURE를 처리함(손가락 스크롤·오른쪽 클릭) |
 
 - 태블릿은 마지막 연결의 지원 범위를 홈 화면과 설정 화면에 표시합니다.
 - 7바이트보다 짧거나 version이 1이 아니면 무시합니다. 알 수 없는 비트, 알 수 없는 os, 후행 바이트도 무시합니다.
 - 태블릿은 CAPS를 먼저 보내지 않습니다. 2026-12-01 이전 macOS 호스트는 알 수 없는 패킷에서 세션을 끊기 때문입니다. 태블릿 쪽 응답은 호스트가 태블릿 기능을 알아야 할 때 추가합니다.
 - CAPS를 모르는 구버전 태블릿은 이 패킷을 건너뛰고, 구버전 호스트는 CAPS를 보내지 않습니다. 어느 쪽이든 영상 연결은 그대로입니다.
+
+## GESTURE (손가락 제스처)
+
+CAPS에 비트 4가 있는 호스트에만 태블릿이 보냅니다. 그렇지 않으면 지금처럼 손가락을 마우스(TOUCH)로 보냅니다.
+
+- 태블릿 판정: 탭은 TOUCH DOWN·UP(클릭), 끌기는 스크롤, 길게 누르기는 `kind 1`(오른쪽 클릭), 두 손가락은 태블릿 화면 확대·이동입니다.
+- `x`·`y`는 제스처를 시작한 위치(0..65535)입니다. `dx`·`dy`는 직전 이후의 손가락 이동을 영상 크기의 1/65535 단위로 나타냅니다. 양수는 오른쪽·아래이고, 화면 내용은 손가락을 따라갑니다.
+- 스크롤은 `시작 → 진행… → 끝`이고, 튕기면 `관성… → 관성 끝`이 이어집니다. 관성은 태블릿이 계산합니다.
+- 호스트 처리: macOS는 트랙패드와 같은 연속 스크롤(제스처·관성 단계 포함), Windows는 휠, X11은 휠 버튼, GNOME은 RemoteDesktop 축 이벤트입니다.
+- 10바이트보다 짧거나, 모르는 kind·phase는 거부합니다. 후행 바이트는 무시합니다.
 
 ## 확장 규칙
 
@@ -78,9 +90,9 @@ CONFIG의 선택 필드 묶음(10바이트)은 전부 있거나 전부 없는 �
 
 | 구현 | 확인하는 것 | 테스트 |
 | --- | --- | --- |
-| Python 호스트(Ubuntu·Windows) | 패킷 경계, HELLO·TOUCH 파싱, CONFIG·FRAME·CAPS 직렬화 | `sidecar_host/tests/test_vectors.py` |
-| macOS 호스트 | 패킷 경계, HELLO·TOUCH 파싱, CONFIG·FRAME·CAPS 직렬화 | `ProtocolVectorsTests`(CI에서 실행) |
-| Android | 패킷 경계, CONFIG·FRAME·CAPS 파싱, HELLO 직렬화 | `ProtocolVectorsTest` |
+| Python 호스트(Ubuntu·Windows) | 패킷 경계, HELLO·TOUCH·GESTURE 파싱, CONFIG·FRAME·CAPS 직렬화 | `sidecar_host/tests/test_vectors.py` |
+| macOS 호스트 | 패킷 경계, HELLO·TOUCH·GESTURE 파싱, CONFIG·FRAME·CAPS 직렬화 | `ProtocolVectorsTests`(CI에서 실행) |
+| Android | 패킷 경계, CONFIG·FRAME·CAPS 파싱, HELLO·GESTURE 직렬화 | `ProtocolVectorsTest` |
 
 `"canonical": true` 항목은 보내는 쪽이 정확히 그 바이트를 만들어야 합니다. 받는 쪽만 있는 항목은 파싱 결과만 확인합니다.
 규칙을 바꾸면 `protocol/vectors/generate.py`를 고치고 `python3 protocol/vectors/generate.py`로 파일을 다시 만든 뒤,

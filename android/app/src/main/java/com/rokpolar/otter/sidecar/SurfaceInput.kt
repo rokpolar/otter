@@ -2,11 +2,14 @@ package com.rokpolar.otter.sidecar
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.os.SystemClock
+import android.view.HapticFeedbackConstants
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.SurfaceView
 import android.view.View
+import android.view.ViewConfiguration
 import android.widget.FrameLayout
 import androidx.input.motionprediction.MotionEventPredictor
 import kotlin.math.cos
@@ -47,6 +50,49 @@ class SurfaceInput(
     private var lastFocalY = 0f
     private var focalRawX = 0f
     private var focalRawY = 0f
+    private val viewConfig = ViewConfiguration.get(context)
+    private val fingers =
+        FingerGestures(
+            viewConfig.scaledTouchSlop.toFloat(),
+            viewConfig.scaledMinimumFlingVelocity / 1000f,
+            object : FingerGestures.Output {
+                override fun click(x: Float, y: Float) {
+                    val (nx, ny) = normalized(x, y) ?: return
+                    val sender = touchSender() ?: return
+                    sender.send(TouchAction.DOWN, TouchTool.FINGER, nx, ny, 1f)
+                    sender.send(TouchAction.UP, TouchTool.FINGER, nx, ny, 0f)
+                }
+
+                override fun secondaryClick(x: Float, y: Float) {
+                    val (nx, ny) = normalized(x, y) ?: return
+                    touchSender()?.sendGesture(GestureKind.SECONDARY_CLICK, GesturePhase.BEGAN, nx, ny, 0f, 0f)
+                }
+
+                override fun scroll(phase: Int, x: Float, y: Float, dx: Float, dy: Float) {
+                    val (nx, ny) = normalized(x, y) ?: return
+                    touchSender()?.sendGesture(
+                        GestureKind.SCROLL,
+                        phase,
+                        nx,
+                        ny,
+                        dx / surfaceView.width,
+                        dy / surfaceView.height,
+                    )
+                }
+            },
+        )
+    private val holdTimer = Runnable {
+        if (fingers.hold()) surfaceView.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+    }
+    private val glide =
+        object : Runnable {
+            override fun run() {
+                if (fingers.momentumFrame(SystemClock.uptimeMillis())) surfaceView.postOnAnimation(this)
+            }
+        }
+    private var fingerGestures = false
+    private val penTap = PenTapFilter(viewConfig.scaledTouchSlop / 2f)
+    private val heldPen = ArrayList<FloatArray>()
 
     init {
         attach()
@@ -64,6 +110,8 @@ class SurfaceInput(
         stroke.reset()
         fingerMouseDown = false
         gestureActive = false
+        endFingerGesture()
+        heldPen.clear()
         inkOverlay.clearAll()
     }
 
@@ -123,6 +171,7 @@ class SurfaceInput(
         if (penAction == null) return stroke.ownsGesture || handleFinger(view, event)
         if (penAction == TouchAction.DOWN) {
             predictStroke = action == MotionEvent.ACTION_DOWN
+            endFingerGesture()
             if (fingerMouseDown) {
                 forwardFingerMouse(view, event, TouchAction.UP)
                 fingerMouseDown = false
@@ -164,18 +213,20 @@ class SurfaceInput(
 
         when (action) {
             TouchAction.DOWN -> {
+                penTap.down(event.getX(index), event.getY(index), event.eventTime)
+                heldPen.clear()
                 sender.send(TouchAction.DOWN, tool, x, y, pressure, tiltX, tiltY)
                 if (ink) inkOverlay.startStroke(x, y, pressure)
             }
             TouchAction.MOVE -> {
                 for (i in 0 until event.historySize) {
-                    val hx = event.getHistoricalX(index, i) / width
-                    val hy = event.getHistoricalY(index, i) / height
+                    val hx = event.getHistoricalX(index, i)
+                    val hy = event.getHistoricalY(index, i)
                     val hp = event.getHistoricalPressure(index, i)
-                    sender.send(TouchAction.MOVE, tool, hx, hy, hp, tiltX, tiltY)
-                    if (ink) inkOverlay.addPoint(hx, hy, hp)
+                    sendPenMove(sender, tool, hx, hy, width, height, hp, tiltX, tiltY, event.getHistoricalEventTime(i))
+                    if (ink) inkOverlay.addPoint(hx / width, hy / height, hp)
                 }
-                sender.send(TouchAction.MOVE, tool, x, y, pressure, tiltX, tiltY)
+                sendPenMove(sender, tool, event.getX(index), event.getY(index), width, height, pressure, tiltX, tiltY, event.eventTime)
                 if (ink) {
                     inkOverlay.addPoint(x, y, pressure)
                     if (predictStroke) motionPredictor.predict()?.let { predicted ->
@@ -187,6 +238,7 @@ class SurfaceInput(
                 }
             }
             TouchAction.UP -> {
+                if (penTap.isTap(event.eventTime)) heldPen.clear() else flushPen(sender, tool)
                 sender.send(TouchAction.UP, tool, x, y, 0f)
                 inkOverlay.endStroke()
             }
@@ -194,9 +246,49 @@ class SurfaceInput(
         return true
     }
 
+    private fun sendPenMove(
+        sender: TouchSender,
+        tool: Int,
+        px: Float,
+        py: Float,
+        width: Float,
+        height: Float,
+        pressure: Float,
+        tiltX: Float,
+        tiltY: Float,
+        time: Long,
+    ) {
+        val sample = floatArrayOf(px / width, py / height, pressure, tiltX, tiltY)
+        if (penTap.hold(px, py, time)) {
+            heldPen.add(sample)
+            return
+        }
+        flushPen(sender, tool)
+        sender.send(TouchAction.MOVE, tool, sample[0], sample[1], sample[2], sample[3], sample[4])
+    }
+
+    private fun flushPen(sender: TouchSender, tool: Int) {
+        for (s in heldPen) sender.send(TouchAction.MOVE, tool, s[0], s[1], s[2], s[3], s[4])
+        heldPen.clear()
+    }
+
+    private fun normalized(x: Float, y: Float): Pair<Float, Float>? {
+        val width = surfaceView.width.toFloat()
+        val height = surfaceView.height.toFloat()
+        if (width <= 0 || height <= 0) return null
+        return (x / width) to (y / height)
+    }
+
+    private fun endFingerGesture() {
+        surfaceView.removeCallbacks(holdTimer)
+        surfaceView.removeCallbacks(glide)
+        fingers.cancel()
+    }
+
     private fun handleFinger(view: View, event: MotionEvent): Boolean {
         val mode = settings.touchMode
-        val forwardsFinger = mode == AppSettings.TOUCH_ALL && touchSender() != null
+        val sender = touchSender()
+        val forwardsFinger = mode == AppSettings.TOUCH_ALL && sender != null
 
         val focal = rawFocal(event)
         focalRawX = focal.first
@@ -208,12 +300,20 @@ class SurfaceInput(
                 gestureActive = false
                 lastFocalX = focal.first
                 lastFocalY = focal.second
-                if (forwardsFinger) {
+                endFingerGesture()
+                // Hosts that understand GESTURE get tablet-style touch; older hosts get a mouse.
+                fingerGestures = forwardsFinger && sender?.hostGestures == true
+                if (fingerGestures) {
+                    fingers.down(event.x, event.y, event.eventTime)
+                    view.postDelayed(holdTimer, ViewConfiguration.getLongPressTimeout().toLong())
+                } else if (forwardsFinger) {
                     forwardFingerMouse(view, event, TouchAction.DOWN)
                     fingerMouseDown = true
                 }
             }
             MotionEvent.ACTION_POINTER_DOWN -> {
+                // Two fingers zoom and pan the tablet view.
+                endFingerGesture()
                 if (fingerMouseDown) {
                     forwardFingerMouse(view, event, TouchAction.UP)
                     fingerMouseDown = false
@@ -229,6 +329,9 @@ class SurfaceInput(
             MotionEvent.ACTION_MOVE -> {
                 if (fingerMouseDown) {
                     forwardFingerMouse(view, event, TouchAction.MOVE)
+                } else if (fingerGestures && !gestureActive) {
+                    fingers.move(event.x, event.y, event.eventTime)
+                    if (!fingers.pending) view.removeCallbacks(holdTimer)
                 } else if (viewport.zoom > 1f && (gestureActive || !forwardsFinger)) {
                     viewport.panBy(focal.first - lastFocalX, focal.second - lastFocalY)
                     applyLayout()
@@ -238,6 +341,14 @@ class SurfaceInput(
             }
             MotionEvent.ACTION_UP,
             MotionEvent.ACTION_CANCEL -> {
+                view.removeCallbacks(holdTimer)
+                if (fingerGestures && !gestureActive) {
+                    if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
+                        fingers.cancel()
+                    } else if (fingers.up(event.x, event.y, event.eventTime)) {
+                        view.postOnAnimation(glide)
+                    }
+                }
                 if (fingerMouseDown) {
                     forwardFingerMouse(view, event, TouchAction.UP)
                     fingerMouseDown = false

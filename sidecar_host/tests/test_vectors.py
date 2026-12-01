@@ -40,6 +40,16 @@ class VectorTests(unittest.TestCase):
                     keys = ("width", "height", "fps", "bitrate")
                     self.assertEqual(p.Hello.parse(body), p.Hello(*(want[k] for k in keys)))
 
+    def test_gesture(self):
+        for case in VECTORS["gesture"]:
+            with self.subTest(case["name"]):
+                body, want = bytes.fromhex(case["body"]), case["expect"]
+                if want is None:
+                    self.assertRaises(ValueError, p.Gesture.parse, body)
+                else:
+                    keys = ("kind", "phase", "x", "y", "dx", "dy")
+                    self.assertEqual(p.Gesture.parse(body), p.Gesture(*(want[k] for k in keys)))
+
     def test_touch(self):
         for case in VECTORS["touch"]:
             with self.subTest(case["name"]):
@@ -67,7 +77,7 @@ class VectorTests(unittest.TestCase):
 
     def test_host_serializes_canonical_caps(self):
         bits = {"extended": p.CAPS_EXTENDED, "input": p.CAPS_INPUT}
-        bits |= {"pressure": p.CAPS_PRESSURE, "tilt": p.CAPS_TILT}
+        bits |= {"pressure": p.CAPS_PRESSURE, "tilt": p.CAPS_TILT, "gestures": p.CAPS_GESTURES}
         for case in VECTORS["caps"]:
             if case.get("canonical"):
                 with self.subTest(case["name"]):
