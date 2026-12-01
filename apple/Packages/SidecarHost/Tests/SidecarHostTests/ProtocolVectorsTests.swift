@@ -94,7 +94,7 @@ final class ProtocolVectorsTests: XCTestCase {
             let config = ConfigMessage(
                 sps: hex(want["sps"]), pps: hex(want["pps"]),
                 width: want["width"] as! Int, height: want["height"] as! Int, fps: want["fps"] as! Int)
-            XCTAssertEqual(config.serialized, hex(test["body"]), test["name"] as? String)
+            XCTAssertEqual(config.serialized, hex(test["body"]), test["name"] as! String)
         }
         for test in cases("frame") where test["canonical"] as? Bool == true {
             let want = test["expect"] as! [String: Any]
@@ -111,7 +111,7 @@ final class ProtocolVectorsTests: XCTestCase {
                     pts: pts, isKeyframe: want["keyframe"] as! Bool)
             }
             XCTAssertEqual(payload, Data([PacketType.frame.rawValue]) + hex(test["body"]),
-                           test["name"] as? String)
+                           test["name"] as! String)
         }
     }
 }
