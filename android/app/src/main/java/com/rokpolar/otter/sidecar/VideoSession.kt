@@ -1,11 +1,12 @@
 package com.rokpolar.otter.sidecar
 
 import android.os.SystemClock
-import android.util.Log
 import android.view.Surface
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicBoolean
+
+private const val TAG = "Otter.VideoSession"
 
 /** Owns one connection. Only its reader thread configures or releases the decoder. */
 class VideoSession(
@@ -58,6 +59,7 @@ class VideoSession(
                         check(surface.isValid) { "Video surface is unavailable" }
                         decoder.configure(config.sps, config.pps, width, height)
                         configured = true
+                        Diagnostics.info(TAG, "Video ${width}x$height configured")
                         onConfigured(this, width, height)
                     }
                     PacketType.FRAME -> {
@@ -86,6 +88,7 @@ class VideoSession(
                         HostCaps.parse(packet.buffer, packet.bodyOffset, packet.bodyLength)
                             ?.let { caps ->
                                 touchSender?.hostGestures = caps.gestures
+                                Diagnostics.info(TAG, "Host $caps")
                                 onHostCaps(this, caps)
                             }
                     // Optional packet types from a newer host are ignored (docs/PROTOCOL.md).
@@ -93,7 +96,7 @@ class VideoSession(
                 }
             }
         } catch (e: Exception) {
-            if (!closed.get()) Log.w("Otter.VideoSession", "Connection ended", e)
+            if (!closed.get()) Diagnostics.warn(TAG, "Connection ended", e)
         } finally {
             close()
             decoder.release()

@@ -1,6 +1,5 @@
 package com.rokpolar.otter.sidecar
 
-import android.util.Log
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetAddress
@@ -29,10 +28,10 @@ class StreamServer(
                         serverSocket = server
                         server.reuseAddress = true
                         server.bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port))
-                        Log.i(TAG, "Listening on port $port")
+                        Diagnostics.info(TAG, "Listening on port $port")
                         acceptClients(server)
                     } catch (e: Exception) {
-                        if (running.get()) Log.w(TAG, "Server error: ${e.message}")
+                        if (running.get()) Diagnostics.warn(TAG, "Server error", e)
                     } finally {
                         clientSocket?.closeQuietly()
                         clientSocket = null
@@ -62,9 +61,10 @@ class StreamServer(
                 if (!running.get()) return
                 if (!socket.inetAddress.isLoopbackAddress) continue
                 socket.tcpNoDelay = true
+                Diagnostics.info(TAG, "Computer connected over ADB")
                 onClientConnected(socket.getInputStream(), socket.getOutputStream())
             } catch (e: Exception) {
-                if (running.get()) Log.w(TAG, "Client disconnected: ${e.message}")
+                if (running.get()) Diagnostics.warn(TAG, "Computer disconnected", e)
             } finally {
                 socket.closeQuietly()
                 clientSocket = null

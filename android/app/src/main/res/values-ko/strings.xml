@@ -42,4 +42,7 @@
     <string name="current_config">%1$s · %2$d fps · %3$d Mbps</string>
     <string name="sidecar_title">사이드카</string>
     <string name="back">뒤로</string>
+    <string name="section_diagnostics">진단</string>
+    <string name="diagnostics_note">앱 버전, 태블릿 모델, 최근 연결 기록을 직접 고른 앱으로 공유합니다. 자동으로 전송되는 것은 없어요.</string>
+    <string name="share_diagnostics">진단 정보 공유</string>
 </resources>
