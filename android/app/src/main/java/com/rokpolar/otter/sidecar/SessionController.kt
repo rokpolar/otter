@@ -42,6 +42,8 @@ internal class SessionController(
 
         fun showStats(stats: StreamStats)
 
+        fun showHostCaps(caps: HostCaps)
+
         fun reconnect()
     }
 
@@ -198,6 +200,9 @@ internal class SessionController(
                     },
                     onStats = { current, stats ->
                         updateSessionUi(current) { host.showStats(stats) }
+                    },
+                    onHostCaps = { current, caps ->
+                        updateSessionUi(current) { host.showHostCaps(caps) }
                     },
                 )
             if (!host.alive || version != generation.get() || activeSession != null) {

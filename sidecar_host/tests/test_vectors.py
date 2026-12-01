@@ -65,6 +65,17 @@ class VectorTests(unittest.TestCase):
                     wire = p.frame([bytes.fromhex(n) for n in want["nals"]], want["pts"])
                     self.assertEqual(wire, p.packet(p.FRAME, bytes.fromhex(case["body"])))
 
+    def test_host_serializes_canonical_caps(self):
+        bits = {"extended": p.CAPS_EXTENDED, "input": p.CAPS_INPUT}
+        bits |= {"pressure": p.CAPS_PRESSURE, "tilt": p.CAPS_TILT}
+        for case in VECTORS["caps"]:
+            if case.get("canonical"):
+                with self.subTest(case["name"]):
+                    want = case["expect"]
+                    flags = sum(bit for name, bit in bits.items() if want[name])
+                    wire = p.caps(want["os"], flags)
+                    self.assertEqual(wire, p.packet(p.CAPS, bytes.fromhex(case["body"])))
+
     def test_out_of_range_tablet_size_is_fit_like_the_macos_host(self):
         def hello(width, height):
             return p.Hello(width, height, 60, 18)

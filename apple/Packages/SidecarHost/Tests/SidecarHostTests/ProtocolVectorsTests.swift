@@ -88,6 +88,23 @@ final class ProtocolVectorsTests: XCTestCase {
         }
     }
 
+    func testHostSerializesCanonicalCaps() {
+        let bits: [(String, CapsMessage.Flags)] = [
+            ("extended", .extended), ("input", .input), ("pressure", .pressure), ("tilt", .tilt),
+        ]
+        let cases = cases("caps").filter {
+            $0["canonical"] as? Bool == true && ($0["expect"] as! [String: Any])["os"] as! Int == 1
+        }
+        XCTAssertFalse(cases.isEmpty)
+        for test in cases {
+            let want = test["expect"] as! [String: Any]
+            let flags = bits.reduce(into: CapsMessage.Flags()) { result, bit in
+                if want[bit.0] as! Bool { result.insert(bit.1) }
+            }
+            XCTAssertEqual(CapsMessage(flags: flags).serialized, hex(test["body"]), test["name"] as! String)
+        }
+    }
+
     func testHostSerializesCanonicalConfigAndFrame() {
         for test in cases("config") where test["canonical"] as? Bool == true {
             let want = test["expect"] as! [String: Any]

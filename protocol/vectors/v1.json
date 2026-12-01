@@ -272,6 +272,65 @@
       "expect": null
     }
   ],
+  "caps": [
+    {
+      "name": "macOS extended display with pressure and tilt",
+      "body": "0100010f000000",
+      "expect": {
+        "os": 1,
+        "extended": true,
+        "input": true,
+        "pressure": true,
+        "tilt": true
+      },
+      "canonical": true
+    },
+    {
+      "name": "Windows mirror with pointer input",
+      "body": "01000202000000",
+      "expect": {
+        "os": 2,
+        "extended": false,
+        "input": true,
+        "pressure": false,
+        "tilt": false
+      },
+      "canonical": true
+    },
+    {
+      "name": "Linux display only",
+      "body": "01000300000000",
+      "expect": {
+        "os": 3,
+        "extended": false,
+        "input": false,
+        "pressure": false,
+        "tilt": false
+      },
+      "canonical": true
+    },
+    {
+      "name": "unknown flag bits, unknown os and trailing bytes are ignored",
+      "body": "010009f1ffffffff",
+      "expect": {
+        "os": 0,
+        "extended": true,
+        "input": false,
+        "pressure": false,
+        "tilt": false
+      }
+    },
+    {
+      "name": "6 bytes is rejected",
+      "body": "010001010000",
+      "expect": null
+    },
+    {
+      "name": "version 2 is rejected",
+      "body": "02000101000000",
+      "expect": null
+    }
+  ],
   "touch": [
     {
       "name": "pen move with tilt",

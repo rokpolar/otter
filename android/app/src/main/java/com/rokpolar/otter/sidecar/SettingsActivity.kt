@@ -1,8 +1,10 @@
 package com.rokpolar.otter.sidecar
 
 import android.os.Bundle
+import android.view.View
 import android.widget.ImageButton
 import android.widget.RadioGroup
+import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.materialswitch.MaterialSwitch
 
@@ -22,6 +24,12 @@ class SettingsActivity : AppCompatActivity() {
         val touchGroup = findViewById<RadioGroup>(R.id.touchGroup)
         val inkPreviewSwitch = findViewById<MaterialSwitch>(R.id.inkPreviewSwitch)
         val showStatsSwitch = findViewById<MaterialSwitch>(R.id.showStatsSwitch)
+        settings.lastHost?.let { caps ->
+            findViewById<TextView>(R.id.hostNote).apply {
+                text = caps.lastConnectionLabel(this@SettingsActivity)
+                visibility = View.VISIBLE
+            }
+        }
 
         resolutionGroup.check(
             when (settings.resolutionPreset) {

@@ -5,6 +5,7 @@ enum PacketType: UInt8 {
     case config = 0x02
     case frame = 0x03
     case touch = 0x04
+    case caps = 0x10
 }
 
 struct HelloMessage {
@@ -61,6 +62,28 @@ struct ConfigMessage {
         d.appendUInt32LE(width)
         d.appendUInt32LE(height)
         d.appendUInt16LE(fps)
+        return d
+    }
+}
+
+/// What this session supports. Sent to the tablet right before the first CONFIG (docs/PROTOCOL.md).
+struct CapsMessage {
+    struct Flags: OptionSet {
+        let rawValue: UInt32
+        static let extended = Flags(rawValue: 1 << 0)
+        static let input = Flags(rawValue: 1 << 1)
+        static let pressure = Flags(rawValue: 1 << 2)
+        static let tilt = Flags(rawValue: 1 << 3)
+    }
+
+    static let macOS: UInt8 = 1
+    let flags: Flags
+
+    var serialized: Data {
+        var d = Data()
+        d.appendUInt16LE(1)
+        d.append(Self.macOS)
+        d.appendUInt32LE(flags.rawValue)
         return d
     }
 }

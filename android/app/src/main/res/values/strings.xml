@@ -7,6 +7,16 @@
     <string name="streaming">Streaming</string>
     <string name="cleaning_up_previous">Closing the previous connection. Check the USB connection.</string>
     <string name="stream_stats">%1$d×%2$d · %3$d fps received · %4$.1f Mbps</string>
+    <string name="last_host">Last connection: %1$s · %2$s · %3$s</string>
+    <string name="host_mac" translatable="false">Mac</string>
+    <string name="host_windows" translatable="false">Windows</string>
+    <string name="host_linux" translatable="false">Linux</string>
+    <string name="host_unknown">Computer</string>
+    <string name="host_extended">Extended display</string>
+    <string name="host_mirrored">Mirrored</string>
+    <string name="host_pen_pressure">Pen with pressure and tilt</string>
+    <string name="host_pen_pointer">Pen works as a pointer</string>
+    <string name="host_display_only">Display only, no input</string>
     <string name="settings">Settings</string>
     <string name="settings_title">Stream Settings</string>
     <string name="settings_note">Changes apply on the next connection.</string>

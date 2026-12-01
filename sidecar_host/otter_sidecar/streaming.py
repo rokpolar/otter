@@ -4,16 +4,32 @@ The controller owns user cancellation. A running session has its own stop flag
 for I/O failures, so cleanup never needs to clear a user's cancellation event.
 """
 
+import sys
 import threading
 import time
 
 from .i18n import _
-from .protocol import HELLO, TOUCH, Hello, Touch, config, frame, read_packet
+from .protocol import (
+    CAPS_EXTENDED,
+    CAPS_INPUT,
+    HELLO,
+    HOST_LINUX,
+    HOST_WINDOWS,
+    TOUCH,
+    Hello,
+    Touch,
+    caps,
+    config,
+    frame,
+    read_packet,
+)
 
 
 class VideoSender:
-    def __init__(self, sock, video, emit, started, first_frame):
+    def __init__(self, sock, video, emit, started, first_frame, capabilities=b""):
         self.sock = sock
+        # Sent once, together with the first CONFIG, so the tablet learns it before any frame.
+        self.capabilities = capabilities
         self.video = video
         self.emit = emit
         self.started = started
@@ -35,7 +51,8 @@ class VideoSender:
         keyframe = any(nal[0] & 31 == 5 for nal in nals)
         parameter_sets = (self.sps, self.pps)
         if self.sps and self.pps and keyframe and parameter_sets != self.sent_sets:
-            self.sock.sendall(config(self.sps, self.pps, self.video))
+            self.sock.sendall(self.capabilities + config(self.sps, self.pps, self.video))
+            self.capabilities = b""
             self.sent_sets = parameter_sets
         if not self.sent_sets:
             return
@@ -108,7 +125,9 @@ class StreamingSession:
                 target=self._receive, args=(sock,), name="SidecarInput", daemon=True
             )
             self.reader.start()
-            sender = VideoSender(sock, video, self.emit, started, self.first_frame)
+            sender = VideoSender(
+                sock, video, self.emit, started, self.first_frame, self._capabilities()
+            )
             for nals in self.capture.frames():
                 if self._cancelled():
                     break
@@ -119,6 +138,13 @@ class StreamingSession:
             raise
         finally:
             self._close()
+
+    def _capabilities(self):
+        # Windows and Ubuntu inject pointer input only: no pressure or tilt.
+        flags = (CAPS_EXTENDED if self.options.mode == "extend" else 0) | (
+            CAPS_INPUT if self.options.input_enabled else 0
+        )
+        return caps(HOST_WINDOWS if sys.platform == "win32" else HOST_LINUX, flags)
 
     def _handshake(self, sock):
         self.emit("preparing", _("Matching display settings with the tablet…"))

@@ -6,7 +6,7 @@ import unittest
 
 from otter_sidecar.adb import SetupRequired
 from otter_sidecar.model import Options
-from otter_sidecar.protocol import CONFIG, FRAME, HELLO, TOUCH, packet, read_packet
+from otter_sidecar.protocol import CAPS, CONFIG, FRAME, HELLO, TOUCH, packet, read_packet
 from otter_sidecar.session import HostController
 
 
@@ -105,6 +105,7 @@ class SessionTests(unittest.TestCase):
     def test_real_socket_protocol_stream_touch_and_pause_cleanup(self):
         self.controller.start(Options(mode="mirror"))
         self.wait(lambda: self.touches and FRAME in self.packets)
+        self.assertEqual(self.packets[:2], [CAPS, CONFIG])
         self.assertLess(self.packets.index(CONFIG), self.packets.index(FRAME))
         self.assertTrue(any(e["state"] == "streaming" for e in self.events))
         self.assertEqual(self.touches[0].x, 65535)

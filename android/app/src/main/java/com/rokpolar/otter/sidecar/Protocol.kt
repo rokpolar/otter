@@ -11,6 +11,7 @@ object PacketType {
     const val CONFIG: Int = 0x02
     const val FRAME: Int = 0x03
     const val TOUCH: Int = 0x04
+    const val CAPS: Int = 0x10
 }
 
 data class HelloMessage(
@@ -103,6 +104,34 @@ class FrameRef(
             }
             if (buf.hasRemaining()) return null
             return FrameRef(pts, keyframe, buffer, offsets, lengths)
+        }
+    }
+}
+
+enum class HostOs { UNKNOWN, MACOS, WINDOWS, LINUX }
+
+/** What the connected computer supports in this session (CAPS, docs/PROTOCOL.md). */
+data class HostCaps(
+    val os: HostOs,
+    val extended: Boolean,
+    val input: Boolean,
+    val pressure: Boolean,
+    val tilt: Boolean,
+) {
+    companion object {
+        fun parse(buffer: ByteArray, offset: Int, length: Int): HostCaps? {
+            if (length < 7) return null
+            val buf = ByteBuffer.wrap(buffer, offset, length).order(ByteOrder.LITTLE_ENDIAN)
+            if (buf.short.toInt() and 0xFFFF != 1) return null
+            val os =
+                when (buf.get().toInt() and 0xFF) {
+                    1 -> HostOs.MACOS
+                    2 -> HostOs.WINDOWS
+                    3 -> HostOs.LINUX
+                    else -> HostOs.UNKNOWN
+                }
+            val flags = buf.int
+            return HostCaps(os, flags and 1 != 0, flags and 2 != 0, flags and 4 != 0, flags and 8 != 0)
         }
     }
 }

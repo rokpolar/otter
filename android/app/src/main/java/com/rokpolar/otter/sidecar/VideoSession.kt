@@ -16,6 +16,7 @@ class VideoSession(
     private val onConfigured: (VideoSession, Int, Int) -> Unit,
     private val onRendered: (VideoSession) -> Unit,
     private val onStats: (VideoSession, StreamStats) -> Unit,
+    private val onHostCaps: (VideoSession, HostCaps) -> Unit,
 ) {
     private val closed = AtomicBoolean(false)
     @Volatile
@@ -81,6 +82,9 @@ class VideoSession(
                             sampleStart = now
                         }
                     }
+                    PacketType.CAPS ->
+                        HostCaps.parse(packet.buffer, packet.bodyOffset, packet.bodyLength)
+                            ?.let { onHostCaps(this, it) }
                     // Optional packet types from a newer host are ignored (docs/PROTOCOL.md).
                     else -> Unit
                 }
