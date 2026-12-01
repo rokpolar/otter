@@ -4,18 +4,11 @@
 작업 브랜치 `fix/protocol-compat-and-release-readiness`.
 표기: **[확인]** 코드·명령으로 직접 확인, **[추정]** 코드 근거는 있으나 실기 미확인, **[제안]** 개선 제안.
 
-## 1. 가장 중요한 결론
+## 1. 제품 범위
 
-**생산성 기능은 이 저장소에 존재하지 않습니다. [확인]**
-
-- 할 일, 노트, 캘린더, 파일 서버, 위젯, 동기화, FastAPI, SQLite, Docker 관련 소스·테스트·설정이 없습니다.
-- 흔적만 남아 있습니다: `.gitignore`의 `server/todo-api/.venv/`, `server/data/`, `server/backups/`,
-  `docs/SIDECAR-HOSTS.md`의 "동기화 서버 토큰이나 기존 할 일 설정과 섞지 않습니다".
-- 단일 커밋 이력이므로 원래 저장소에서 USB 디스플레이 부분만 분리한 것으로 보입니다. [추정]
-- 홈 디렉터리 5단계 깊이까지 `todo-api` 디렉터리를 찾았지만 없었습니다. [확인]
-
-따라서 "기존 생산성 기능 개선", "기존 FastAPI·SQLite 유지"는 이 저장소 기준으로 적용할 대상이 없습니다.
-원본 서버 코드를 되살릴지, 새로 만들지는 사용자 결정이 필요합니다([PRODUCT-STRATEGY.md](PRODUCT-STRATEGY.md) §5).
+Otter는 USB 사이드카(보조 디스플레이) 전용 앱입니다. 생산성 기능(할 일·노트·캘린더·동기화 서버)은
+별도 앱으로 분리됐으며 이 감사의 범위가 아닙니다. 저장소에도 해당 코드는 없습니다. [확인]
+분리 과정에서 남은 흔적(`.gitignore`의 `server/` 항목, `SIDECAR-HOSTS.md`의 할 일·동기화 언급)은 이번에 정리했습니다.
 
 ## 2. 구성
 
@@ -64,11 +57,10 @@
 | --- | --- |
 | B1 | 프로토콜이 Swift·Kotlin·Python 3곳에 중복 구현됐고 공유 테스트 벡터가 없음. HELLO 범위 검증도 다름(Python 640–3840×640–2400 거부, Swift는 클램프, Kotlin은 1–8192) |
 | B2 | 능력 교환(capability negotiation) 패킷이 없음. 호스트가 태블릿이 지원하는 기능을, 태블릿이 호스트 OS의 지원 범위(필압, 확장 가능 여부)를 알 수 없음 |
-| B3 | 용어 불일치: 사용자 화면에 "MyApp"(Python·WPF 안내 문구), "사이드카"(Apple의 기능명과 같음), "Otter"가 섞여 있음 |
+| B3 | 용어 불일치: 사용자 화면에 "MyApp"(Python·WPF 안내 문구), "SubMonitor"(내부 이름), "Otter"가 섞여 있음 |
 | B4 | macOS 오류 문구 일부 영어(`TransportError` 등). 이번에 ADB 관련 문구만 한국어로 맞춤 |
-| B5 | 모드는 확장/미러링 두 가지뿐. 생산성·하이브리드 모드 없음(생산성 기능 자체가 없음) |
-| B6 | 설정이 플랫폼마다 따로 저장(Mac UserDefaults, Windows `%APPDATA%/MyApp`, Ubuntu `~/.config/myapp`, Android SharedPreferences `submonitor_settings`). 공통 스키마·프로필 없음 |
-| B7 | macOS는 고정 호스트 포트 27183, Python 호스트는 `tcp:0` 동적 포트. 다른 프로그램이 27183을 쓰면 Mac만 실패 [추정] |
+| B5 | 설정이 플랫폼마다 따로 저장(Mac UserDefaults, Windows `%APPDATA%/MyApp`, Ubuntu `~/.config/myapp`, Android SharedPreferences `submonitor_settings`). 공통 스키마·프로필 없음 |
+| B6 | macOS는 고정 호스트 포트 27183, Python 호스트는 `tcp:0` 동적 포트. 다른 프로그램이 27183을 쓰면 Mac만 실패 [추정] |
 
 ### P2 — 성능·자동화
 
@@ -87,8 +79,8 @@
 | --- | --- | --- |
 | `SIDECAR-TEST.md` 절차 | `apple/.build/MyApp.app`을 엶 → 실제 번들은 `Otter.app` | 이번에 수정 |
 | `SIDECAR-TEST.md` 10월 기록 | `:feature-sidecar` 모듈은 현재 없음(`:app`) | 과거 기록이므로 유지, 주석 추가 |
-| `SIDECAR-HOSTS.md` | "동기화 서버 토큰·할 일 설정" 언급 → 해당 기능 없음 | 유지(설정 분리 원칙 자체는 유효) |
-| README | 생산성 기능 언급 없음 → 구현과 일치 | — |
+| `SIDECAR-HOSTS.md` | "동기화 서버 토큰·할 일 설정" 언급 → 분리된 앱의 기능 | 문구 정리 |
+| README | 사이드카 기능만 설명 → 구현과 일치 | — |
 
 ### 중복·불필요 의존성
 

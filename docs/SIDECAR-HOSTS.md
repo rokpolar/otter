@@ -84,8 +84,7 @@ GPU 드라이버가 해당 가상 출력과 선택한 해상도를 제공해야 
 ## 설정과 실행 파일
 
 Windows 설정은 `%APPDATA%/MyApp/sidecar.json`, Ubuntu 설정은
-`$XDG_CONFIG_HOME/myapp/sidecar.json`(기본 `~/.config/myapp/sidecar.json`)에 따로 저장합니다.
-동기화 서버 토큰이나 기존 할 일 설정과 섞지 않습니다.
+`$XDG_CONFIG_HOME/myapp/sidecar.json`(기본 `~/.config/myapp/sidecar.json`)에 저장합니다.
 
 선택적 환경변수:
 

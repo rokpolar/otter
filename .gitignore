@@ -13,10 +13,6 @@ android/.gradle/
 android/**/build/
 android/local.properties
 android/secrets.properties
-server/todo-api/.venv/
-server/data/
-server/backups/
-server/.env
 windows/**/bin/
 windows/**/obj/
 linux/build/
