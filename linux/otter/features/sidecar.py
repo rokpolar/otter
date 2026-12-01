@@ -1,6 +1,7 @@
 """Native GTK shell for the same USB host and settings used by Windows."""
 
 import json
+import os
 import subprocess
 import threading
 from pathlib import Path
@@ -16,9 +17,13 @@ class SidecarPage(Gtk.ScrolledWindow):
         super().__init__(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
         self.ready, self.active, self.debounce, self.closed = False, False, 0, False
         config = Path(GLib.get_user_config_dir())
-        self.settings_path = config / "otter" / "sidecar.json"
+        # OTTER_CONFIG_DIR keeps tests away from the user's real settings.
+        override = os.environ.get("OTTER_CONFIG_DIR")
+        self.settings_path = (Path(override) if override else config / "otter") / "sidecar.json"
         # Settings saved before the app was renamed from MyApp; read once, then saved under otter.
-        self.legacy_settings_path = config / "myapp" / "sidecar.json"
+        self.legacy_settings_path = (
+            self.settings_path if override else config / "myapp" / "sidecar.json"
+        )
         self.controller = HostController(lambda event: GLib.idle_add(self._apply, event))
         content = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL,

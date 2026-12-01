@@ -7,9 +7,15 @@ internal sealed class SidecarSettingsStore
 {
     private static readonly string AppData =
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
-    private readonly string _path = Path.Combine(AppData, "Otter", "sidecar.json");
+    // OTTER_CONFIG_DIR keeps tests away from the user's real settings.
+    private static readonly string? ConfigOverride =
+        Environment.GetEnvironmentVariable("OTTER_CONFIG_DIR") is { Length: > 0 } directory ? directory : null;
+
+    private readonly string _path = Path.Combine(ConfigOverride ?? Path.Combine(AppData, "Otter"), "sidecar.json");
     // Settings saved before the app was renamed from MyApp; read once, then saved under Otter.
-    private readonly string _legacyPath = Path.Combine(AppData, "MyApp", "sidecar.json");
+    private readonly string _legacyPath = ConfigOverride is null
+        ? Path.Combine(AppData, "MyApp", "sidecar.json")
+        : Path.Combine(ConfigOverride, "sidecar.json");
 
     internal SidecarOptions Load()
     {

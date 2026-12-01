@@ -11,6 +11,11 @@ from .model import Rect, adjacent
 from .protocol import ENDED, MOMENTUM, MOMENTUM_END, SECONDARY_CLICK
 
 
+def oriented(width, height, transform):
+    """A mode's size as the monitor shows it: transforms 1, 3, 5 and 7 turn it 90 or 270 degrees."""
+    return (height, width) if transform % 2 else (width, height)
+
+
 class Gnome(Capture):
     SCREEN = "org.gnome.Mutter.ScreenCast"
     REMOTE = "org.gnome.Mutter.RemoteDesktop"
@@ -44,7 +49,7 @@ class Gnome(Capture):
             monitor = next(m for m in self.initial_state[1] if m[0][0] == connector)
             current_mode = next(m for m in monitor[1] if m[6].get("is-current"))
             if self.options.mode == "mirror":
-                self.video = self.video.fit(current_mode[1], current_mode[2])
+                self.video = self.video.fit(*oriented(current_mode[1], current_mode[2], primary[3]))
             props = {}
             if self.options.input_enabled:
                 self.remote_session = self._call(
@@ -169,9 +174,7 @@ class Gnome(Capture):
             primary = others[0]
             monitor = next(m for m in state[1] if m[0][0] == primary[5][0][0])
             mode = next(m for m in monitor[1] if m[0] == primary[5][0][1])
-            width, height = mode[1], mode[2]
-            if primary[3] in (1, 3, 5, 7):
-                width, height = height, width
+            width, height = oriented(mode[1], mode[2], primary[3])
             if state[3].get("layout-mode", 1) == 1:
                 width, height = round(width / primary[2]), round(height / primary[2])
             placement = adjacent(

@@ -91,6 +91,7 @@ Windows 설정은 `%APPDATA%/Otter/sidecar.json`, Ubuntu 설정은
 - `OTTER_PYTHON`: Windows 호스트에서 실행할 Python 파일의 전체 경로.
 - `OTTER_ADB`: ADB 실행 파일의 전체 경로.
 - `OTTER_FFMPEG`: Windows FFmpeg 실행 파일의 전체 경로.
+- `OTTER_CONFIG_DIR`: `sidecar.json`을 둘 폴더. 테스트가 개발자의 실제 설정을 건드리지 않도록 씁니다.
 
 개발 중 공통 호스트 실행:
 

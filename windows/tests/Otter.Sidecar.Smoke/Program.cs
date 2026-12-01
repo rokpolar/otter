@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using Otter.Features.Sidecar;
@@ -7,6 +8,14 @@ internal static class Program
     [STAThread]
     private static void Main()
     {
+        // Mode switches save settings at once; they must land in a scratch folder, never in the
+        // developer's real %APPDATA%/Otter/sidecar.json.
+        var realSettings = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Otter", "sidecar.json");
+        var realBefore = File.Exists(realSettings) ? File.ReadAllText(realSettings) : null;
+        var scratch = Directory.CreateTempSubdirectory("otter-smoke-").FullName;
+        Environment.SetEnvironmentVariable("OTTER_CONFIG_DIR", scratch);
+
         var app = new Otter.App();
         app.InitializeComponent();
         var page = new SidecarView();
@@ -31,6 +40,12 @@ internal static class Program
             throw new InvalidOperationException("Localized button text did not resolve");
         page.DisposeAsync().AsTask().GetAwaiter().GetResult();
         window.Close();
+        if (!File.Exists(Path.Combine(scratch, "sidecar.json")))
+            throw new InvalidOperationException("Mode changes were not saved to OTTER_CONFIG_DIR");
+        var realAfter = File.Exists(realSettings) ? File.ReadAllText(realSettings) : null;
+        if (realAfter != realBefore)
+            throw new InvalidOperationException("The smoke test changed the real Otter settings");
+        Directory.Delete(scratch, true);
         Console.WriteLine("WPF Sidecar page resources, strings, layout and mode switching passed.");
     }
 }

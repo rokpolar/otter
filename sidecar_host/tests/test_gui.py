@@ -1,6 +1,9 @@
 import os
 import sys
+import tempfile
 import unittest
+from pathlib import Path
+from unittest.mock import patch
 
 
 @unittest.skipUnless(
@@ -8,6 +11,19 @@ import unittest
 )
 class GtkTests(unittest.TestCase):
     def test_native_sidecar_page_constructs_and_switches_mode(self):
+        # Mode switches save settings at once; keep them out of the developer's real config.
+        real = (
+            Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "otter/sidecar.json"
+        )
+        before = real.read_bytes() if real.exists() else None
+        scratch = tempfile.TemporaryDirectory()
+        self.addCleanup(scratch.cleanup)
+        with patch.dict(os.environ, {"OTTER_CONFIG_DIR": scratch.name}):
+            self._switch_modes()
+        self.assertTrue((Path(scratch.name) / "sidecar.json").exists())
+        self.assertEqual(real.read_bytes() if real.exists() else None, before)
+
+    def _switch_modes(self):
         import gi
 
         gi.require_version("Gtk", "4.0")
