@@ -82,9 +82,9 @@ android {
 dependencies {
     testImplementation("junit:junit:4.13.2")
     // android.jar's org.json is a stub in JVM unit tests; this is the real implementation.
-    testImplementation("org.json:json:20240303")
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.appcompat:appcompat:1.7.0")
-    implementation("com.google.android.material:material:1.12.0")
-    implementation("androidx.input:input-motionprediction:1.0.0")
+    testImplementation("org.json:json:20260814")
+    implementation("androidx.core:core-ktx:1.18.0")
+    implementation("androidx.appcompat:appcompat:1.8.0")
+    implementation("com.google.android.material:material:1.14.0")
+    implementation("androidx.input:input-motionprediction:1.0.1")
 }
