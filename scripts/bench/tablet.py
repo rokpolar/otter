@@ -131,6 +131,9 @@ def main():
     runs = []
     for number in range(1, options.runs + 1):
         adb(options.serial, "logcat", "-c")
+        # A dozing or locked tablet never resumes Otter, so nothing would connect.
+        adb(options.serial, "shell", "input", "keyevent", "KEYCODE_WAKEUP")
+        adb(options.serial, "shell", "wm", "dismiss-keyguard", check=False)
         adb(options.serial, "shell", "am", "start", "-W", "-n", ACTIVITY)
         time.sleep(options.seconds)
         text = adb(options.serial, "logcat", "-d", "-v", "epoch", *TAGS)
