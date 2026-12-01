@@ -81,6 +81,8 @@ class VideoSession(
                             sampleStart = now
                         }
                     }
+                    // Optional packet types from a newer host are ignored (docs/PROTOCOL.md).
+                    else -> Unit
                 }
             }
         } catch (e: Exception) {

@@ -43,4 +43,14 @@ final class ProtocolCancellationTests: XCTestCase {
         XCTAssertEqual(type, .touch)
         XCTAssertEqual(body, Data([7]))
     }
+
+    func testUnknownPacketTypeIsSkipped() throws {
+        // An optional packet from a newer peer (type 0x7F) precedes a TOUCH packet.
+        let stream = InputStream(data: Data([3, 0, 0, 0, 0x7F, 1, 2, 2, 0, 0, 0, 4, 9]))
+        stream.open()
+        defer { stream.close() }
+        let (type, body) = try readPacket(from: stream, isCancelled: { false })
+        XCTAssertEqual(type, .touch)
+        XCTAssertEqual(body, Data([9]))
+    }
 }

@@ -34,6 +34,8 @@ class SessionTests(unittest.TestCase):
                             kind, body = read_packet(self.peer, self.done)
                             owner.packets.append(kind)
                             if kind == FRAME:
+                                # Optional packet from a newer tablet build: must be ignored.
+                                self.peer.sendall(packet(0x7F, b"\x01\x02"))
                                 self.peer.sendall(
                                     packet(TOUCH, struct.pack("<BBHHH", 0, 0, 65535, 32768, 65535))
                                 )
@@ -106,6 +108,7 @@ class SessionTests(unittest.TestCase):
         self.assertLess(self.packets.index(CONFIG), self.packets.index(FRAME))
         self.assertTrue(any(e["state"] == "streaming" for e in self.events))
         self.assertEqual(self.touches[0].x, 65535)
+        self.assertFalse(any(e["state"] == "error" for e in self.events))
         self.controller.pause()
         self.wait(lambda: "connection-close" in self.operations)
         self.assertIn("input-cancel", self.operations)

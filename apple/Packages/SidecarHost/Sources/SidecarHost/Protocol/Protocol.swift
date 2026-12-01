@@ -199,20 +199,22 @@ enum ProtocolError: Error {
     case payloadTooLarge
 }
 
+/// Returns the next known packet. Packets with an unknown type byte are skipped, matching the
+/// Android and Python peers, so a newer peer can add optional packet types without ending
+/// the session (see docs/PROTOCOL.md).
 func readPacket(from stream: InputStream, isCancelled: (() -> Bool)? = nil) throws -> (
     PacketType, Data
 ) {
-    let lengthData = try stream.readExact(count: 4, isCancelled: isCancelled)
-    let length = Int(lengthData.readUInt32LE(at: 0))
-    guard length > 0, length <= 4 * 1024 * 1024 else {
-        throw ProtocolError.payloadTooLarge
+    while true {
+        let lengthData = try stream.readExact(count: 4, isCancelled: isCancelled)
+        let length = Int(lengthData.readUInt32LE(at: 0))
+        guard length > 0, length <= 4 * 1024 * 1024 else {
+            throw ProtocolError.payloadTooLarge
+        }
+        let payload = try stream.readExact(count: length, isCancelled: isCancelled)
+        guard let type = PacketType(rawValue: payload[0]) else { continue }
+        return (type, payload.subdata(in: 1..<payload.count))
     }
-    let payload = try stream.readExact(count: length, isCancelled: isCancelled)
-    guard let type = PacketType(rawValue: payload[0]) else {
-        throw ProtocolError.invalidPacket
-    }
-    let body = payload.subdata(in: 1..<payload.count)
-    return (type, body)
 }
 
 func writePacket(type: PacketType, body: Data, to stream: OutputStream) throws {

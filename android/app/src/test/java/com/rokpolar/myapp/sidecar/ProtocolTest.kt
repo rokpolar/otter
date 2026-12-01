@@ -39,4 +39,18 @@ class ProtocolTest {
         assertEquals(6, parsed.annexBSize)
         assertEquals(0x65, parsed.payload[parsed.nalOffsets[0]].toInt())
     }
+
+    @Test
+    fun readerKeepsStreamAlignedAcrossUnknownPacketTypes() {
+        // Peers must skip optional packet types they do not know (docs/PROTOCOL.md).
+        val wire = byteArrayOf(3, 0, 0, 0, 0x7F, 1, 2, 2, 0, 0, 0, PacketType.TOUCH.toByte(), 9)
+        val reader = ProtocolReader(java.io.ByteArrayInputStream(wire))
+        val unknown = reader.readPacket()!!
+        assertEquals(0x7F, unknown.type)
+        assertEquals(2, unknown.bodyLength)
+        val touch = reader.readPacket()!!
+        assertEquals(PacketType.TOUCH, touch.type)
+        assertEquals(9.toByte(), touch.buffer[touch.bodyOffset])
+        assertNull(reader.readPacket())
+    }
 }
