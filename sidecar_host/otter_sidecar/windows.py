@@ -7,6 +7,8 @@ from .adb import SetupRequired, executable
 from .ffmpeg import FrameCapture
 from .i18n import _
 from .model import Rect, adjacent
+from .protocol import SECONDARY_CLICK
+from .scroll import WheelSteps
 from .win32 import (
     CDS_TEST,
     DEVICE,
@@ -20,10 +22,14 @@ from .win32 import (
     INPUT,
     MOUSE,
     MOUSE_ABSOLUTE,
+    MOUSE_HWHEEL,
     MOUSE_LEFT_DOWN,
     MOUSE_LEFT_UP,
     MOUSE_MOVE,
+    MOUSE_RIGHT_DOWN,
+    MOUSE_RIGHT_UP,
     MOUSE_VIRTUAL_DESKTOP,
+    MOUSE_WHEEL,
     POINT,
     load_user32,
 )
@@ -35,6 +41,8 @@ class Backend:
             raise SetupRequired(_("Run this on a Windows host."))
         self.options, self.video, self.stop, self.emit = options, video, stop, emit
         self.user = load_user32()
+        # 120 wheel units (one notch, about 3 lines) per 50 px of finger movement.
+        self.wheel = WheelSteps(10)
         self.ffmpeg = executable("ffmpeg")
         self.original = self.applied = self.target = None
         self.layout_applied = None
@@ -160,25 +168,44 @@ class Backend:
             self._capture.interrupt()
 
     def touch(self, touch):
-        x, y = self.rect.point(touch.x, touch.y)
-        origin_x, origin_y = self.user.GetSystemMetrics(76), self.user.GetSystemMetrics(77)
-        width, height = self.user.GetSystemMetrics(78), self.user.GetSystemMetrics(79)
-        if width < 2 or height < 2:
-            return
-        flags = MOUSE_ABSOLUTE | MOUSE_VIRTUAL_DESKTOP | MOUSE_MOVE
+        flags = MOUSE_MOVE
         if touch.action == 0:
             self.down = True
             flags |= MOUSE_LEFT_DOWN
         elif touch.action == 2 and self.down:
             self.down = False
             flags |= MOUSE_LEFT_UP
+        self._mouse(touch.x, touch.y, flags)
+
+    def gesture(self, gesture):
+        if gesture.kind == SECONDARY_CLICK:
+            self._mouse(gesture.x, gesture.y, MOUSE_MOVE | MOUSE_RIGHT_DOWN)
+            self._mouse(gesture.x, gesture.y, MOUSE_RIGHT_UP)
+            return
+        steps_x, steps_y = self.wheel.add(
+            gesture.phase,
+            gesture.dx * self.rect.width / 65535,
+            gesture.dy * self.rect.height / 65535,
+        )
+        # Finger down shows the content above (wheel forward); finger left shows the right side.
+        if steps_y:
+            self._mouse(gesture.x, gesture.y, MOUSE_MOVE | MOUSE_WHEEL, steps_y * 24)
+        if steps_x:
+            self._mouse(gesture.x, gesture.y, MOUSE_MOVE | MOUSE_HWHEEL, -steps_x * 24)
+
+    def _mouse(self, nx, ny, flags, data=0):
+        x, y = self.rect.point(nx, ny)
+        origin_x, origin_y = self.user.GetSystemMetrics(76), self.user.GetSystemMetrics(77)
+        width, height = self.user.GetSystemMetrics(78), self.user.GetSystemMetrics(79)
+        if width < 2 or height < 2:
+            return
         event = INPUT(
             0,
             MOUSE(
                 round((x - origin_x) * 65535 / (width - 1)),
                 round((y - origin_y) * 65535 / (height - 1)),
-                0,
-                flags,
+                data & 0xFFFFFFFF,
+                flags | MOUSE_ABSOLUTE | MOUSE_VIRTUAL_DESKTOP,
                 0,
                 0,
             ),

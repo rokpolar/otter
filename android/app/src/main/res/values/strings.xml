@@ -33,7 +33,7 @@
     <string name="quality_mid">18 Mbps — balanced</string>
     <string name="quality_high">30 Mbps — sharpest</string>
     <string name="section_touch">Touch &amp; pen input</string>
-    <string name="touch_note">Sends taps and pen input to your computer. On Mac, grant Otter the Accessibility permission. Other hosts use pointer input.</string>
+    <string name="touch_note">Sends pen and finger input to your computer: tap to click, drag to scroll, touch and hold to right-click. On Mac, grant Otter the Accessibility permission. Other hosts use pointer input.</string>
     <string name="touch_all">Pen and finger</string>
     <string name="touch_stylus">Pen only — rejects palm touches</string>
     <string name="touch_off">Off — display only</string>

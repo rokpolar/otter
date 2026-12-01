@@ -7,6 +7,8 @@ from .adb import SetupRequired, executable, run
 from .capture import Capture
 from .i18n import _
 from .model import Rect
+from .protocol import SECONDARY_CLICK
+from .scroll import WheelSteps
 
 GEOMETRY = re.compile(r"(\d+)x(\d+)([+-]\d+)([+-]\d+)")
 
@@ -28,6 +30,8 @@ def outputs(text):
 class X11(Capture):
     def __init__(self, *args):
         super().__init__(*args)
+        # One wheel click per 40 px of finger movement.
+        self.wheel = WheelSteps(40)
         if not os.environ.get("DISPLAY") or not self.Gst.ElementFactory.find("ximagesrc"):
             raise SetupRequired(
                 _("An X11 display and GStreamer ximagesrc are required. On Wayland, use GNOME.")
@@ -139,6 +143,28 @@ class X11(Capture):
             self.xtst.XTestFakeButtonEvent(self.display, 1, 0, 0)
             self.down = False
         self.xlib.XFlush(self.display)
+
+    def gesture(self, gesture):
+        x, y = self.rect.point(gesture.x, gesture.y)
+        self.xtst.XTestFakeMotionEvent(self.display, -1, x, y, 0)
+        if gesture.kind == SECONDARY_CLICK:
+            self._click(3)
+        else:
+            steps_x, steps_y = self.wheel.add(
+                gesture.phase,
+                gesture.dx * self.rect.width / 65535,
+                gesture.dy * self.rect.height / 65535,
+            )
+            # Buttons 4/5 scroll up/down, 6/7 left/right; the content follows the finger.
+            for _step in range(abs(steps_y)):
+                self._click(4 if steps_y > 0 else 5)
+            for _step in range(abs(steps_x)):
+                self._click(6 if steps_x > 0 else 7)
+        self.xlib.XFlush(self.display)
+
+    def _click(self, button):
+        self.xtst.XTestFakeButtonEvent(self.display, button, 1, 0)
+        self.xtst.XTestFakeButtonEvent(self.display, button, 0, 0)
 
     def cancel_input(self):
         if self.down and self.display:

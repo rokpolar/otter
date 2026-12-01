@@ -8,6 +8,7 @@ from .capture import Capture
 from .dbus import Bus
 from .i18n import _
 from .model import Rect, adjacent
+from .protocol import ENDED, MOMENTUM, MOMENTUM_END, SECONDARY_CLICK
 
 
 class Gnome(Capture):
@@ -211,6 +212,33 @@ class Gnome(Capture):
             self._button(True)
         elif touch.action == 2 and self.down:
             self._button(False)
+
+    def gesture(self, gesture):
+        if self.closed.is_set():
+            raise ConnectionError(_("GNOME ended screen sharing."))
+        width, height = self.stream_size
+        session = (self.REMOTE, self.remote_session, self.REMOTE + ".Session")
+        self._call(
+            *session,
+            "NotifyPointerMotionAbsolute",
+            "(sdd)",
+            (self.stream, (width - 1) * gesture.x / 65535, (height - 1) * gesture.y / 65535),
+        )
+        if gesture.kind == SECONDARY_CLICK:
+            for pressed in (True, False):
+                self._call(*session, "NotifyPointerButton", "(ib)", (273, pressed))
+            return
+        # Axis flags: 1 finish, 4 finger source, 8 continuous source (momentum).
+        # Positive axis values scroll down, so the content follows the finger with the sign flipped.
+        flags = 8 if gesture.phase in (MOMENTUM, MOMENTUM_END) else 4
+        if gesture.phase in (ENDED, MOMENTUM_END):
+            flags |= 1
+        self._call(
+            *session,
+            "NotifyPointerAxis",
+            "(ddu)",
+            (-gesture.dx * width / 65535, -gesture.dy * height / 65535, flags),
+        )
 
     def _button(self, pressed):
         self._call(

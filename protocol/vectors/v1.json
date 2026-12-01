@@ -274,26 +274,28 @@
   ],
   "caps": [
     {
-      "name": "macOS extended display with pressure and tilt",
-      "body": "0100010f000000",
+      "name": "macOS extended display with pressure, tilt and gestures",
+      "body": "0100011f000000",
       "expect": {
         "os": 1,
         "extended": true,
         "input": true,
         "pressure": true,
-        "tilt": true
+        "tilt": true,
+        "gestures": true
       },
       "canonical": true
     },
     {
-      "name": "Windows mirror with pointer input",
-      "body": "01000202000000",
+      "name": "Windows mirror with pointer input and gestures",
+      "body": "01000212000000",
       "expect": {
         "os": 2,
         "extended": false,
         "input": true,
         "pressure": false,
-        "tilt": false
+        "tilt": false,
+        "gestures": true
       },
       "canonical": true
     },
@@ -305,19 +307,21 @@
         "extended": false,
         "input": false,
         "pressure": false,
-        "tilt": false
+        "tilt": false,
+        "gestures": false
       },
       "canonical": true
     },
     {
       "name": "unknown flag bits, unknown os and trailing bytes are ignored",
-      "body": "010009f1ffffffff",
+      "body": "010009e1ffffffff",
       "expect": {
         "os": 0,
         "extended": true,
         "input": false,
         "pressure": false,
-        "tilt": false
+        "tilt": false,
+        "gestures": false
       }
     },
     {
@@ -328,6 +332,87 @@
     {
       "name": "version 2 is rejected",
       "body": "02000101000000",
+      "expect": null
+    }
+  ],
+  "gesture": [
+    {
+      "name": "scroll began",
+      "body": "00000080004000000000",
+      "expect": {
+        "kind": 0,
+        "phase": 0,
+        "x": 32768,
+        "y": 16384,
+        "dx": 0,
+        "dy": 0
+      },
+      "canonical": true
+    },
+    {
+      "name": "scroll changed upward and left",
+      "body": "00010080004088ff71fd",
+      "expect": {
+        "kind": 0,
+        "phase": 1,
+        "x": 32768,
+        "y": 16384,
+        "dx": -120,
+        "dy": -655
+      },
+      "canonical": true
+    },
+    {
+      "name": "momentum",
+      "body": "00036400c80000002c01",
+      "expect": {
+        "kind": 0,
+        "phase": 3,
+        "x": 100,
+        "y": 200,
+        "dx": 0,
+        "dy": 300
+      },
+      "canonical": true
+    },
+    {
+      "name": "secondary click",
+      "body": "0100ffff000000000000",
+      "expect": {
+        "kind": 1,
+        "phase": 0,
+        "x": 65535,
+        "y": 0,
+        "dx": 0,
+        "dy": 0
+      },
+      "canonical": true
+    },
+    {
+      "name": "unknown trailing bytes are ignored",
+      "body": "00020100020003000400ff",
+      "expect": {
+        "kind": 0,
+        "phase": 2,
+        "x": 1,
+        "y": 2,
+        "dx": 3,
+        "dy": 4
+      }
+    },
+    {
+      "name": "9 bytes is rejected",
+      "body": "000101000200030004",
+      "expect": null
+    },
+    {
+      "name": "unknown kind is rejected",
+      "body": "07000100020003000400",
+      "expect": null
+    },
+    {
+      "name": "unknown phase is rejected",
+      "body": "00090100020003000400",
       "expect": null
     }
   ],

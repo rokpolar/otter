@@ -27,7 +27,7 @@
     <string name="quality_mid">18 Mbps — 균형</string>
     <string name="quality_high">30 Mbps — 최고 화질</string>
     <string name="section_touch">터치·펜 입력</string>
-    <string name="touch_note">탭과 펜 입력을 컴퓨터로 전달합니다. Mac은 손쉬운 사용 권한이 필요하며, 다른 호스트는 포인터 입력으로 동작합니다.</string>
+    <string name="touch_note">펜과 손가락 입력을 컴퓨터로 전달합니다. 탭하면 클릭, 끌면 스크롤, 길게 누르면 오른쪽 클릭입니다. Mac은 손쉬운 사용 권한이 필요하며, 다른 호스트는 포인터 입력으로 동작합니다.</string>
     <string name="touch_all">펜 + 손가락</string>
     <string name="touch_stylus">펜 전용 — 손바닥 터치 무시</string>
     <string name="touch_off">끄기 — 화면 표시만</string>

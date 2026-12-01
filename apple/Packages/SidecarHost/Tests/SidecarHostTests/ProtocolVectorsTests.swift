@@ -88,9 +88,28 @@ final class ProtocolVectorsTests: XCTestCase {
         }
     }
 
+    func testGesture() {
+        for test in cases("gesture") {
+            let name = test["name"] as! String
+            let gesture = GestureMessage(data: hex(test["body"]))
+            guard let want = test["expect"] as? [String: Int] else {
+                XCTAssertNil(gesture, name)
+                continue
+            }
+            guard let gesture else { return XCTFail("\(name): rejected") }
+            XCTAssertEqual(Int(gesture.kind.rawValue), want["kind"], name)
+            XCTAssertEqual(Int(gesture.phase.rawValue), want["phase"], name)
+            XCTAssertEqual(Int(gesture.x), want["x"], name)
+            XCTAssertEqual(Int(gesture.y), want["y"], name)
+            XCTAssertEqual(Int(gesture.dx), want["dx"], name)
+            XCTAssertEqual(Int(gesture.dy), want["dy"], name)
+        }
+    }
+
     func testHostSerializesCanonicalCaps() {
         let bits: [(String, CapsMessage.Flags)] = [
             ("extended", .extended), ("input", .input), ("pressure", .pressure), ("tilt", .tilt),
+            ("gestures", .gestures),
         ]
         let cases = cases("caps").filter {
             $0["canonical"] as? Bool == true && ($0["expect"] as! [String: Any])["os"] as! Int == 1

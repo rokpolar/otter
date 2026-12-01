@@ -5,6 +5,7 @@ import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import kotlin.math.roundToInt
 
 object PacketType {
     const val HELLO: Int = 0x01
@@ -12,6 +13,7 @@ object PacketType {
     const val FRAME: Int = 0x03
     const val TOUCH: Int = 0x04
     const val CAPS: Int = 0x10
+    const val GESTURE: Int = 0x11
 }
 
 data class HelloMessage(
@@ -117,6 +119,8 @@ data class HostCaps(
     val input: Boolean,
     val pressure: Boolean,
     val tilt: Boolean,
+    /** The host turns GESTURE packets into scrolling and secondary clicks. */
+    val gestures: Boolean = false,
 ) {
     companion object {
         fun parse(buffer: ByteArray, offset: Int, length: Int): HostCaps? {
@@ -131,7 +135,14 @@ data class HostCaps(
                     else -> HostOs.UNKNOWN
                 }
             val flags = buf.int
-            return HostCaps(os, flags and 1 != 0, flags and 2 != 0, flags and 4 != 0, flags and 8 != 0)
+            return HostCaps(
+                os,
+                flags and 1 != 0,
+                flags and 2 != 0,
+                flags and 4 != 0,
+                flags and 8 != 0,
+                flags and 16 != 0,
+            )
         }
     }
 }
@@ -168,6 +179,40 @@ object TouchTool {
     const val FINGER = 0
     const val STYLUS = 1
     const val ERASER = 2
+}
+
+object GestureKind {
+    const val SCROLL = 0
+    const val SECONDARY_CLICK = 1
+}
+
+object GesturePhase {
+    const val BEGAN = 0
+    const val CHANGED = 1
+    const val ENDED = 2
+    const val MOMENTUM = 3
+    const val MOMENTUM_END = 4
+}
+
+object GestureMessage {
+    /**
+     * Body: kind u8 | phase u8 | x u16 | y u16 | dx i16 | dy i16 (LE). x/y are 0..65535 within the
+     * video frame; dx/dy are finger movement in 1/65535 of the video size, positive = right/down.
+     */
+    fun serialize(kind: Int, phase: Int, x: Int, y: Int, dx: Int, dy: Int): ByteArray =
+        ByteBuffer.allocate(10)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .put(kind.toByte())
+            .put(phase.toByte())
+            .putShort(x.toShort())
+            .putShort(y.toShort())
+            .putShort(dx.toShort())
+            .putShort(dy.toShort())
+            .array()
+
+    fun position(fraction: Float): Int = (fraction.coerceIn(0f, 1f) * 65535f).roundToInt()
+
+    fun delta(fraction: Float): Int = (fraction * 65535f).roundToInt().coerceIn(-32768, 32767)
 }
 
 object TouchMessage {

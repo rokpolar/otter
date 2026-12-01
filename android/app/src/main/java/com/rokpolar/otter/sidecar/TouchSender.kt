@@ -8,12 +8,15 @@ class TouchSender(
     private val output: OutputStream,
     private val onFailure: () -> Unit = { output.close() },
 ) {
-    private data class Event(val action: Int, val tool: Int, val body: ByteArray)
+    private class Event(val type: Int, val action: Int, val tool: Int, val body: ByteArray)
 
     private val lock = Object()
     private val pending = ArrayDeque<Event>()
     private var stopped = false
     private val worker = Thread({ drain() }, "OtterTouch").also { it.start() }
+
+    /** Set from the host's CAPS: finger gestures go out as GESTURE packets instead of a mouse. */
+    @Volatile var hostGestures = false
 
     fun send(
         action: Int,
@@ -24,12 +27,33 @@ class TouchSender(
         tiltX: Float = 0f,
         tiltY: Float = 0f,
     ) {
-        val event =
+        enqueue(
             Event(
+                PacketType.TOUCH,
                 action,
                 tool,
                 TouchMessage.serialize(action, tool, nx, ny, pressure, tiltX, tiltY),
             )
+        )
+    }
+
+    /** [nx]/[ny] are 0..1 within the video; [dx]/[dy] are finger movement as a fraction of it. */
+    fun sendGesture(kind: Int, phase: Int, nx: Float, ny: Float, dx: Float, dy: Float) {
+        val body =
+            GestureMessage.serialize(
+                kind,
+                phase,
+                GestureMessage.position(nx),
+                GestureMessage.position(ny),
+                GestureMessage.delta(dx),
+                GestureMessage.delta(dy),
+            )
+        enqueue(Event(PacketType.GESTURE, -1, -1, body))
+    }
+
+    private fun enqueue(event: Event) {
+        val action = event.action
+        val tool = event.tool
         val overflow =
             synchronized(lock) {
                 if (stopped) return
@@ -67,7 +91,7 @@ class TouchSender(
                         if (stopped) return
                         pending.removeFirst()
                     }
-                ProtocolWriter.writePacket(PacketType.TOUCH, event.body, output)
+                ProtocolWriter.writePacket(event.type, event.body, output)
             }
         } catch (_: Exception) {
             fail()

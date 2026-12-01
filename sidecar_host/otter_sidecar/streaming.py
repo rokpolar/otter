@@ -11,11 +11,14 @@ import time
 from .i18n import _
 from .protocol import (
     CAPS_EXTENDED,
+    CAPS_GESTURES,
     CAPS_INPUT,
+    GESTURE,
     HELLO,
     HOST_LINUX,
     HOST_WINDOWS,
     TOUCH,
+    Gesture,
     Hello,
     Touch,
     caps,
@@ -142,7 +145,7 @@ class StreamingSession:
     def _capabilities(self):
         # Windows and Ubuntu inject pointer input only: no pressure or tilt.
         flags = (CAPS_EXTENDED if self.options.mode == "extend" else 0) | (
-            CAPS_INPUT if self.options.input_enabled else 0
+            CAPS_INPUT | CAPS_GESTURES if self.options.input_enabled else 0
         )
         return caps(HOST_WINDOWS if sys.platform == "win32" else HOST_LINUX, flags)
 
@@ -199,11 +202,13 @@ class StreamingSession:
         try:
             while not self._cancelled():
                 kind, body = read_packet(sock, self.stop)
-                if kind != TOUCH or not input_active:
+                if kind not in (TOUCH, GESTURE) or not input_active:
                     continue
-                touch = Touch.parse(body)
                 try:
-                    self.capture.touch(touch)
+                    if kind == TOUCH:
+                        self.capture.touch(Touch.parse(body))
+                    else:
+                        self.capture.gesture(Gesture.parse(body))
                 except Exception as error:
                     input_active = False
                     self.capture.cancel_input()

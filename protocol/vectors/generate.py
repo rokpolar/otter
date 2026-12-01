@@ -49,8 +49,23 @@ def caps(os_id, flags, version=1, tail=b""):
     return struct.pack("<HBI", version, os_id, flags) + tail
 
 
-def caps_fields(os_id, extended=False, input=False, pressure=False, tilt=False):
-    return {"os": os_id, "extended": extended, "input": input, "pressure": pressure, "tilt": tilt}
+def caps_fields(os_id, extended=False, input=False, pressure=False, tilt=False, gestures=False):
+    return {
+        "os": os_id,
+        "extended": extended,
+        "input": input,
+        "pressure": pressure,
+        "tilt": tilt,
+        "gestures": gestures,
+    }
+
+
+def gesture(kind, phase, x, y, dx, dy, tail=b""):
+    return struct.pack("<BBHHhh", kind, phase, x, y, dx, dy) + tail
+
+
+def gesture_fields(kind, phase, x, y, dx, dy):
+    return {"kind": kind, "phase": phase, "x": x, "y": y, "dx": dx, "dy": dy}
 
 
 vectors = {
@@ -170,18 +185,18 @@ vectors = {
         {"name": "NAL count above the body is rejected", "body": frame([IDR], count=2).hex(), "expect": None},
     ],
     # Parsed by the tablet. "canonical" bodies are what the hosts serialize.
-    # os: 1 macOS, 2 Windows, 3 Linux. flags: 1 extended, 2 input, 4 pressure, 8 tilt.
+    # os: 1 macOS, 2 Windows, 3 Linux. flags: 1 extended, 2 input, 4 pressure, 8 tilt, 16 gestures.
     "caps": [
         {
-            "name": "macOS extended display with pressure and tilt",
-            "body": caps(1, 0b1111).hex(),
-            "expect": caps_fields(1, True, True, True, True),
+            "name": "macOS extended display with pressure, tilt and gestures",
+            "body": caps(1, 0b11111).hex(),
+            "expect": caps_fields(1, True, True, True, True, True),
             "canonical": True,
         },
         {
-            "name": "Windows mirror with pointer input",
-            "body": caps(2, 0b0010).hex(),
-            "expect": caps_fields(2, input=True),
+            "name": "Windows mirror with pointer input and gestures",
+            "body": caps(2, 0b10010).hex(),
+            "expect": caps_fields(2, input=True, gestures=True),
             "canonical": True,
         },
         {
@@ -192,11 +207,48 @@ vectors = {
         },
         {
             "name": "unknown flag bits, unknown os and trailing bytes are ignored",
-            "body": caps(9, 0xFFFF_FFF1, tail=b"\xff").hex(),
+            "body": caps(9, 0xFFFF_FFE1, tail=b"\xff").hex(),
             "expect": caps_fields(0, extended=True),
         },
         {"name": "6 bytes is rejected", "body": caps(1, 1)[:6].hex(), "expect": None},
         {"name": "version 2 is rejected", "body": caps(1, 1, version=2).hex(), "expect": None},
+    ],
+    # Parsed by the hosts; the tablet sends GESTURE only to hosts whose CAPS has the gestures bit.
+    # kind: 0 scroll, 1 secondary click. phase: 0 began, 1 changed, 2 ended, 3 momentum, 4 momentum end.
+    # dx/dy: finger movement in 1/65535 of the video size, positive = right/down.
+    "gesture": [
+        {
+            "name": "scroll began",
+            "body": gesture(0, 0, 32768, 16384, 0, 0).hex(),
+            "expect": gesture_fields(0, 0, 32768, 16384, 0, 0),
+            "canonical": True,
+        },
+        {
+            "name": "scroll changed upward and left",
+            "body": gesture(0, 1, 32768, 16384, -120, -655).hex(),
+            "expect": gesture_fields(0, 1, 32768, 16384, -120, -655),
+            "canonical": True,
+        },
+        {
+            "name": "momentum",
+            "body": gesture(0, 3, 100, 200, 0, 300).hex(),
+            "expect": gesture_fields(0, 3, 100, 200, 0, 300),
+            "canonical": True,
+        },
+        {
+            "name": "secondary click",
+            "body": gesture(1, 0, 65535, 0, 0, 0).hex(),
+            "expect": gesture_fields(1, 0, 65535, 0, 0, 0),
+            "canonical": True,
+        },
+        {
+            "name": "unknown trailing bytes are ignored",
+            "body": gesture(0, 2, 1, 2, 3, 4, tail=b"\xff").hex(),
+            "expect": gesture_fields(0, 2, 1, 2, 3, 4),
+        },
+        {"name": "9 bytes is rejected", "body": gesture(0, 1, 1, 2, 3, 4)[:9].hex(), "expect": None},
+        {"name": "unknown kind is rejected", "body": gesture(7, 0, 1, 2, 3, 4).hex(), "expect": None},
+        {"name": "unknown phase is rejected", "body": gesture(0, 9, 1, 2, 3, 4).hex(), "expect": None},
     ],
     # Parsed by the hosts. Tilt is the raw signed byte (-127..127).
     "touch": [

@@ -6,13 +6,14 @@ import unittest
 
 from otter_sidecar.adb import SetupRequired
 from otter_sidecar.model import Options
-from otter_sidecar.protocol import CAPS, CONFIG, FRAME, HELLO, TOUCH, packet, read_packet
+from otter_sidecar.protocol import CAPS, CONFIG, FRAME, GESTURE, HELLO, TOUCH, packet, read_packet
 from otter_sidecar.session import HostController
 
 
 class SessionTests(unittest.TestCase):
     def setUp(self):
         self.events, self.operations, self.packets, self.touches = [], [], [], []
+        self.gestures, self.caps = [], []
         self.clients = []
         owner = self
 
@@ -33,11 +34,16 @@ class SessionTests(unittest.TestCase):
                         while not self.done.is_set():
                             kind, body = read_packet(self.peer, self.done)
                             owner.packets.append(kind)
+                            if kind == CAPS:
+                                owner.caps.append(body)
                             if kind == FRAME:
                                 # Optional packet from a newer tablet build: must be ignored.
                                 self.peer.sendall(packet(0x7F, b"\x01\x02"))
                                 self.peer.sendall(
                                     packet(TOUCH, struct.pack("<BBHHH", 0, 0, 65535, 32768, 65535))
+                                )
+                                self.peer.sendall(
+                                    packet(GESTURE, struct.pack("<BBHHhh", 0, 1, 10, 20, -3, 4))
                                 )
                     except (ConnectionError, InterruptedError, OSError):
                         pass
@@ -77,6 +83,9 @@ class SessionTests(unittest.TestCase):
             def touch(self, touch):
                 owner.touches.append(touch)
 
+            def gesture(self, gesture):
+                owner.gestures.append(gesture)
+
             def cancel_input(self):
                 owner.operations.append("input-cancel")
 
@@ -109,6 +118,10 @@ class SessionTests(unittest.TestCase):
         self.assertLess(self.packets.index(CONFIG), self.packets.index(FRAME))
         self.assertTrue(any(e["state"] == "streaming" for e in self.events))
         self.assertEqual(self.touches[0].x, 65535)
+        self.wait(lambda: self.gestures)
+        self.assertEqual((self.gestures[0].dx, self.gestures[0].dy), (-3, 4))
+        # mirror mode with input: input and gestures, not extended (flags at byte 3)
+        self.assertEqual(struct.unpack_from("<I", self.caps[0], 3)[0], 2 | 16)
         self.assertFalse(any(e["state"] == "error" for e in self.events))
         self.controller.pause()
         self.wait(lambda: "connection-close" in self.operations)

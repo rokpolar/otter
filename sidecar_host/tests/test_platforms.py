@@ -42,6 +42,7 @@ class RuntimeTests(unittest.TestCase):
         capture = X11(
             Options(mode="mirror"), Video(640, 640, 30, 8), threading.Event(), lambda *_: None
         )
+        from otter_sidecar import protocol as p
         from otter_sidecar.protocol import Touch
 
         try:
@@ -53,6 +54,10 @@ class RuntimeTests(unittest.TestCase):
             capture.touch(Touch(0, 0, 32768, 32768, 65535))
             self.assertTrue(capture.down)
             capture.cancel_input()
+            self.assertFalse(capture.down)
+            for phase, dy in ((p.BEGAN, 0), (p.CHANGED, 6000), (p.CHANGED, -9000), (p.ENDED, 0)):
+                capture.gesture(p.Gesture(p.SCROLL, phase, 32768, 32768, 3000, dy))
+            capture.gesture(p.Gesture(p.SECONDARY_CLICK, p.BEGAN, 32768, 32768, 0, 0))
             self.assertFalse(capture.down)
         finally:
             capture.close()
