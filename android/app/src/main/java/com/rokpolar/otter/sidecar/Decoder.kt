@@ -1,6 +1,8 @@
 package com.rokpolar.otter.sidecar
 
 import android.media.MediaCodec
+import android.media.MediaCodecInfo
+import android.media.MediaCodecList
 import android.media.MediaFormat
 import android.os.Build
 import android.os.Handler
@@ -16,6 +18,8 @@ class VideoDecoder(
     private val onFirstFrameRendered: (VideoDecoder) -> Unit,
 ) {
     private var codec: MediaCodec? = null
+    /** Presentation time -> System.nanoTime() when the frame went into the decoder. */
+    private val queued = java.util.concurrent.ConcurrentHashMap<Long, Long>()
     private var configured = false
     private var outputRunning = AtomicBoolean(false)
     private var outputThread: Thread? = null
@@ -35,20 +39,21 @@ class VideoDecoder(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1)
         }
-        val decoder = MediaCodec.createDecoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
+        // Qualcomm: output each frame as soon as it is decoded instead of holding it for
+        // picture reordering. The host never reorders (no B-frames). Other vendors ignore these.
+        format.setInteger("vendor.qti-ext-dec-picture-order.enable", 1)
+        format.setInteger("vendor.qti-ext-dec-low-latency.enable", 1)
+        val decoder = configuredDecoder(format, surface)
         codec = decoder
-        decoder.configure(format, surface, null, 0)
         val active = AtomicBoolean(true)
         val firstFrame = AtomicBoolean(true)
-        val intervals = FrameIntervals()
         decoder.setOnFrameRenderedListener(
-            { _, _, renderedNanos ->
+            { _, _, _ ->
                 if (active.get() && firstFrame.compareAndSet(true, false)) {
                     Diagnostics.info(TAG, "First video frame rendered")
                     onFirstFrameRendered(this)
                 }
-                // Logcat only: a summary every 10 s would crowd out connection events.
-                intervals.rendered(renderedNanos)?.let { Log.i(TAG, it.line()) }
+
             },
             Handler(Looper.getMainLooper()),
         )
@@ -60,6 +65,41 @@ class VideoDecoder(
         outputThread =
             Thread({ drainOutput(decoder, active) }, "SubMonitorVideoOutput").also { it.start() }
         Diagnostics.info(TAG, "Decoder configured ${width}x$height")
+    }
+
+    /**
+     * The hardware decoder that advertises low latency, when the tablet has one. Some vendors
+     * ship it as a separate component (Qualcomm `c2.qti.avc.decoder.low_latency`) and the
+     * default component ignores KEY_LOW_LATENCY. On TB710FU it cut decode time from about
+     * 41 ms to a few ms (docs/BENCHMARKS.md). Falls back to the default decoder.
+     */
+    private fun configuredDecoder(format: MediaFormat, surface: Surface): MediaCodec {
+        val mime = MediaFormat.MIMETYPE_VIDEO_AVC
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val candidates =
+                MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos.filter { info ->
+                    !info.isEncoder &&
+                        info.isHardwareAccelerated &&
+                        info.supportedTypes.any { it.equals(mime, ignoreCase = true) } &&
+                        info.getCapabilitiesForType(mime)
+                            .isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)
+                }
+            for (info in candidates) {
+                val decoder = MediaCodec.createByCodecName(info.name)
+                try {
+                    decoder.configure(format, surface, null, 0)
+                    Diagnostics.info(TAG, "Low-latency decoder ${info.name}")
+                    return decoder
+                } catch (e: Exception) {
+                    decoder.release()
+                    Diagnostics.warn(TAG, "Low-latency decoder ${info.name} refused the stream", e)
+                }
+            }
+        }
+        val decoder = MediaCodec.createDecoderByType(mime)
+        decoder.configure(format, surface, null, 0)
+        Diagnostics.info(TAG, "Decoder ${decoder.name}")
+        return decoder
     }
 
     @Synchronized
@@ -94,11 +134,17 @@ class VideoDecoder(
             inputBuffer.put(frame.payload, frame.nalOffsets[i], frame.nalLengths[i])
         }
         val flags = if (frame.isKeyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
+        // Tablet clock; drainOutput compares it with the time the decoded frame comes out.
+        if (queued.size > MAX_PENDING) queued.clear()
+        queued[frame.ptsMicros] = System.nanoTime()
         decoder.queueInputBuffer(inputIndex, 0, total, frame.ptsMicros, flags)
     }
 
     private fun drainOutput(decoder: MediaCodec, active: AtomicBoolean) {
         val outputInfo = MediaCodec.BufferInfo()
+        // Measured here on the tablet clock. OnFrameRenderedListener's render time is not usable:
+        // Qualcomm decoders report the presentation time (the host's capture clock) there.
+        val intervals = FrameIntervals()
         try {
             while (active.get()) {
                 val index = decoder.dequeueOutputBuffer(outputInfo, WAIT_SLICE_US)
@@ -106,6 +152,12 @@ class VideoDecoder(
                     index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED ->
                         Log.d(TAG, "Output format changed")
                     index >= 0 -> {
+                        if (outputInfo.size > 0) {
+                            // Logcat only: a summary every 10 s would crowd out connection events.
+                            intervals
+                                .rendered(System.nanoTime(), queued.remove(outputInfo.presentationTimeUs))
+                                ?.let { Log.i(TAG, it.line()) }
+                        }
                         decoder.releaseOutputBuffer(index, outputInfo.size > 0)
                         check(outputInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM == 0) { "Unexpected video end of stream" }
                     }
@@ -154,6 +206,8 @@ class VideoDecoder(
         private const val TAG = "SubMonitor.Decoder"
         private const val WAIT_SLICE_US = 10_000L
         private const val MAX_WAIT_US = 250_000L
+        /** Frames the decoder dropped never render; forget them rather than grow forever. */
+        private const val MAX_PENDING = 240
         private val START_CODE = byteArrayOf(0, 0, 0, 1)
     }
 }
