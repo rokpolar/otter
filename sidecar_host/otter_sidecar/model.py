@@ -38,7 +38,10 @@ class Options:
         return result
 
     def resolve(self, hello):
-        width, height = hello.width, hello.height
+        # Same fit as the macOS host (StreamSession.clampDimension): the protocol accepts
+        # 1..8192, the encoder path supports 640..3840 x 640..2400.
+        width = 1920 if hello.width < 640 else min(hello.width, 3840)
+        height = 1200 if hello.height < 640 else min(hello.height, 2400)
         if self.resolution != "followTablet":
             width, height = map(int, self.resolution.split("x"))
         return Video(

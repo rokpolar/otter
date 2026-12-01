@@ -34,20 +34,6 @@ data class HelloMessage(
 
     companion object {
         const val PROTOCOL_VERSION = 1
-
-        fun parse(data: ByteArray): HelloMessage? {
-            if (data.size < 14) return null
-            val buf = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
-            val version = buf.short.toInt() and 0xFFFF
-            if (version != PROTOCOL_VERSION) return null
-            val width = buf.int
-            val height = buf.int
-            val density = buf.int
-            // fps/bitrate are optional trailing fields (older peers send 14 bytes)
-            val fps = if (buf.remaining() >= 2) buf.short.toInt() and 0xFFFF else 60
-            val bitrate = if (buf.remaining() >= 2) buf.short.toInt() and 0xFFFF else 18
-            return HelloMessage(version, width, height, density, fps, bitrate)
-        }
     }
 }
 
@@ -70,10 +56,9 @@ data class ConfigMessage(
             if (buf.remaining() < ppsLen) return null
             val pps = ByteArray(ppsLen)
             buf.get(pps)
-            val width = if (buf.remaining() >= 4) buf.int else null
-            val height = if (buf.remaining() >= 4) buf.int else null
-            val fps = if (buf.remaining() >= 2) buf.short.toInt() and 0xFFFF else null
-            return ConfigMessage(sps, pps, width, height, fps)
+            // The optional block is all-or-nothing (docs/PROTOCOL.md): a partial block is ignored.
+            if (buf.remaining() < 10) return ConfigMessage(sps, pps)
+            return ConfigMessage(sps, pps, buf.int, buf.int, buf.short.toInt() and 0xFFFF)
         }
     }
 }

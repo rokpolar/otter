@@ -15,15 +15,6 @@ struct HelloMessage {
     let fps: UInt16
     let bitrateMbps: UInt16
 
-    init(width: UInt32, height: UInt32, density: UInt32, fps: UInt16 = 60, bitrateMbps: UInt16 = 18)
-    {
-        self.width = width
-        self.height = height
-        self.density = density
-        self.fps = fps
-        self.bitrateMbps = bitrateMbps
-    }
-
     init?(data: Data) {
         guard data.count >= 14 else { return nil }
         let version = data.readUInt16LE(at: 0)
@@ -31,6 +22,8 @@ struct HelloMessage {
         width = data.readUInt32LE(at: 2)
         height = data.readUInt32LE(at: 6)
         density = data.readUInt32LE(at: 10)
+        // The protocol accepts 1...8192; StreamSession fits the size to what the encoder supports.
+        guard (1...8192).contains(width), (1...8192).contains(height) else { return nil }
         // fps/bitrate are optional trailing fields (older peers send 14 bytes)
         if data.count >= 18 {
             let rawFps = data.readUInt16LE(at: 14)
@@ -41,17 +34,6 @@ struct HelloMessage {
             fps = 60
             bitrateMbps = 18
         }
-    }
-
-    var serialized: Data {
-        var d = Data()
-        d.appendUInt16LE(Self.version)
-        d.appendUInt32LE(width)
-        d.appendUInt32LE(height)
-        d.appendUInt32LE(density)
-        d.appendUInt16LE(fps)
-        d.appendUInt16LE(bitrateMbps)
-        return d
     }
 }
 
@@ -80,71 +62,6 @@ struct ConfigMessage {
         d.appendUInt32LE(height)
         d.appendUInt16LE(fps)
         return d
-    }
-
-    init?(data: Data) {
-        var offset = 0
-        guard let spsLen = data.readUInt16LEOptional(at: offset) else { return nil }
-        offset += 2
-        guard offset + Int(spsLen) <= data.count else { return nil }
-        sps = data.subdata(in: offset..<offset + Int(spsLen))
-        offset += Int(spsLen)
-        guard let ppsLen = data.readUInt16LEOptional(at: offset) else { return nil }
-        offset += 2
-        guard offset + Int(ppsLen) <= data.count else { return nil }
-        pps = data.subdata(in: offset..<offset + Int(ppsLen))
-        offset += Int(ppsLen)
-        if offset + 10 <= data.count {
-            width = data.readUInt32LE(at: offset)
-            height = data.readUInt32LE(at: offset + 4)
-            fps = data.readUInt16LE(at: offset + 8)
-        } else {
-            width = 0
-            height = 0
-            fps = 0
-        }
-    }
-}
-
-struct FrameMessage {
-    let ptsMicros: UInt64
-    let isKeyframe: Bool
-    let nals: [Data]
-
-    init(ptsMicros: UInt64, isKeyframe: Bool, nals: [Data]) {
-        self.ptsMicros = ptsMicros
-        self.isKeyframe = isKeyframe
-        self.nals = nals
-    }
-
-    var serialized: Data {
-        var d = Data()
-        d.appendUInt64LE(ptsMicros)
-        d.append(isKeyframe ? UInt8(1) : UInt8(0))
-        d.appendUInt16LE(UInt16(nals.count))
-        for nal in nals {
-            d.appendUInt32LE(UInt32(nal.count))
-            d.append(nal)
-        }
-        return d
-    }
-
-    init?(data: Data) {
-        guard data.count >= 11 else { return nil }
-        ptsMicros = data.readUInt64LE(at: 0)
-        isKeyframe = data[8] != 0
-        let nalCount = Int(data.readUInt16LE(at: 9))
-        var offset = 11
-        var parsed: [Data] = []
-        for _ in 0..<nalCount {
-            guard offset + 4 <= data.count else { return nil }
-            let nalLen = Int(data.readUInt32LE(at: offset))
-            offset += 4
-            guard offset + nalLen <= data.count else { return nil }
-            parsed.append(data.subdata(in: offset..<offset + nalLen))
-            offset += nalLen
-        }
-        nals = parsed
     }
 }
 
@@ -235,24 +152,11 @@ extension Data {
         UInt16(self[offset]) | (UInt16(self[offset + 1]) << 8)
     }
 
-    func readUInt16LEOptional(at offset: Int) -> UInt16? {
-        guard offset + 2 <= count else { return nil }
-        return readUInt16LE(at: offset)
-    }
-
     func readUInt32LE(at offset: Int) -> UInt32 {
         UInt32(self[offset])
             | (UInt32(self[offset + 1]) << 8)
             | (UInt32(self[offset + 2]) << 16)
             | (UInt32(self[offset + 3]) << 24)
-    }
-
-    func readUInt64LE(at offset: Int) -> UInt64 {
-        var value: UInt64 = 0
-        for i in 0..<8 {
-            value |= UInt64(self[offset + i]) << (UInt8(i) * 8)
-        }
-        return value
     }
 
     mutating func appendUInt16LE(_ value: UInt16) {

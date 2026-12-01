@@ -55,7 +55,7 @@ Otter는 USB 사이드카(보조 디스플레이) 전용 앱입니다. 생산성
 
 | # | 내용 |
 | --- | --- |
-| B1 | 프로토콜이 Swift·Kotlin·Python 3곳에 중복 구현됐고 공유 테스트 벡터가 없음. HELLO 범위 검증도 다름(Python 640–3840×640–2400 거부, Swift는 클램프, Kotlin은 1–8192) |
+| B1 | 프로토콜이 Swift·Kotlin·Python 3곳에 중복 구현됐고 공유 테스트 벡터가 없음. HELLO 범위 검증도 다름(Python 640–3840×640–2400 거부, Swift는 클램프, Kotlin은 1–8192) → **수정**: `protocol/vectors/v1.json`을 세 구현이 공유. HELLO는 1–8192만 수락하고 호스트가 macOS와 같은 규칙으로 맞춤([PROTOCOL.md](PROTOCOL.md)) |
 | B2 | 능력 교환(capability negotiation) 패킷이 없음. 호스트가 태블릿이 지원하는 기능을, 태블릿이 호스트 OS의 지원 범위(필압, 확장 가능 여부)를 알 수 없음 |
 | B3 | 이름 불일치: "MyApp"이 패키지·경로·안내 문구에 섞여 있었음 → **모두 Otter로 변경**. "SubMonitor"는 내부 이름과 AOA 식별자(태블릿 필터 호환)로 남아 있음 |
 | B4 | macOS 오류 문구 일부 영어(`TransportError` 등). 이번에 ADB 관련 문구만 한국어로 맞춤 |
