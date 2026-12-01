@@ -5,6 +5,7 @@ import os
 
 from .adb import SetupRequired, executable
 from .ffmpeg import FrameCapture
+from .i18n import _
 from .model import Rect, adjacent
 from .win32 import (
     CDS_TEST,
@@ -31,7 +32,7 @@ from .win32 import (
 class Backend:
     def __init__(self, options, video, stop, emit):
         if os.name != "nt":
-            raise SetupRequired("Windows 호스트에서 실행하세요.")
+            raise SetupRequired(_("Run this on a Windows host."))
         self.options, self.video, self.stop, self.emit = options, video, stop, emit
         self.user = load_user32()
         self.ffmpeg = executable("ffmpeg")
@@ -70,7 +71,7 @@ class Backend:
         displays = self._displays()
         primary = next(((d, m) for d, m in displays if d.flags & DISPLAY_PRIMARY), None)
         if not primary:
-            raise SetupRequired("공유할 기본 디스플레이를 찾을 수 없어요.")
+            raise SetupRequired(_("Couldn't find the main display to share."))
         device, mode = primary
         primary_rect = Rect(mode.position.x, mode.position.y, mode.width, mode.height)
         if self.options.mode == "mirror":
@@ -92,12 +93,16 @@ class Backend:
             candidates = [(d, m) for d, m in candidates if d.name == self.options.virtual_display]
         if len(candidates) != 1:
             raise SetupRequired(
-                "화면 확장에는 서명된 가상 디스플레이 드라이버와 가상 모니터 한 대가 필요해요. 설치 안내를 확인한 뒤 Windows 디스플레이 설정에서 확장으로 연결하세요."
+                _(
+                    "Extend needs a signed virtual display driver and one virtual monitor. See the setup guide, then extend to it in Windows display settings."
+                )
             )
         device, original = candidates[0]
         if not device.flags & DISPLAY_ATTACHED:
             raise SetupRequired(
-                "Windows 디스플레이 설정에서 가상 모니터를 ‘바탕 화면 확장’으로 활성화하세요."
+                _(
+                    "In Windows display settings, set the virtual monitor to “Extend these displays”."
+                )
             )
         index, chosen = 0, None
         while True:
@@ -111,7 +116,9 @@ class Backend:
                     break
         if chosen is None:
             raise SetupRequired(
-                "가상 디스플레이 드라이버에 선택한 해상도가 없어요. 드라이버에 모드를 추가하거나 화면 품질의 해상도를 바꾸세요."
+                _(
+                    "The virtual display driver doesn't offer the selected resolution. Add the mode to the driver or pick another resolution under Quality."
+                )
             )
         self.rect = adjacent(primary_rect, chosen.width, chosen.height, self.options.position)
         # Preserve every other display's current geometry and reject overlap.
@@ -124,17 +131,19 @@ class Backend:
                 and self.rect.y < current.position.y + current.height
                 and current.position.y < self.rect.y + self.rect.height
             ):
-                raise SetupRequired("선택한 배치에 다른 모니터가 있어요. 다른 방향을 선택하세요.")
+                raise SetupRequired(
+                    _("Another monitor is in the selected position. Choose another side.")
+                )
         chosen.position = POINT(self.rect.x, self.rect.y)
         chosen.fields |= DM_DISPLAY_GEOMETRY
         if (
             self.user.ChangeDisplaySettingsExW(device.name, C.byref(chosen), None, CDS_TEST, None)
             != 0
         ):
-            raise SetupRequired("Windows가 가상 디스플레이 모드를 지원하지 않아요.")
+            raise SetupRequired(_("Windows doesn't support this virtual display mode."))
         self.target, self.original = device.name, original
         if self.user.ChangeDisplaySettingsExW(self.target, C.byref(chosen), None, 0, None) != 0:
-            raise SetupRequired("가상 디스플레이 배치를 적용할 수 없어요.")
+            raise SetupRequired(_("Couldn't apply the virtual display position."))
         self.applied = chosen
         self.layout_applied = self._layout()
         return self._ready()
@@ -176,7 +185,9 @@ class Backend:
         )
         if self.user.SendInput(1, C.byref(event), C.sizeof(INPUT)) != 1:
             raise PermissionError(
-                "Windows가 입력을 허용하지 않았어요. 관리자 권한 앱과 보안 화면은 조작할 수 없어요."
+                _(
+                    "Windows blocked the input. Apps running as administrator and secure screens can't be controlled."
+                )
             )
 
     def cancel_input(self):

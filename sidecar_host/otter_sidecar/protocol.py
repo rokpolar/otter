@@ -5,6 +5,8 @@ import time
 from dataclasses import dataclass
 from socket import timeout
 
+from .i18n import _
+
 HELLO, CONFIG, FRAME, TOUCH = 1, 2, 3, 4
 MAX_PACKET = 4 * 1024 * 1024
 
@@ -15,13 +17,13 @@ def read_exact(sock, length, stop, deadline=None):
         if stop.is_set():
             raise InterruptedError()
         if deadline is not None and time.monotonic() >= deadline:
-            raise TimeoutError("태블릿 응답 시간이 초과됐어요.")
+            raise TimeoutError(_("The tablet took too long to respond."))
         try:
             part = sock.recv(length - len(result))
         except timeout:
             continue
         if not part:
-            raise ConnectionError("태블릿 연결이 종료됐어요.")
+            raise ConnectionError(_("The tablet connection closed."))
         result.extend(part)
     return bytes(result)
 
@@ -29,14 +31,14 @@ def read_exact(sock, length, stop, deadline=None):
 def read_packet(sock, stop, deadline=None):
     (length,) = struct.unpack("<I", read_exact(sock, 4, stop, deadline))
     if not 1 <= length <= MAX_PACKET:
-        raise ValueError("올바르지 않은 영상 패킷 크기입니다.")
+        raise ValueError(_("Invalid video packet size."))
     payload = read_exact(sock, length, stop, deadline)
     return payload[0], payload[1:]
 
 
 def packet(kind, body):
     if len(body) + 1 > MAX_PACKET:
-        raise ValueError("영상 패킷이 너무 큽니다.")
+        raise ValueError(_("The video packet is too large."))
     return struct.pack("<IB", len(body) + 1, kind) + body
 
 
@@ -50,12 +52,12 @@ class Hello:
     @classmethod
     def parse(cls, body):
         if len(body) < 14:
-            raise ValueError("태블릿 설정 메시지가 불완전합니다.")
+            raise ValueError(_("The tablet's settings message is incomplete."))
         version, width, height, _density = struct.unpack_from("<HIII", body)
         if version != 1:
-            raise ValueError("태블릿 앱의 프로토콜 버전을 지원하지 않아요.")
+            raise ValueError(_("This tablet app's protocol version isn't supported."))
         if not 1 <= width <= 8192 or not 1 <= height <= 8192:
-            raise ValueError("태블릿 해상도가 지원 범위를 벗어났어요.")
+            raise ValueError(_("The tablet resolution is out of range."))
         fps, bitrate = struct.unpack_from("<HH", body, 14) if len(body) >= 18 else (60, 18)
         return cls(
             width, height, fps if 15 <= fps <= 120 else 60, bitrate if 2 <= bitrate <= 100 else 18
@@ -64,7 +66,7 @@ class Hello:
 
 def config(sps, pps, video):
     if not sps or not pps or max(len(sps), len(pps)) > 65535:
-        raise ValueError("H.264 초기화 정보를 읽을 수 없어요.")
+        raise ValueError(_("Couldn't read the H.264 setup data."))
     return packet(
         CONFIG,
         struct.pack("<H", len(sps))
@@ -77,7 +79,7 @@ def config(sps, pps, video):
 
 def frame(nals, pts):
     if not nals or len(nals) > 65535:
-        raise ValueError("H.264 프레임을 읽을 수 없어요.")
+        raise ValueError(_("Couldn't read the H.264 frame."))
     key = any(nal[0] & 31 == 5 for nal in nals)
     body = struct.pack("<QBH", pts, key, len(nals))
     return packet(FRAME, body + b"".join(struct.pack("<I", len(nal)) + nal for nal in nals))
@@ -96,9 +98,9 @@ class Touch:
     @classmethod
     def parse(cls, body):
         if len(body) < 8:
-            raise ValueError("입력 패킷이 불완전합니다.")
+            raise ValueError(_("The input packet is incomplete."))
         fields = struct.unpack_from("<BBHHH", body)
         if fields[0] > 3 or fields[1] > 2:
-            raise ValueError("지원하지 않는 입력입니다.")
+            raise ValueError(_("Unsupported input."))
         tilt = struct.unpack_from("bb", body, 8) if len(body) >= 10 else (0, 0)
         return cls(*fields, *tilt)

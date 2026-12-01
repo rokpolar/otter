@@ -4,6 +4,7 @@ import json
 import sys
 import threading
 
+from .i18n import _
 from .session import HostController
 
 
@@ -18,7 +19,7 @@ def main():
     try:
         for line in sys.stdin:
             if len(line) > 16384:
-                raise ValueError("설정 메시지가 너무 큽니다.")
+                raise ValueError(_("The settings message is too large."))
             try:
                 command = json.loads(line)
                 action = command.get("action")
@@ -29,9 +30,9 @@ def main():
                 elif action == "quit":
                     break
                 else:
-                    raise ValueError("지원하지 않는 연결 명령입니다.")
+                    raise ValueError(_("Unsupported connection command."))
             except (ValueError, TypeError, AttributeError) as error:
-                emit(dict(state="error", title="설정을 확인하세요", detail=str(error)))
+                emit(dict(state="error", title=_("Check the settings"), detail=str(error)))
     finally:
         # EOF also tears down capture if the parent application crashes.
         controller.close()

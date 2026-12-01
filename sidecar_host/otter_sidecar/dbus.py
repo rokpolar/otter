@@ -3,6 +3,7 @@
 import threading
 
 from .adb import SetupRequired
+from .i18n import _
 
 
 class Bus:
@@ -41,7 +42,7 @@ class Bus:
         self.thread = threading.Thread(target=serve, name="SidecarDBus", daemon=True)
         self.thread.start()
         if not ready.wait(6) or self.error:
-            raise SetupRequired("GNOME의 사용자 세션 버스에 연결할 수 없어요.")
+            raise SetupRequired(_("Couldn't connect to the GNOME session bus."))
 
     def call(self, service, path, interface, method, signature=None, args=()):
         params = self.GLib.Variant(signature, args) if signature else None
@@ -57,7 +58,7 @@ class Bus:
     def subscribe(self, service, path, interface, signal, callback):
         done, result = threading.Event(), []
 
-        def subscribe(*_):
+        def subscribe(*_args):
             result.append(
                 self.connection.signal_subscribe(
                     service,
@@ -76,7 +77,7 @@ class Bus:
         source.set_callback(subscribe)
         source.attach(self.context)
         if not done.wait(5):
-            raise TimeoutError("GNOME 화면 상태를 기다리는 시간이 초과됐어요.")
+            raise TimeoutError(_("Timed out waiting for the GNOME display state."))
         return result[0]
 
     def close(self):
