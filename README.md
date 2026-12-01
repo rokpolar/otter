@@ -49,6 +49,7 @@ cd android
 - [저장소 감사 보고서](docs/AUDIT.md) — 현재 구현, 기준선, 발견 사항
 - [플랫폼 기능 매트릭스](docs/CAPABILITY-MATRIX.md)
 - [USB 디스플레이 프로토콜 v1](docs/PROTOCOL.md)
+- [다국어 지원](docs/LOCALIZATION.md) — 문자열 위치, 언어 추가 방법
 - [제품 전략·목표 아키텍처·로드맵](docs/PRODUCT-STRATEGY.md)
 - [성능 벤치마크 보고서](docs/BENCHMARKS.md)
 - [Google Play 출시 준비 체크리스트](docs/PLAY-RELEASE-CHECKLIST.md)
