@@ -81,6 +81,13 @@ class FingerGesturesTest {
     }
 
     @Test
+    fun liftingAPixelAwayAfterRestingDoesNotGlide() {
+        gestures.down(100f, 500f, 0)
+        for (i in 1..5) gestures.move(100f, 500f - 30f * i, 16L * i)
+        assertFalse(gestures.up(101f, 350f, 400))
+    }
+
+    @Test
     fun touchingDuringAGlideStopsIt() {
         gestures.down(100f, 500f, 0)
         for (i in 1..5) gestures.move(100f, 500f - 30f * i, 16L * i)

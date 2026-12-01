@@ -18,3 +18,22 @@ jobs:
         run: swift test --package-path apple/Packages/SidecarHost
       - name: Build standalone macOS app
         run: bash apple/scripts/bundle.sh
+      - name: Check the app bundle carries every language
+        run: |
+          for lang in en ko; do
+            for file in Localizable.strings InfoPlist.strings; do
+              test -f "apple/.build/Otter.app/Contents/Resources/$lang.lproj/$file" || { echo "bundle.sh: missing $lang.lproj/$file"; exit 1; }
+            done
+          done
+      - name: Build the XcodeGen project and check its languages
+        run: |
+          brew install xcodegen
+          cd apple
+          xcodegen generate
+          xcodebuild -project Otter.xcodeproj -scheme Otter -configuration Debug -derivedDataPath .build/xcodegen CODE_SIGNING_ALLOWED=NO build -quiet
+          app=.build/xcodegen/Build/Products/Debug/Otter.app
+          for lang in en ko; do
+            for file in Localizable.strings InfoPlist.strings; do
+              test -f "$app/Contents/Resources/$lang.lproj/$file" || { echo "XcodeGen: missing $lang.lproj/$file"; exit 1; }
+            done
+          done

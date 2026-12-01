@@ -22,9 +22,10 @@ final class InputInjector {
     private static var promptedForAccessibility = false
 
     // Arbitrary but stable identity so apps treat this as one tablet device.
-    private let deviceID: Int64 = 0x53_4D // "SM"
-    // AbsX | AbsY | Pressure | TiltX | TiltY capability bits (NX transducer masks)
-    private let capabilityMask: Int64 = 0x0002 | 0x0004 | 0x0400 | 0x0800 | 0x1000
+    private static let deviceID: Int64 = 0x53_4D // "SM"
+    /// NX_TABLET_CAPABILITY_* in IOKit's IOLLEvent.h: AbsX | AbsY | TiltX | TiltY | Pressure,
+    /// exactly the axes the pen events carry.
+    static let capabilityMask: Int64 = 0x0002 | 0x0004 | 0x0080 | 0x0100 | 0x0400
 
     init(targetDisplayID: CGDirectDisplayID) {
         self.targetDisplayID = targetDisplayID
@@ -175,7 +176,7 @@ final class InputInjector {
         if isPen {
             // NSEvent.EventSubtype.tabletPoint = 1
             event.setIntegerValueField(.mouseEventSubtype, value: 1)
-            event.setIntegerValueField(.tabletEventDeviceID, value: deviceID)
+            event.setIntegerValueField(.tabletEventDeviceID, value: Self.deviceID)
             event.setDoubleValueField(.mouseEventPressure, value: pressure)
             event.setDoubleValueField(.tabletEventPointPressure, value: pressure)
             event.setDoubleValueField(.tabletEventTiltX, value: touch.tiltX)
@@ -207,21 +208,28 @@ final class InputInjector {
     }
 
     private func postProximity(enter: Int64, pointerType: Int64, at point: CGPoint) {
+        Self.proximityEvent(enter: enter, pointerType: pointerType, at: point, source: source)?
+            .post(tap: .cghidEventTap)
+    }
+
+    static func proximityEvent(
+        enter: Int64, pointerType: Int64, at point: CGPoint, source: CGEventSource?
+    ) -> CGEvent? {
         guard let event = CGEvent(
             mouseEventSource: source,
             mouseType: .mouseMoved,
             mouseCursorPosition: point,
             mouseButton: .left
-        ) else { return }
+        ) else { return nil }
         // NSEvent.EventSubtype.tabletProximity = 2
         event.setIntegerValueField(.mouseEventSubtype, value: 2)
         event.setIntegerValueField(.tabletProximityEventEnterProximity, value: enter)
         event.setIntegerValueField(.tabletProximityEventPointerType, value: pointerType)
-        event.setIntegerValueField(.tabletProximityEventDeviceID, value: deviceID)
+        event.setIntegerValueField(.tabletProximityEventDeviceID, value: Self.deviceID)
         event.setIntegerValueField(.tabletProximityEventPointerID, value: 1)
         event.setIntegerValueField(.tabletProximityEventSystemTabletID, value: 0)
-        event.setIntegerValueField(.tabletProximityEventCapabilityMask, value: capabilityMask)
-        event.post(tap: .cghidEventTap)
+        event.setIntegerValueField(.tabletProximityEventCapabilityMask, value: Self.capabilityMask)
+        return event
     }
 
     private func ensureAccessibility() {
