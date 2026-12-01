@@ -194,8 +194,11 @@ static int sendAoaHandshake(IOUSBDeviceInterface **device) {
     if (controlRead(device, AOA_GET_PROTOCOL, 0, 0, &protocol, 2) != KERN_SUCCESS || protocol < 1) {
         return 0;
     }
-    const char *strings[] = {"SubMonitor", "SubMonitor", "SubMonitor USB Display", "1.0",
-                             "https://github.com/submonitor", "serial-submonitor-001"};
+    // Manufacturer, model and version must match android/.../xml/accessory_filter.xml; keep them
+    // unchanged so installed tablet apps still match. Android shows the description and URI to the
+    // user, so they must name Otter and never point at a site this project does not control.
+    const char *strings[] = {"SubMonitor", "SubMonitor", "Otter USB Display", "1.0", "",
+                             "serial-submonitor-001"};
     for (int i = 0; i < 6; i++) {
         char buf[256];
         strncpy(buf, strings[i], sizeof(buf) - 1);
