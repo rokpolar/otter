@@ -11,9 +11,8 @@ targets:
     platform: macOS
     sources:
       - App/macOS/OtterMain.swift
-      - path: Resources/PrivacyInfo.xcprivacy
-        buildPhase: resources
-      - path: Resources/Otter.icns
+      # Otter.icns, PrivacyInfo.xcprivacy and one <lang>.lproj per language, as scripts/bundle.sh copies them.
+      - path: Resources
         buildPhase: resources
     dependencies:
       - package: SidecarHost
@@ -27,4 +26,6 @@ targets:
       path: Generated/Info.plist
       properties:
         CFBundleIconFile: Otter.icns
-        NSScreenCaptureUsageDescription: 태블릿에 표시할 화면을 캡처합니다.
+        CFBundleDevelopmentRegion: en
+        # Localized in Resources/<lang>.lproj/InfoPlist.strings.
+        NSScreenCaptureUsageDescription: Otter shares your screen to use the tablet as a second display.

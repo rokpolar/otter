@@ -178,11 +178,13 @@ enum ProtocolError: Error, LocalizedError {
     case invalidPacket
     case payloadTooLarge
     case unsupportedHello
+    case helloTimedOut
 
     var errorDescription: String? {
         switch self {
         case .invalidPacket: return L("Lost the connection to the tablet. Reconnecting.")
         case .payloadTooLarge: return L("Received invalid data from the tablet. Reconnecting.")
+        case .helloTimedOut: return L("The tablet didn't send its connection settings. Reconnecting.")
         case .unsupportedHello:
             return L("This tablet app's protocol version isn't supported. Update Otter on the tablet and the computer.")
         }
@@ -205,6 +207,26 @@ func readPacket(from stream: InputStream, isCancelled: (() -> Bool)? = nil) thro
         guard let type = PacketType(rawValue: payload[0]) else { continue }
         return (type, payload.subdata(in: 1..<payload.count))
     }
+}
+
+/// Reads the tablet's first packet, which must be HELLO, within `timeout` seconds. A tablet that
+/// keeps the connection open but never answers, or stalls mid-packet, ends the attempt so the
+/// session can reconnect.
+func readHello(from stream: InputStream, timeout: TimeInterval, isStopped: @escaping () -> Bool) throws
+    -> HelloMessage
+{
+    let deadline = ProcessInfo.processInfo.systemUptime + timeout
+    let packet: (type: PacketType, body: Data)
+    do {
+        packet = try readPacket(
+            from: stream, isCancelled: { isStopped() || ProcessInfo.processInfo.systemUptime >= deadline })
+    } catch is CancellationError where !isStopped() {
+        throw ProtocolError.helloTimedOut
+    }
+    guard packet.type == .hello, let hello = HelloMessage(data: packet.body) else {
+        throw ProtocolError.unsupportedHello
+    }
+    return hello
 }
 
 func writePacket(type: PacketType, body: Data, to stream: OutputStream) throws {
