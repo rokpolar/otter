@@ -2,6 +2,8 @@ import ctypes as C
 import ctypes.util
 import os
 import re
+import sys
+from typing import NamedTuple
 
 from .adb import SetupRequired, executable, run
 from .capture import Capture
@@ -11,19 +13,71 @@ from .protocol import SECONDARY_CLICK
 from .scroll import WheelSteps
 
 GEOMETRY = re.compile(r"(\d+)x(\d+)([+-]\d+)([+-]\d+)")
+REFLECTIONS = {"X axis": "x", "Y axis": "y", "X and Y axis": "xy"}
+
+
+class Output(NamedTuple):
+    """One `xrandr --query` output. `rect` is the rotated area on the screen; `mode` is the
+    unrotated mode name xrandr needs to restore it."""
+
+    name: str
+    primary: bool
+    rect: Rect | None
+    mode: str | None = None
+    rate: str | None = None
+    rotation: str = "normal"
+    reflect: str = "normal"
+
+    def restore_args(self):
+        if not self.rect:
+            return ["--output", self.name, "--off"]
+        mode = self.mode
+        if not mode:
+            swap = self.rotation in ("left", "right")
+            w, h = (
+                (self.rect.height, self.rect.width) if swap else (self.rect.width, self.rect.height)
+            )
+            mode = f"{w}x{h}"
+        args = ["--output", self.name, "--mode", mode]
+        if self.rate:
+            args += ["--rate", self.rate]
+        args += ["--rotate", self.rotation, "--reflect", self.reflect]
+        args += ["--pos", f"{self.rect.x}x{self.rect.y}"]
+        return args + (["--primary"] if self.primary else [])
 
 
 def outputs(text):
     result = []
     for line in text.splitlines():
-        if not line or line[0].isspace():
+        if not line:
+            continue
+        if line[0].isspace():
+            # A mode line; `*` marks the output's current mode and rate.
+            words = line.split()
+            current = next((w for w in words[1:] if "*" in w), None)
+            if result and current and result[-1].mode is None:
+                result[-1] = result[-1]._replace(mode=words[0], rate=current.strip("*+"))
             continue
         words = line.split()
         if len(words) < 2 or words[1] not in ("connected", "disconnected"):
             continue
         match = GEOMETRY.search(line)
-        rect = Rect(int(match[3]), int(match[4]), int(match[1]), int(match[2])) if match else None
-        result.append((words[0], "primary" in words, rect))
+        rect = rotation = reflect = None
+        if match:
+            rect = Rect(int(match[3]), int(match[4]), int(match[1]), int(match[2]))
+            after = line[match.end() :].split("(")[0].split()
+            if after and after[0] in ("normal", "left", "right", "inverted"):
+                rotation = after.pop(0)
+            reflect = REFLECTIONS.get(" ".join(after))
+        result.append(
+            Output(
+                words[0],
+                "primary" in words,
+                rect,
+                rotation=rotation or "normal",
+                reflect=reflect or "normal",
+            )
+        )
     return result
 
 
@@ -46,27 +100,27 @@ class X11(Capture):
         screens = outputs(run([self.xrandr, "--query"]).stdout)
         self.layout_before = screens
         primary = next(
-            (row for row in screens if row[1] and row[2]),
-            next((row for row in screens if row[2]), None),
+            (row for row in screens if row.primary and row.rect),
+            next((row for row in screens if row.rect), None),
         )
         if not primary:
             raise SetupRequired(_("Couldn't find an X11 display to share."))
-        self.rect = primary[2]
+        self.rect = primary.rect
         if self.options.mode == "extend":
             targets = [
                 row
                 for row in screens
-                if row[0].upper().startswith(("VIRTUAL", "DUMMY")) and row[0] != primary[0]
+                if row.name.upper().startswith(("VIRTUAL", "DUMMY")) and row.name != primary.name
             ]
             if self.options.virtual_display:
-                targets = [row for row in targets if row[0] == self.options.virtual_display]
+                targets = [row for row in targets if row.name == self.options.virtual_display]
             if len(targets) != 1:
                 raise SetupRequired(
                     _(
                         "Extend on X11 needs one preconfigured VIRTUAL/DUMMY output. See the Ubuntu setup guide. GNOME Wayland creates the virtual monitor itself."
                     )
                 )
-            self.target, _mode, self.original = targets[0]
+            self.target, self.original = targets[0].name, targets[0].rect
             relation = {
                 "left": "--left-of",
                 "right": "--right-of",
@@ -81,12 +135,12 @@ class X11(Capture):
                     "--mode",
                     f"{self.video.width}x{self.video.height}",
                     relation,
-                    primary[0],
+                    primary.name,
                 ]
             )
             self.layout_applied = outputs(run([self.xrandr, "--query"]).stdout)
             self.rect = next(
-                (r for name, _mode, r in self.layout_applied if name == self.target), None
+                (row.rect for row in self.layout_applied if row.name == self.target), None
             )
             if not self.rect:
                 raise RuntimeError(_("The X11 virtual output isn't active."))
@@ -180,22 +234,12 @@ class X11(Capture):
         if self.target:
             try:
                 current = outputs(run([self.xrandr, "--query"]).stdout)
+                # Only undo the layout Otter applied; a user change since then wins.
                 if self.applied and current == self.layout_applied:
                     args = [self.xrandr]
-                    for name, primary, rect in self.layout_before:
-                        if rect:
-                            args += [
-                                "--output",
-                                name,
-                                "--mode",
-                                f"{rect.width}x{rect.height}",
-                                "--pos",
-                                f"{rect.x}x{rect.y}",
-                            ]
-                            if primary:
-                                args += ["--primary"]
-                        elif name == self.target:
-                            args += ["--output", name, "--off"]
+                    for row in self.layout_before:
+                        if row.rect or row.name == self.target:
+                            args += row.restore_args()
                     run(args)
-            except Exception:
-                pass
+            except Exception as error:
+                print(f"otter: could not restore the X11 layout: {error}", file=sys.stderr)

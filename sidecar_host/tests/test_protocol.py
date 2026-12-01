@@ -117,9 +117,48 @@ class SettingsTests(unittest.TestCase):
         result = outputs(
             "eDP-1 connected primary 1920x1080+0+0\n  1920x1080 60.00*\nVIRTUAL1 connected 1280x800-1280+0\nHDMI-1 disconnected\n"
         )
-        self.assertEqual(result[0], ("eDP-1", True, Rect(0, 0, 1920, 1080)))
+        self.assertEqual(result[0].name, "eDP-1")
+        self.assertTrue(result[0].primary)
+        self.assertEqual(result[0].rect, Rect(0, 0, 1920, 1080))
+        self.assertEqual((result[0].mode, result[0].rate), ("1920x1080", "60.00"))
         self.assertEqual(result[1][2], Rect(-1280, 0, 1280, 800))
         self.assertIsNone(result[2][2])
+
+    def test_xrandr_restores_a_rotated_monitor_by_mode_name(self):
+        result = outputs(
+            "HDMI-1 connected primary 1080x1920+0+0 left (normal left inverted right x axis y axis) 527mm x 296mm\n"
+            "   1920x1080     60.00*+  50.00\n"
+            "   1280x720      60.00\n"
+            "DP-2 connected 1920x1080+1080+0 inverted X axis (normal left inverted right x axis y axis) 0mm x 0mm\n"
+            "   1920x1080     59.94*\n"
+            "VIRTUAL1 disconnected (normal left inverted right x axis y axis)\n"
+        )
+        rotated, flipped, virtual = result
+        self.assertEqual(rotated.rect, Rect(0, 0, 1080, 1920))
+        self.assertEqual(
+            rotated.restore_args(),
+            ["--output", "HDMI-1", "--mode", "1920x1080", "--rate", "60.00", "--rotate", "left"]
+            + ["--reflect", "normal", "--pos", "0x0", "--primary"],
+        )
+        self.assertEqual(flipped.restore_args()[6:10], ["--rotate", "inverted", "--reflect", "x"])
+        self.assertEqual(virtual.restore_args(), ["--output", "VIRTUAL1", "--off"])
+
+    def test_xrandr_without_a_mode_line_unrotates_the_geometry(self):
+        (row,) = outputs("HDMI-1 connected 1080x1920+0+0 right (normal left)\n")
+        self.assertEqual(row.restore_args()[2:4], ["--mode", "1920x1080"])
+
+    def test_gnome_mirror_keeps_a_rotated_monitor_upright(self):
+        from otter_sidecar.gnome import oriented
+
+        requested = Video(1920, 1200, 60, 20)
+        for transform in (1, 3, 5, 7):
+            self.assertEqual(
+                requested.fit(*oriented(1920, 1080, transform)), Video(674, 1200, 60, 20)
+            )
+        for transform in (0, 2, 4, 6):
+            self.assertEqual(
+                requested.fit(*oriented(1920, 1080, transform)), Video(1920, 1080, 60, 20)
+            )
 
 
 if __name__ == "__main__":
