@@ -22,10 +22,10 @@ struct ArrangementPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                Text("화면 배치").font(.headline)
+                Text(L("Arrangement")).font(.headline)
                 Spacer()
                 if let frame = tabletFrame {
-                    Menu("위치 선택") {
+                    Menu(L("Choose position")) {
                         ForEach(hosts) { host in
                             Menu(name(host)) {
                                 ForEach(DisplayPosition.allCases) { side in
@@ -46,14 +46,14 @@ struct ArrangementPicker: View {
             if let frame = tabletFrame {
                 diagram(tablet: frame)
                 Text(tabletID == 0
-                     ? "태블릿을 드래그해 위치를 미리 정하세요. 연결하면 적용됩니다."
-                     : "태블릿을 드래그해 원하는 모니터의 가장자리에 놓으세요.")
+                     ? L("Drag the tablet to set its position. It applies when you connect.")
+                     : L("Drag the tablet to an edge of the monitor you want."))
                     .font(.callout).foregroundStyle(.secondary)
             } else {
-                Text("디스플레이 구성을 확인하고 있어요.").foregroundStyle(.secondary)
+                Text(L("Checking the display layout.")).foregroundStyle(.secondary)
             }
             if failed {
-                Text("화면 위치를 적용하지 못했어요. 현재 배치를 확인한 뒤 다시 시도하세요.")
+                Text(L("Couldn't apply the position. Check the current layout and try again."))
                     .font(.callout).foregroundStyle(.red)
             }
         }
@@ -64,7 +64,7 @@ struct ArrangementPicker: View {
     }
 
     private func name(_ host: LayoutDisplay) -> String {
-        names[host.id] ?? "디스플레이 \(host.id)"
+        names[host.id] ?? String(format: L("Display %@"), "\(host.id)")
     }
 
     private func refresh() {
@@ -106,7 +106,7 @@ struct ArrangementPicker: View {
                                   y: center.y + (target.midY - bounds.midY) * scale)
                         .allowsHitTesting(false).accessibilityHidden(true)
                 }
-                tile("태블릿", bounds: tablet, scale: scale, tablet: true)
+                tile(L("Tablet"), bounds: tablet, scale: scale, tablet: true)
                     .gesture(DragGesture(minimumDistance: 2, coordinateSpace: .named("screenArrangement"))
                         .onChanged { translation = $0.translation }
                         .onEnded { value in

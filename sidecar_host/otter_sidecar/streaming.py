@@ -7,6 +7,7 @@ for I/O failures, so cleanup never needs to clear a user's cancellation event.
 import threading
 import time
 
+from .i18n import _
 from .protocol import HELLO, TOUCH, Hello, Touch, config, frame, read_packet
 
 
@@ -51,7 +52,9 @@ class VideoSender:
         video = self.video
         self.emit(
             "streaming",
-            f"{video.width}×{video.height} · {video.fps} fps 설정 · {video.bitrate} Mbps",
+            _("{width}×{height} · {fps} fps · {bitrate} Mbps").format(
+                width=video.width, height=video.height, fps=video.fps, bitrate=video.bitrate
+            ),
             width=video.width,
             height=video.height,
             fps=video.fps,
@@ -100,7 +103,7 @@ class StreamingSession:
             if self._cancelled():
                 return
             self.ready_time = time.monotonic()
-            self.emit("preparing", "화면 캡처와 영상 전송을 준비하고 있어요…")
+            self.emit("preparing", _("Preparing screen capture and video…"))
             self.reader = threading.Thread(
                 target=self._receive, args=(sock,), name="SidecarInput", daemon=True
             )
@@ -118,15 +121,15 @@ class StreamingSession:
             self._close()
 
     def _handshake(self, sock):
-        self.emit("preparing", "태블릿과 화면 설정을 맞추고 있어요…")
+        self.emit("preparing", _("Matching display settings with the tablet…"))
         kind, body = read_packet(sock, self.stop, time.monotonic() + 6)
         if kind != HELLO:
-            raise ValueError("태블릿의 연결 설정을 받지 못했어요.")
+            raise ValueError(_("Didn't receive the tablet's connection settings."))
         video = self.options.resolve(Hello.parse(body))
         detail = (
-            "확장 디스플레이를 준비하고 있어요…"
+            _("Preparing the extended display…")
             if self.options.mode == "extend"
-            else "컴퓨터 화면을 준비하고 있어요…"
+            else _("Preparing the computer screen…")
         )
         self.emit("preparing", detail)
         return video
@@ -151,7 +154,9 @@ class StreamingSession:
             if self.ready_time and not self.first_frame.is_set():
                 if time.monotonic() - self.ready_time > self.FIRST_FRAME_TIMEOUT:
                     self._fail(
-                        TimeoutError("첫 화면 준비 시간이 초과됐어요. 영상 캡처 설정을 확인하세요.")
+                        TimeoutError(
+                            _("Timed out preparing the first frame. Check the capture settings.")
+                        )
                     )
             if self._cancelled():
                 self.stop.set()
@@ -178,7 +183,9 @@ class StreamingSession:
                     self.capture.cancel_input()
                     self.emit(
                         "streaming" if self.first_frame.is_set() else "preparing",
-                        "터치 입력이 중지됐어요. 영상은 계속 공유합니다. " + str(error),
+                        _("Touch input stopped. Video sharing continues. {detail}").format(
+                            detail=error
+                        ),
                     )
         except Exception as error:
             if not self._cancelled():

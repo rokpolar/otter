@@ -4,6 +4,7 @@ import subprocess
 import threading
 
 from .h264 import AnnexB
+from .i18n import _
 
 
 class FrameCapture:
@@ -84,7 +85,11 @@ class FrameCapture:
                 for unit in parser.feed(chunk):
                     yield unit
             if not self.stop.is_set():
-                raise RuntimeError("화면 캡처가 종료됐어요. " + " ".join(self.stderr_tail)[-1200:])
+                raise RuntimeError(
+                    _("Screen capture ended. {detail}").format(
+                        detail=" ".join(self.stderr_tail)[-1200:]
+                    )
+                )
         finally:
             self._stop_capture()
             reader.join(timeout=1)

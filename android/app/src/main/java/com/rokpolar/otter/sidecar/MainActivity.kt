@@ -19,6 +19,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.widget.TextView
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.button.MaterialButton
@@ -69,9 +70,9 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
 
     override fun displayMetrics(): DisplayMetrics = realMetrics()
 
-    override fun showWaiting(detail: String?) {
+    override fun showWaiting(@StringRes detail: Int?) {
         setUiState(UiState.WAITING)
-        if (detail != null) statusText.text = detail
+        if (detail != null) statusText.setText(detail)
     }
 
     override fun showConnected() {
@@ -86,8 +87,9 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         setUiState(UiState.STREAMING)
     }
 
-    override fun showStats(label: String) {
-        statsText.text = label
+    override fun showStats(stats: StreamStats) {
+        statsText.text =
+            getString(R.string.stream_stats, stats.width, stats.height, stats.fps, stats.mbps)
     }
 
     override fun reconnect() {

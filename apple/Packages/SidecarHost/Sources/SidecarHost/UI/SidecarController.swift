@@ -59,7 +59,7 @@ public final class SidecarController: ObservableObject {
     func restartSession() {
         sessionGeneration += 1
         if appState.isSessionRunning {
-            applyStatus(SessionSnapshot(state: .connected, detail: "화면 설정을 적용하고 있어요…"))
+            applyStatus(SessionSnapshot(state: .connected, detail: L("Applying display settings…")))
         }
         session?.stop()
         // tick waits until the old worker has finished cleanup before reconnecting.

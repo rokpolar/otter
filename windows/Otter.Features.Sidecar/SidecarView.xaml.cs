@@ -17,6 +17,7 @@ public partial class SidecarView : UserControl, IAsyncDisposable
 
     public SidecarView()
     {
+        Resources.MergedDictionaries.Add(Strings.Dictionary);
         InitializeComponent();
         LoadSettings();
         _ready = true;
@@ -64,11 +65,11 @@ public partial class SidecarView : UserControl, IAsyncDisposable
             return;
         UpdateMode();
         if (!_settings.Save(Options()))
-            StatusDetail.Text = "설정을 저장할 수 없어요. 이번 연결에는 적용됩니다.";
+            StatusDetail.Text = Strings.Get("Str.SaveFailed");
         if (_active)
         {
-            StatusTitle.Text = "화면 공유 준비 중";
-            StatusDetail.Text = "화면 설정을 적용하고 있어요…";
+            StatusTitle.Text = Strings.Get("Str.Preparing");
+            StatusDetail.Text = Strings.Get("Str.Applying");
             Preparation.Visibility = Visibility.Visible;
             _changes.Stop();
             _changes.Start();
@@ -80,15 +81,15 @@ public partial class SidecarView : UserControl, IAsyncDisposable
         var extend = Value(Mode) == "extend";
         Arrangement.Visibility = extend ? Visibility.Visible : Visibility.Collapsed;
         ModeHint.Text = extend
-            ? "태블릿을 두 번째 디스플레이로 사용합니다. Windows에는 가상 디스플레이 드라이버가 필요합니다."
-            : "컴퓨터의 기본 화면을 태블릿에 표시합니다. 터치와 펜으로 조작할 수 있습니다.";
+            ? Strings.Get("Str.ExtendHint")
+            : Strings.Get("Str.MirrorHint");
     }
 
     private async void ToggleSession(object sender, RoutedEventArgs e)
     {
         _changes.Stop();
         _active = !_active;
-        ToggleButton.Content = _active ? "일시 정지" : "다시 시작";
+        ToggleButton.Content = Strings.Get(_active ? "Str.Pause" : "Str.Resume");
         await _host.SendAsync(_active ? "start" : "pause", _active ? Options() : null);
     }
 
@@ -100,7 +101,7 @@ public partial class SidecarView : UserControl, IAsyncDisposable
             _active = value.Active.Value;
         StatusTitle.Text = value.Title;
         StatusDetail.Text = value.Detail;
-        ToggleButton.Content = _active ? "일시 정지" : "다시 시작";
+        ToggleButton.Content = Strings.Get(_active ? "Str.Pause" : "Str.Resume");
         Preparation.Visibility = value.State == "preparing" ? Visibility.Visible : Visibility.Collapsed;
         Statistics.Visibility = value.Width > 0 ? Visibility.Visible : Visibility.Collapsed;
         if (value.Width > 0)
@@ -117,7 +118,7 @@ public partial class SidecarView : UserControl, IAsyncDisposable
         }
         catch (Exception error) when (error is IOException or System.ComponentModel.Win32Exception)
         {
-            StatusDetail.Text = "설정을 열 수 없어요. " + error.Message;
+            StatusDetail.Text = Strings.Format("Str.OpenFailed", error.Message);
         }
     }
 

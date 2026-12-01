@@ -5,6 +5,7 @@ import threading
 from functools import partial
 
 from .adb import AdbConnection, SetupRequired
+from .i18n import _
 from .model import TITLES, Options
 from .streaming import StreamingSession
 
@@ -45,7 +46,7 @@ class HostController:
                 self.sequence += 1
                 event = dict(
                     state=state,
-                    title=TITLES[state],
+                    title=_(TITLES[state]),
                     detail=detail,
                     sequence=self.sequence,
                     generation=self.generation,
@@ -73,14 +74,14 @@ class HostController:
             self.generation += 1
             generation = self.generation
             self._cancel_current()
-        self._emit("preparing", "화면 설정을 적용하고 있어요…", generation)
+        self._emit("preparing", _("Applying display settings…"), generation)
 
     def pause(self):
         with self.condition:
             self.enabled = False
             self.generation += 1
             self._cancel_current()
-        self._emit("paused", "다시 시작하면 태블릿을 자동으로 찾습니다.")
+        self._emit("paused", _("Resume to find your tablet automatically."))
 
     def close(self, wait=True):
         self.pause()
@@ -115,7 +116,7 @@ class HostController:
                 emit("error", str(error))
             except Exception as error:
                 if not cancel.is_set():
-                    emit("error", str(error) or "연결이 종료됐어요. 다시 연결합니다.")
+                    emit("error", str(error) or _("The connection closed. Reconnecting."))
                     cancel.wait(2)
             finally:
                 with self.condition:

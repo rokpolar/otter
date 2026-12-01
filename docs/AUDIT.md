@@ -60,7 +60,7 @@ Otter는 USB 사이드카(보조 디스플레이) 전용 앱입니다. 생산성
 | B3 | 이름 불일치: "MyApp"이 패키지·경로·안내 문구에 섞여 있었음 → **모두 Otter로 변경**. "SubMonitor"는 내부 이름과 AOA 식별자(태블릿 필터 호환)로 남아 있음 |
 | B4 | macOS 오류 문구 일부 영어(`TransportError` 등). 이번에 ADB 관련 문구만 한국어로 맞춤 |
 | B5 | 설정이 플랫폼마다 따로 저장(Mac UserDefaults, Windows `%APPDATA%/Otter`, Ubuntu `~/.config/otter`, Android SharedPreferences `submonitor_settings`). 공통 스키마·프로필 없음 |
-| B6 | macOS는 고정 호스트 포트 27183, Python 호스트는 `tcp:0` 동적 포트. 다른 프로그램이 27183을 쓰면 Mac만 실패 [추정] |
+| B6 | macOS는 고정 호스트 포트 27183, Python 호스트는 `tcp:0` 동적 포트. 다른 프로그램이 27183을 쓰면 Mac만 실패 [추정] → **수정**: macOS도 `tcp:0` 사용(`AdbTransportForwardTests`) |
 
 ### P2 — 성능·자동화
 

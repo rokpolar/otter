@@ -6,6 +6,7 @@ import time
 from .adb import SetupRequired
 from .capture import Capture
 from .dbus import Bus
+from .i18n import _
 from .model import Rect, adjacent
 
 
@@ -20,7 +21,7 @@ class Gnome(Capture):
     def __init__(self, *args):
         super().__init__(*args)
         if not self.Gst.ElementFactory.find("pipewiresrc"):
-            raise SetupRequired("gstreamer1.0-pipewire가 필요해요.")
+            raise SetupRequired(_("gstreamer1.0-pipewire is required."))
         self.bus = None
         self.screen_session = self.remote_session = self.stream = None
         self.restore = self.applied = None
@@ -57,7 +58,7 @@ class Gnome(Capture):
                     self.remote_session,
                     self.REMOTE + ".Session",
                     "Closed",
-                    lambda _: self.closed.set(),
+                    lambda _signal: self.closed.set(),
                 )
             self.screen_session = self._call(
                 self.SCREEN, self.SCREEN_PATH, self.SCREEN, "CreateSession", "(a{sv})", (props,)
@@ -88,7 +89,7 @@ class Gnome(Capture):
                 self.SCREEN, self.stream, self.SCREEN + ".Stream", "PipeWireStreamAdded", added
             )
             self.bus.subscribe(
-                self.SCREEN, self.screen_session, iface, "Closed", lambda _: self.closed.set()
+                self.SCREEN, self.screen_session, iface, "Closed", lambda _signal: self.closed.set()
             )
             if self.remote_session:
                 self._call(self.REMOTE, self.remote_session, self.REMOTE + ".Session", "Start")
@@ -100,17 +101,19 @@ class Gnome(Capture):
                     raise InterruptedError()
                 if self.closed.is_set():
                     raise SetupRequired(
-                        "시스템에서 화면 공유가 종료됐어요. 다시 시작을 눌러 재요청하세요."
+                        _("The system ended screen sharing. Press Resume to ask again.")
                     )
                 if time.monotonic() > deadline:
-                    raise TimeoutError("GNOME이 공유 스트림을 준비하지 못했어요.")
+                    raise TimeoutError(_("GNOME couldn't prepare the shared stream."))
             return self.video
         except (InterruptedError, TimeoutError):
             raise
         except Exception as error:
             raise SetupRequired(
-                "GNOME Wayland 화면 공유를 시작할 수 없어요. GNOME 42 이상과 PipeWire를 확인하세요. "
-                + str(error)
+                _(
+                    "Couldn't start GNOME Wayland screen sharing. "
+                    "Check for GNOME 42 or later and PipeWire. {detail}"
+                ).format(detail=error)
             ) from error
 
     def _state(self):
@@ -123,7 +126,7 @@ class Gnome(Capture):
         }
         return [
             (x, y, scale, transform, primary, [(spec[0], modes[spec[0]], {}) for spec in specs])
-            for x, y, scale, transform, primary, specs, _ in state[2]
+            for x, y, scale, transform, primary, specs, _props in state[2]
         ]
 
     def _apply(self, state, layout):
@@ -145,7 +148,7 @@ class Gnome(Capture):
             state = self._state()
             new = {m[0][0] for m in state[1]} - self.initial_connectors
             if len(new) != 1:
-                raise RuntimeError("생성한 가상 모니터를 정확히 식별할 수 없어요.")
+                raise RuntimeError(_("Couldn't identify the virtual monitor that was created."))
             self.connector = next(iter(new))
             layout = self._layout(state)
             target = next(
@@ -158,7 +161,9 @@ class Gnome(Capture):
             # Complex multi-monitor topologies are left for system settings.
             if len(others) != 1 or len(others[0][5]) != 1:
                 raise SetupRequired(
-                    "다중 모니터 배치는 시스템 디스플레이 설정에서 구성한 뒤 미러링으로 공유하세요."
+                    _(
+                        "Arrange multiple monitors in the system display settings, then share with Mirror."
+                    )
                 )
             primary = others[0]
             monitor = next(m for m in state[1] if m[0][0] == primary[5][0][0])
@@ -192,7 +197,7 @@ class Gnome(Capture):
 
     def touch(self, touch):
         if self.closed.is_set():
-            raise ConnectionError("GNOME에서 화면 공유가 종료됐어요.")
+            raise ConnectionError(_("GNOME ended screen sharing."))
         width, height = self.stream_size
         self._call(
             self.REMOTE,

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from otter_sidecar.adb import AdbConnection, SetupRequired
+from otter_sidecar.i18n import _
 
 
 class AdbTests(unittest.TestCase):
@@ -52,4 +53,4 @@ class AdbTests(unittest.TestCase):
             stop.set()
 
         self.assertRaises(InterruptedError, AdbConnection().connect, stop, emit)
-        self.assertIn("디버깅", messages[0])
+        self.assertEqual(messages[0], _("Unlock the tablet and allow USB debugging."))

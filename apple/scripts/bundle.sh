@@ -50,6 +50,9 @@ mkdir -p "$OTTER_BUNDLE/Contents/MacOS" "$OTTER_BUNDLE/Contents/Resources"
 cp "$OTTER_BIN_DIR/Otter" "$OTTER_BUNDLE/Contents/MacOS/Otter"
 cp "$OTTER_PACKAGE_DIR/Resources/Otter.icns" "$OTTER_BUNDLE/Contents/Resources/Otter.icns"
 cp "$OTTER_PACKAGE_DIR/Resources/PrivacyInfo.xcprivacy" "$OTTER_BUNDLE/Contents/Resources/"
+# One folder per language (Localizable.strings, InfoPlist.strings); macOS picks the app language from them.
+rm -rf "$OTTER_BUNDLE/Contents/Resources/"*.lproj
+cp -R "$OTTER_PACKAGE_DIR/Resources/"*.lproj "$OTTER_BUNDLE/Contents/Resources/"
 python3 - "$OTTER_BUNDLE" <<'PY'
 import plistlib
 import sys
@@ -58,6 +61,7 @@ from pathlib import Path
 bundle = Path(sys.argv[1])
 info = {
     "CFBundleIdentifier": "com.rokpolar.otter",
+    "CFBundleDevelopmentRegion": "en",
     "CFBundleName": "Otter",
     "CFBundleDisplayName": "Otter",
     "CFBundleExecutable": "Otter",
@@ -69,7 +73,8 @@ info = {
     "LSApplicationCategoryType": "public.app-category.productivity",
     "NSHighResolutionCapable": True,
     "NSPrincipalClass": "NSApplication",
-    "NSScreenCaptureUsageDescription": "태블릿을 보조 디스플레이로 쓰기 위해 화면을 공유합니다.",
+    # Localized in Resources/<lang>.lproj/InfoPlist.strings.
+    "NSScreenCaptureUsageDescription": "Otter shares your screen to use the tablet as a second display.",
     "CFBundleURLTypes": [{
         "CFBundleURLName": "com.rokpolar.otter",
         "CFBundleURLSchemes": ["otter"],

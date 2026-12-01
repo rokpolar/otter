@@ -8,15 +8,15 @@ enum TransportMode: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .adb: return "ADB · USB 디버깅"
-        case .aoa: return "AOA · USB 액세서리"
+        case .adb: return L("ADB · USB debugging")
+        case .aoa: return L("AOA · USB accessory")
         }
     }
 
     var subtitle: String {
         switch self {
-        case .adb: return "태블릿의 개발자 옵션에서 USB 디버깅을 켜 주세요."
-        case .aoa: return "USB 디버깅 없이 연결합니다. 케이블을 연결하면 태블릿 앱이 열립니다."
+        case .adb: return L("Turn on USB debugging in the tablet's developer options.")
+        case .aoa: return L("Connects without USB debugging. The tablet app opens when you plug in the cable.")
         }
     }
 }
@@ -31,7 +31,7 @@ enum ResolutionChoice: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .followTablet: return "태블릿 설정 따르기"
+        case .followTablet: return L("Follow tablet")
         case .p1920: return "1920 × 1200"
         case .p1600: return "1600 × 1000"
         case .p1280: return "1280 × 800"
@@ -76,7 +76,7 @@ enum FpsChoice: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .followTablet: return "태블릿 설정 따르기"
+        case .followTablet: return L("Follow tablet")
         case .fps60: return "60 fps"
         case .fps30: return "30 fps"
         }
@@ -101,7 +101,7 @@ enum BitrateChoice: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .followTablet: return "태블릿 설정 따르기"
+        case .followTablet: return L("Follow tablet")
         case .mbps8: return "8 Mbps"
         case .mbps18: return "18 Mbps"
         case .mbps30: return "30 Mbps"
@@ -126,15 +126,15 @@ enum DisplayMode: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .extend: return "화면 확장"
-        case .mirror: return "화면 미러링"
+        case .extend: return L("Extend")
+        case .mirror: return L("Mirror")
         }
     }
 
     var subtitle: String {
         switch self {
-        case .extend: return "태블릿을 확장 디스플레이로 사용합니다. 배치를 바꾸면 바로 적용됩니다."
-        case .mirror: return "Mac 화면을 태블릿에 표시합니다. 터치와 펜으로 Mac을 조작할 수 있습니다."
+        case .extend: return L("Uses the tablet as an extended display. Position changes apply right away.")
+        case .mirror: return L("Shows the Mac screen on the tablet. You can control the Mac with touch and pen.")
         }
     }
 }
@@ -149,10 +149,10 @@ enum DisplayPosition: String, Codable, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .left: return "왼쪽"
-        case .right: return "오른쪽"
-        case .above: return "위쪽"
-        case .below: return "아래쪽"
+        case .left: return L("Left")
+        case .right: return L("Right")
+        case .above: return L("Above")
+        case .below: return L("Below")
         }
     }
 }

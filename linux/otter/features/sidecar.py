@@ -6,6 +6,7 @@ import threading
 from pathlib import Path
 
 from gi.repository import Adw, GLib, Gtk
+from otter_sidecar.i18n import _
 from otter_sidecar.model import Options
 from otter_sidecar.session import HostController
 
@@ -27,100 +28,116 @@ class SidecarPage(Gtk.ScrolledWindow):
             margin_start=24,
             margin_end=24,
         )
-        title = Gtk.Label(label="사이드카", xalign=0)
+        title = Gtk.Label(label=_("Sidecar"), xalign=0)
         title.add_css_class("title-1")
         content.append(title)
-        status = Adw.PreferencesGroup(title="연결 상태")
+        status = Adw.PreferencesGroup(title=_("Connection"))
         self.status_row = Adw.ActionRow(
-            title="일시 정지됨", subtitle="다시 시작하면 태블릿을 자동으로 찾습니다."
+            title=_("Paused"), subtitle=_("Resume to find your tablet automatically.")
         )
         self.status_row.set_subtitle_lines(0)
         self.spinner = Gtk.Spinner(valign=Gtk.Align.CENTER)
         self.status_row.add_prefix(self.spinner)
-        self.toggle = Gtk.Button(label="다시 시작", valign=Gtk.Align.CENTER)
+        self.toggle = Gtk.Button(label=_("Resume"), valign=Gtk.Align.CENTER)
         self.toggle.add_css_class("suggested-action")
         self.toggle.connect("clicked", self._toggle)
         self.status_row.add_suffix(self.toggle)
         status.add(self.status_row)
-        self.stats = Adw.ActionRow(title="영상 정보", visible=False)
+        self.stats = Adw.ActionRow(title=_("Video"), visible=False)
         status.add(self.stats)
         content.append(status)
         links = Gtk.Box(spacing=8)
-        settings = Gtk.Button(label="디스플레이 설정 열기")
+        settings = Gtk.Button(label=_("Open display settings"))
         settings.connect("clicked", self._open_settings)
         links.append(settings)
         content.append(links)
-        displays = Adw.PreferencesGroup(title="디스플레이")
+        displays = Adw.PreferencesGroup(title=_("Display"))
         self.mode = self._combo(
-            displays, "화면 모드", ["화면 확장", "화면 미러링"], ["extend", "mirror"]
+            displays, _("Screen mode"), [_("Extend"), _("Mirror")], ["extend", "mirror"]
         )
         self.mode_hint = Gtk.Label(xalign=0, wrap=True)
         self.mode_hint.add_css_class("dim-label")
         displays.set_description(
-            "태블릿을 두 번째 화면으로 쓰거나 컴퓨터의 기본 화면을 표시합니다."
+            _("Use the tablet as a second screen or show the computer's main screen.")
         )
         self.position = self._combo(
             displays,
-            "태블릿 배치",
-            ["컴퓨터 왼쪽", "컴퓨터 오른쪽", "컴퓨터 위쪽", "컴퓨터 아래쪽"],
+            _("Tablet position"),
+            [
+                _("Left of the computer"),
+                _("Right of the computer"),
+                _("Above the computer"),
+                _("Below the computer"),
+            ],
             ["left", "right", "above", "below"],
         )
         self.position.set_selected(1)
         content.append(displays)
         content.append(self.mode_hint)
         quality = Adw.PreferencesGroup(
-            title="화면 품질", description="변경하면 이전 연결을 정리한 뒤 다시 연결합니다."
+            title=_("Quality"), description=_("Changes close the current connection and reconnect.")
         )
         self.resolution = self._combo(
             quality,
-            "해상도",
-            ["태블릿 설정 따르기", "1920 × 1200", "1600 × 1000", "1280 × 800"],
+            _("Resolution"),
+            [_("Follow tablet"), "1920 × 1200", "1600 × 1000", "1280 × 800"],
             ["followTablet", "1920x1200", "1600x1000", "1280x800"],
         )
         self.fps = self._combo(
-            quality, "프레임", ["태블릿 설정 따르기", "60 fps", "30 fps"], [0, 60, 30]
+            quality, _("Frame rate"), [_("Follow tablet"), "60 fps", "30 fps"], [0, 60, 30]
         )
         self.bitrate = self._combo(
-            quality, "화질", ["태블릿 설정 따르기", "8 Mbps", "18 Mbps", "30 Mbps"], [0, 8, 18, 30]
+            quality,
+            _("Bitrate"),
+            [_("Follow tablet"), "8 Mbps", "18 Mbps", "30 Mbps"],
+            [0, 8, 18, 30],
         )
         content.append(quality)
         transport = Adw.PreferencesGroup(
-            title="연결 방식",
-            description="Ubuntu 호스트는 ADB를 사용합니다. 태블릿의 개발자 옵션에서 USB 디버깅을 켜 주세요.",
+            title=_("Connection method"),
+            description=_(
+                "The Ubuntu host uses ADB. Turn on USB debugging in the tablet's developer options."
+            ),
         )
-        transport.add(Adw.ActionRow(title="USB 연결", subtitle="ADB · USB 디버깅"))
+        transport.add(Adw.ActionRow(title=_("USB connection"), subtitle=_("ADB · USB debugging")))
         self.input_enabled = Adw.SwitchRow(
-            title="터치·펜을 포인터로 사용",
-            subtitle="필압·기울기는 Mac에서 지원합니다.",
+            title=_("Use touch and pen as a pointer"),
+            subtitle=_("Pressure and tilt are supported on Mac."),
             active=True,
         )
         self.input_enabled.connect("notify::active", self._changed)
         transport.add(self.input_enabled)
         content.append(transport)
         help_group = Adw.PreferencesGroup()
-        help_row = Adw.ExpanderRow(title="태블릿 연결 방법과 설치 안내")
+        help_row = Adw.ExpanderRow(title=_("How to connect a tablet"))
         help_row.add_row(
             Adw.ActionRow(
-                title="1. 필요한 패키지 설치",
+                title=_("1. Install the required packages"),
                 subtitle="adb, python3-gi, gir1.2-gstreamer-1.0, gstreamer1.0-pipewire, gstreamer1.0-plugins-base/good/bad/ugly, gstreamer1.0-x",
             )
         )
         help_row.add_row(
             Adw.ActionRow(
-                title="2. Android 태블릿 연결",
-                subtitle="USB로 태블릿 한 대를 연결하고 디버깅을 허용한 뒤 Otter의 사이드카 화면을 여세요.",
+                title=_("2. Connect the Android tablet"),
+                subtitle=_(
+                    "Connect one tablet over USB, allow debugging, then open Otter's sidecar screen."
+                ),
             )
         )
         help_row.add_row(
             Adw.ActionRow(
-                title="3. 다시 시작",
-                subtitle="GNOME Wayland는 확장 화면을 직접 생성합니다. X11은 미리 구성한 VIRTUAL/DUMMY 출력이 필요합니다.",
+                title=_("3. Resume"),
+                subtitle=_(
+                    "GNOME Wayland creates the extended screen itself. X11 needs a preconfigured VIRTUAL/DUMMY output."
+                ),
             )
         )
         help_row.add_row(
             Adw.ActionRow(
-                title="권한과 호환성",
-                subtitle="시스템의 화면 공유 표시를 유지합니다. 공유 종료, 권한 거절, 지원하지 않는 환경은 연결 상태에 표시합니다.",
+                title=_("Permissions and compatibility"),
+                subtitle=_(
+                    "The system's screen-sharing indicator stays on. Ended sharing, denied permissions and unsupported setups appear under Connection."
+                ),
             )
         )
         help_group.add(help_row)
@@ -162,7 +179,7 @@ class SidecarPage(Gtk.ScrolledWindow):
         except (OSError, ValueError, TypeError):
             pass
 
-    def _changed(self, *_):
+    def _changed(self, *_args):
         if not self.ready or self.closed:
             return
         self._update_mode()
@@ -172,10 +189,12 @@ class SidecarPage(Gtk.ScrolledWindow):
             temporary.write_text(json.dumps(self._options().__dict__, ensure_ascii=False))
             temporary.replace(self.settings_path)
         except OSError:
-            self.status_row.set_subtitle("설정을 저장할 수 없어요. 이번 연결에는 적용됩니다.")
+            self.status_row.set_subtitle(
+                _("Couldn't save the settings. They apply to this connection.")
+            )
         if self.active:
-            self.status_row.set_title("화면 공유 준비 중")
-            self.status_row.set_subtitle("화면 설정을 적용하고 있어요…")
+            self.status_row.set_title(_("Preparing screen sharing"))
+            self.status_row.set_subtitle(_("Applying display settings…"))
             self.spinner.start()
             if self.debounce:
                 GLib.source_remove(self.debounce)
@@ -185,9 +204,11 @@ class SidecarPage(Gtk.ScrolledWindow):
         extend = self.mode.values[self.mode.get_selected()] == "extend"
         self.position.set_visible(extend)
         self.mode_hint.set_text(
-            "GNOME Wayland에서는 가상 모니터를 만들고 연결 종료 시 제거합니다."
+            _(
+                "On GNOME Wayland, a virtual monitor is created and removed when the connection ends."
+            )
             if extend
-            else "컴퓨터의 기본 화면을 태블릿에 표시합니다."
+            else _("Shows the computer's main screen on the tablet.")
         )
 
     def _restart(self):
@@ -212,7 +233,7 @@ class SidecarPage(Gtk.ScrolledWindow):
         self.active = event.get("active", self.active)
         self.status_row.set_title(event["title"])
         self.status_row.set_subtitle(event["detail"])
-        self.toggle.set_label("일시 정지" if self.active else "다시 시작")
+        self.toggle.set_label(_("Pause") if self.active else _("Resume"))
         self.spinner.set_spinning(event["state"] == "preparing")
         self.stats.set_visible(event.get("width", 0) > 0)
         if event.get("width", 0) > 0:
@@ -230,7 +251,7 @@ class SidecarPage(Gtk.ScrolledWindow):
             )
         except OSError:
             self.status_row.set_subtitle(
-                "디스플레이 설정을 열 수 없어요. 시스템 설정에서 직접 여세요."
+                _("Couldn't open display settings. Open them from System Settings.")
             )
 
     def close(self, application=None):

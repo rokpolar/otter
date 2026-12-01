@@ -5,6 +5,7 @@ import re
 
 from .adb import SetupRequired, executable, run
 from .capture import Capture
+from .i18n import _
 from .model import Rect
 
 GEOMETRY = re.compile(r"(\d+)x(\d+)([+-]\d+)([+-]\d+)")
@@ -29,7 +30,7 @@ class X11(Capture):
         super().__init__(*args)
         if not os.environ.get("DISPLAY") or not self.Gst.ElementFactory.find("ximagesrc"):
             raise SetupRequired(
-                "X11 화면과 GStreamer ximagesrc가 필요해요. Wayland는 GNOME에서 사용하세요."
+                _("An X11 display and GStreamer ximagesrc are required. On Wayland, use GNOME.")
             )
         self.xrandr = executable("xrandr")
         self.target = self.original = self.applied = None
@@ -45,7 +46,7 @@ class X11(Capture):
             next((row for row in screens if row[2]), None),
         )
         if not primary:
-            raise SetupRequired("공유할 X11 디스플레이를 찾을 수 없어요.")
+            raise SetupRequired(_("Couldn't find an X11 display to share."))
         self.rect = primary[2]
         if self.options.mode == "extend":
             targets = [
@@ -57,9 +58,11 @@ class X11(Capture):
                 targets = [row for row in targets if row[0] == self.options.virtual_display]
             if len(targets) != 1:
                 raise SetupRequired(
-                    "X11 화면 확장에는 미리 구성한 VIRTUAL/DUMMY 출력 한 대가 필요해요. Ubuntu 설치 안내를 확인하세요. GNOME Wayland에서는 가상 모니터를 직접 만듭니다."
+                    _(
+                        "Extend on X11 needs one preconfigured VIRTUAL/DUMMY output. See the Ubuntu setup guide. GNOME Wayland creates the virtual monitor itself."
+                    )
                 )
-            self.target, _, self.original = targets[0]
+            self.target, _mode, self.original = targets[0]
             relation = {
                 "left": "--left-of",
                 "right": "--right-of",
@@ -78,13 +81,17 @@ class X11(Capture):
                 ]
             )
             self.layout_applied = outputs(run([self.xrandr, "--query"]).stdout)
-            self.rect = next((r for name, _, r in self.layout_applied if name == self.target), None)
+            self.rect = next(
+                (r for name, _mode, r in self.layout_applied if name == self.target), None
+            )
             if not self.rect:
-                raise RuntimeError("X11 가상 출력이 활성화되지 않았어요.")
+                raise RuntimeError(_("The X11 virtual output isn't active."))
             self.applied = self.rect
             if (self.rect.width, self.rect.height) != (self.video.width, self.video.height):
                 raise SetupRequired(
-                    "가상 출력의 회전이나 모드를 시스템 디스플레이 설정에서 확인하세요."
+                    _(
+                        "Check the virtual output's rotation and mode in the system display settings."
+                    )
                 )
         else:
             self.video = self.video.fit(self.rect.width, self.rect.height)
@@ -92,7 +99,9 @@ class X11(Capture):
             xlib, xtst = C.util.find_library("X11"), C.util.find_library("Xtst")
             if not xlib or not xtst:
                 raise SetupRequired(
-                    "터치 입력에 libX11·libXtst가 필요해요. 입력을 끄고 영상만 공유할 수도 있어요."
+                    _(
+                        "Touch input needs libX11 and libXtst. You can turn input off and share video only."
+                    )
                 )
             self.xlib, self.xtst = C.CDLL(xlib), C.CDLL(xtst)
             self.xlib.XInitThreads()
@@ -112,7 +121,7 @@ class X11(Capture):
             self.xtst.XTestFakeButtonEvent.argtypes = [C.c_void_p, C.c_uint, C.c_int, C.c_ulong]
             self.display = self.xlib.XOpenDisplay(None)
             if not self.display:
-                raise SetupRequired("X11 입력 세션을 열 수 없어요.")
+                raise SetupRequired(_("Couldn't open an X11 input session."))
         return self.video
 
     def frames(self):

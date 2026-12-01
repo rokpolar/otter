@@ -111,9 +111,19 @@ struct TouchMessage {
     }
 }
 
-enum ProtocolError: Error {
+enum ProtocolError: Error, LocalizedError {
     case invalidPacket
     case payloadTooLarge
+    case unsupportedHello
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidPacket: return L("Lost the connection to the tablet. Reconnecting.")
+        case .payloadTooLarge: return L("Received invalid data from the tablet. Reconnecting.")
+        case .unsupportedHello:
+            return L("This tablet app's protocol version isn't supported. Update Otter on the tablet and the computer.")
+        }
+    }
 }
 
 /// Returns the next known packet. Packets with an unknown type byte are skipped, matching the
