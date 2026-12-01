@@ -83,6 +83,29 @@ class ProtocolVectorsTest {
     }
 
     @Test
+    fun parsesCaps() {
+        for (case in cases("caps")) {
+            val name = case.getString("name")
+            val body = hex(case.getString("body"))
+            val parsed = HostCaps.parse(byteArrayOf(0x10) + body, 1, body.size)
+            if (case.isNull("expect")) {
+                assertNull(name, parsed)
+                continue
+            }
+            val want = case.getJSONObject("expect")
+            val os = listOf(HostOs.UNKNOWN, HostOs.MACOS, HostOs.WINDOWS, HostOs.LINUX)[want.getInt("os")]
+            val expected = HostCaps(
+                os,
+                want.getBoolean("extended"),
+                want.getBoolean("input"),
+                want.getBoolean("pressure"),
+                want.getBoolean("tilt"),
+            )
+            assertEquals(name, expected, parsed)
+        }
+    }
+
+    @Test
     fun serializesCanonicalHello() {
         for (case in cases("hello").filter { it.optBoolean("canonical") }) {
             val want = case.getJSONObject("expect")

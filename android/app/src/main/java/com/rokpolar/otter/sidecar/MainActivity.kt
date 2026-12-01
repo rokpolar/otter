@@ -32,6 +32,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
     private lateinit var statusText: TextView
     private lateinit var configText: TextView
     private lateinit var statsText: TextView
+    private lateinit var hostText: TextView
     private lateinit var settings: AppSettings
     private lateinit var surfaceInput: SurfaceInput
     private lateinit var sessions: SessionController
@@ -87,6 +88,17 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         setUiState(UiState.STREAMING)
     }
 
+    override fun showHostCaps(caps: HostCaps) {
+        settings.lastHost = caps
+        updateHostLabel()
+    }
+
+    private fun updateHostLabel() {
+        val caps = settings.lastHost
+        hostText.visibility = if (caps == null) View.GONE else View.VISIBLE
+        if (caps != null) hostText.text = caps.lastConnectionLabel(this)
+    }
+
     override fun showStats(stats: StreamStats) {
         statsText.text =
             getString(R.string.stream_stats, stats.width, stats.height, stats.fps, stats.mbps)
@@ -111,6 +123,8 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         statusText = findViewById(R.id.statusText)
         configText = findViewById(R.id.configText)
         statsText = findViewById(R.id.statsText)
+        hostText = findViewById(R.id.hostText)
+        updateHostLabel()
         surfaceInput = SurfaceInput(this, surfaceView, inkOverlay, settings) { sessions.touchSender }
         surfaceView.holder.addCallback(this)
 

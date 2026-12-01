@@ -31,6 +31,7 @@ u8  body[length - 1]
 | 0x02 | CONFIG | 호스트 → 태블릿 | `u16 spsLen · sps · u16 ppsLen · pps · [u32 width · u32 height · u16 fps]` (SPS/PPS는 시작 코드 없는 NAL) |
 | 0x03 | FRAME | 호스트 → 태블릿 | `u64 ptsMicros · u8 keyframe · u16 nalCount · (u32 nalLen · nal)×nalCount` |
 | 0x04 | TOUCH | 태블릿 → 호스트 | `u8 action(0 DOWN,1 MOVE,2 UP,3 HOVER) · u8 tool(0 손가락,1 펜,2 지우개) · u16 x · u16 y · u16 pressure · [i8 tiltX · i8 tiltY]` |
+| 0x10 | CAPS | 호스트 → 태블릿 | `u16 version(=1) · u8 os(0 알 수 없음,1 macOS,2 Windows,3 Linux) · u32 flags` (선택 패킷, 아래) |
 
 대괄호 필드는 선택 필드입니다. 수신 측은 없으면 기본값(fps 60, 18 Mbps, 기울기 0)을 사용하고,
 알 수 없는 추가 후행 바이트가 있어도 실패하지 않아야 합니다. FRAME은 예외로, 후행 바이트가 있으면 손상 패킷입니다.
@@ -45,6 +46,22 @@ CONFIG의 선택 필드 묶음(10바이트)은 전부 있거나 전부 없는 �
 | HELLO fps·bitrate | 15..120 fps, 2..100 Mbps 밖이면 기본값(60, 18)을 씁니다. |
 | TOUCH action·tool | action 0..3, tool 0..2 밖이면 거부합니다. |
 | FRAME | NAL 개수 1 이상, 각 NAL 길이 1 이상. 본문을 넘거나 남으면 거부합니다. |
+
+## CAPS (지원 기능)
+
+호스트는 첫 CONFIG 바로 앞에 CAPS를 한 번 보냅니다. 이번 세션에서 실제로 되는 기능을 태블릿에 알려 주는 용도입니다.
+
+| flags 비트 | 의미 |
+| ---: | --- |
+| 0 | 확장 화면(꺼져 있으면 미러링) |
+| 1 | 터치·펜 입력을 컴퓨터에 전달 |
+| 2 | 펜 필압이 앱까지 전달 |
+| 3 | 펜 기울기가 앱까지 전달 |
+
+- 태블릿은 마지막 연결의 지원 범위를 홈 화면과 설정 화면에 표시합니다.
+- 7바이트보다 짧거나 version이 1이 아니면 무시합니다. 알 수 없는 비트, 알 수 없는 os, 후행 바이트도 무시합니다.
+- 태블릿은 CAPS를 먼저 보내지 않습니다. 2026-12-01 이전 macOS 호스트는 알 수 없는 패킷에서 세션을 끊기 때문입니다. 태블릿 쪽 응답은 호스트가 태블릿 기능을 알아야 할 때 추가합니다.
+- CAPS를 모르는 구버전 태블릿은 이 패킷을 건너뛰고, 구버전 호스트는 CAPS를 보내지 않습니다. 어느 쪽이든 영상 연결은 그대로입니다.
 
 ## 확장 규칙
 
@@ -61,9 +78,9 @@ CONFIG의 선택 필드 묶음(10바이트)은 전부 있거나 전부 없는 �
 
 | 구현 | 확인하는 것 | 테스트 |
 | --- | --- | --- |
-| Python 호스트(Ubuntu·Windows) | 패킷 경계, HELLO·TOUCH 파싱, CONFIG·FRAME 직렬화 | `sidecar_host/tests/test_vectors.py` |
-| macOS 호스트 | 패킷 경계, HELLO·TOUCH 파싱, CONFIG·FRAME 직렬화 | `ProtocolVectorsTests`(CI에서 실행) |
-| Android | 패킷 경계, CONFIG·FRAME 파싱, HELLO 직렬화 | `ProtocolVectorsTest` |
+| Python 호스트(Ubuntu·Windows) | 패킷 경계, HELLO·TOUCH 파싱, CONFIG·FRAME·CAPS 직렬화 | `sidecar_host/tests/test_vectors.py` |
+| macOS 호스트 | 패킷 경계, HELLO·TOUCH 파싱, CONFIG·FRAME·CAPS 직렬화 | `ProtocolVectorsTests`(CI에서 실행) |
+| Android | 패킷 경계, CONFIG·FRAME·CAPS 파싱, HELLO 직렬화 | `ProtocolVectorsTest` |
 
 `"canonical": true` 항목은 보내는 쪽이 정확히 그 바이트를 만들어야 합니다. 받는 쪽만 있는 항목은 파싱 결과만 확인합니다.
 규칙을 바꾸면 `protocol/vectors/generate.py`를 고치고 `python3 protocol/vectors/generate.py`로 파일을 다시 만든 뒤,

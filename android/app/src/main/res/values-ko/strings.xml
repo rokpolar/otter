@@ -7,6 +7,13 @@
     <string name="streaming">스트리밍 중</string>
     <string name="cleaning_up_previous">이전 연결을 정리하고 있어요. USB 연결을 확인해 주세요.</string>
     <string name="stream_stats">%1$d×%2$d · %3$d fps 수신 · %4$.1f Mbps</string>
+    <string name="last_host">마지막 연결: %1$s · %2$s · %3$s</string>
+    <string name="host_unknown">컴퓨터</string>
+    <string name="host_extended">확장 화면</string>
+    <string name="host_mirrored">미러링</string>
+    <string name="host_pen_pressure">펜 필압·기울기 지원</string>
+    <string name="host_pen_pointer">펜은 포인터로 동작</string>
+    <string name="host_display_only">화면만 표시, 입력 없음</string>
     <string name="settings">설정</string>
     <string name="settings_title">스트림 설정</string>
     <string name="settings_note">설정은 다음 연결부터 적용됩니다.</string>

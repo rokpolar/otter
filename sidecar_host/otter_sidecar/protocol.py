@@ -7,7 +7,9 @@ from socket import timeout
 
 from .i18n import _
 
-HELLO, CONFIG, FRAME, TOUCH = 1, 2, 3, 4
+HELLO, CONFIG, FRAME, TOUCH, CAPS = 1, 2, 3, 4, 0x10
+CAPS_EXTENDED, CAPS_INPUT, CAPS_PRESSURE, CAPS_TILT = 1, 2, 4, 8
+HOST_MACOS, HOST_WINDOWS, HOST_LINUX = 1, 2, 3
 MAX_PACKET = 4 * 1024 * 1024
 
 
@@ -75,6 +77,11 @@ def config(sps, pps, video):
         + pps
         + struct.pack("<IIH", video.width, video.height, video.fps),
     )
+
+
+def caps(host_os, flags):
+    """What this session supports, sent to the tablet right before the first CONFIG."""
+    return packet(CAPS, struct.pack("<HBI", 1, host_os, flags))
 
 
 def frame(nals, pts):

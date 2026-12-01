@@ -45,6 +45,14 @@ IDR, SEI = bytes.fromhex("658884"), bytes.fromhex("0601")
 TOUCH_BODY = struct.pack("<BBHHHbb", 1, 1, 65535, 32768, 32768, -64, 127)
 TOUCH = {"action": 1, "tool": 1, "x": 65535, "y": 32768, "pressure": 32768, "tiltX": -64, "tiltY": 127}
 
+def caps(os_id, flags, version=1, tail=b""):
+    return struct.pack("<HBI", version, os_id, flags) + tail
+
+
+def caps_fields(os_id, extended=False, input=False, pressure=False, tilt=False):
+    return {"os": os_id, "extended": extended, "input": input, "pressure": pressure, "tilt": tilt}
+
+
 vectors = {
     "version": 1,
     # Each reader consumes "stream" (+ "padZeros" zero bytes) and must yield "expect" in
@@ -160,6 +168,35 @@ vectors = {
         {"name": "NAL longer than the body is rejected", "body": frame([IDR])[:-1].hex(), "expect": None},
         {"name": "trailing bytes are rejected", "body": frame([IDR], tail=b"\x00").hex(), "expect": None},
         {"name": "NAL count above the body is rejected", "body": frame([IDR], count=2).hex(), "expect": None},
+    ],
+    # Parsed by the tablet. "canonical" bodies are what the hosts serialize.
+    # os: 1 macOS, 2 Windows, 3 Linux. flags: 1 extended, 2 input, 4 pressure, 8 tilt.
+    "caps": [
+        {
+            "name": "macOS extended display with pressure and tilt",
+            "body": caps(1, 0b1111).hex(),
+            "expect": caps_fields(1, True, True, True, True),
+            "canonical": True,
+        },
+        {
+            "name": "Windows mirror with pointer input",
+            "body": caps(2, 0b0010).hex(),
+            "expect": caps_fields(2, input=True),
+            "canonical": True,
+        },
+        {
+            "name": "Linux display only",
+            "body": caps(3, 0).hex(),
+            "expect": caps_fields(3),
+            "canonical": True,
+        },
+        {
+            "name": "unknown flag bits, unknown os and trailing bytes are ignored",
+            "body": caps(9, 0xFFFF_FFF1, tail=b"\xff").hex(),
+            "expect": caps_fields(0, extended=True),
+        },
+        {"name": "6 bytes is rejected", "body": caps(1, 1)[:6].hex(), "expect": None},
+        {"name": "version 2 is rejected", "body": caps(1, 1, version=2).hex(), "expect": None},
     ],
     # Parsed by the hosts. Tilt is the raw signed byte (-127..127).
     "touch": [

@@ -37,6 +37,31 @@ class AppSettings(context: Context) {
         get() = prefs.getBoolean(KEY_INK_PREVIEW, true)
         set(value) = prefs.edit { putBoolean(KEY_INK_PREVIEW, value) }
 
+    /** What the most recently connected computer supported, shown on the home and settings screens. */
+    var lastHost: HostCaps?
+        get() {
+            val os = prefs.getString(KEY_LAST_HOST_OS, null) ?: return null
+            return HostCaps(
+                HostOs.entries.firstOrNull { it.name == os } ?: HostOs.UNKNOWN,
+                prefs.getBoolean(KEY_LAST_HOST_EXTENDED, false),
+                prefs.getBoolean(KEY_LAST_HOST_INPUT, false),
+                prefs.getBoolean(KEY_LAST_HOST_PRESSURE, false),
+                prefs.getBoolean(KEY_LAST_HOST_TILT, false),
+            )
+        }
+        set(value) =
+            prefs.edit {
+                if (value == null) {
+                    remove(KEY_LAST_HOST_OS)
+                } else {
+                    putString(KEY_LAST_HOST_OS, value.os.name)
+                    putBoolean(KEY_LAST_HOST_EXTENDED, value.extended)
+                    putBoolean(KEY_LAST_HOST_INPUT, value.input)
+                    putBoolean(KEY_LAST_HOST_PRESSURE, value.pressure)
+                    putBoolean(KEY_LAST_HOST_TILT, value.tilt)
+                }
+            }
+
     /** Returns the requested virtual display size (landscape width x height). */
     fun resolveResolution(metrics: DisplayMetrics): Pair<Int, Int> {
         // Panel metrics in landscape; swap if the activity was measured in portrait
@@ -62,6 +87,11 @@ class AppSettings(context: Context) {
         private const val KEY_SHOW_STATS = "show_stats"
         private const val KEY_TOUCH_MODE = "touch_mode"
         private const val KEY_INK_PREVIEW = "ink_preview"
+        private const val KEY_LAST_HOST_OS = "last_host_os"
+        private const val KEY_LAST_HOST_EXTENDED = "last_host_extended"
+        private const val KEY_LAST_HOST_INPUT = "last_host_input"
+        private const val KEY_LAST_HOST_PRESSURE = "last_host_pressure"
+        private const val KEY_LAST_HOST_TILT = "last_host_tilt"
 
         const val TOUCH_ALL = "all"
         const val TOUCH_STYLUS = "stylus"

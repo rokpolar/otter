@@ -289,6 +289,11 @@ final class StreamSession {
             state: .connected, detail: L("Preparing video…"), width: width, height: height, fps: fps,
             bitrateMbps: bitrateMbps)
         var configDelivered = false
+        // Pressure and tilt reach apps only when macOS lets Otter post input events.
+        let canInject = CGPreflightPostEventAccess()
+        var flags: CapsMessage.Flags = canInject ? [.input, .pressure, .tilt] : []
+        if preferences.mode == .extend { flags.insert(.extended) }
+        let capabilities = CapsMessage(flags: flags)
 
         let enc = H264Encoder(
             width: width, height: height, fps: fps, bitrateMbps: bitrateMbps,
@@ -301,6 +306,7 @@ final class StreamSession {
                     let config = ConfigMessage(
                         sps: sets.sps, pps: sets.pps, width: width, height: height, fps: fps)
                     do {
+                        try writePacket(type: .caps, body: capabilities.serialized, to: output)
                         try writePacket(type: .config, body: config.serialized, to: output)
                         configDelivered = true
                     } catch {
