@@ -73,10 +73,11 @@ class FingerGestures(
             // The press point, not the lift point: a finger rolls a little as it lifts.
             State.PENDING -> out.click(startX, startY)
             State.SCROLLING -> {
+                // A finger that rested before lifting does not fling, even if it rolls a pixel as it lifts.
+                val rested = time - lastTime > REST_MS
                 if (x != lastX || y != lastY) step(x, y, time)
                 out.scroll(GesturePhase.ENDED, startX, startY, 0f, 0f)
-                // A finger that rested before lifting does not fling.
-                if (time - lastTime > REST_MS) return false
+                if (rested) return false
                 if (hypot(velocityX, velocityY) >= minFling) {
                     momentumTime = time
                     return true
