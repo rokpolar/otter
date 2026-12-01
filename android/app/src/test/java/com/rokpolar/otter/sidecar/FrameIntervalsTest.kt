@@ -28,7 +28,26 @@ class FrameIntervalsTest {
             "Frame intervals: n=${summary.frames} median=16.0ms p95=16.0ms max=80.0ms over50ms=1",
             summary.line(),
         )
+        assertNull(summary.latency)
         // The next window starts empty.
         assertNull(intervals.rendered(time + 16 * ms))
+    }
+
+    @Test
+    fun reportsQueueToDisplayLatency() {
+        val intervals = FrameIntervals(windowNanos = 100 * ms)
+        var summary: FrameIntervals.Summary? = null
+        var time = 0L
+        while (summary == null) {
+            time += 16 * ms
+            // Each frame takes 9 ms from decoder input to the screen.
+            summary = intervals.rendered(time, time - 9 * ms)
+        }
+        assertEquals(Triple(9.0, 9.0, 9.0), summary.latency)
+        assertEquals(
+            "Frame intervals: n=${summary.frames} median=16.0ms p95=16.0ms max=16.0ms over50ms=0 " +
+                "latency median=9.0ms p95=9.0ms max=9.0ms",
+            summary.line(),
+        )
     }
 }

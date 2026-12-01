@@ -16,7 +16,7 @@ LOGCAT = """\
  1764590001.340  1234  1301 I SubMonitor.Decoder: Decoder configured 1920x1200
  1764590001.384  1234  1234 I SubMonitor.Decoder: First video frame rendered
  1764590011.400  1234  1234 I SubMonitor.Decoder: Frame intervals: n=599 median=16.7ms p95=17.1ms max=48.0ms over50ms=0
- 1764590021.400  1234  1234 I SubMonitor.Decoder: Frame intervals: n=598 median=16.6ms p95=18.0ms max=66.2ms over50ms=2
+ 1764590021.400  1234  1234 I SubMonitor.Decoder: Frame intervals: n=598 median=16.6ms p95=18.0ms max=66.2ms over50ms=2 latency median=12.5ms p95=20.1ms max=31.0ms
 """
 
 
@@ -32,15 +32,15 @@ class BenchTests(unittest.TestCase):
             " 1764590001.000  1 1 I SubMonitor.StreamServer: Computer connected over ADB\n"
         )
         self.assertIsNone(run["connect_ms"])
-        self.assertIn("| 1 | — | — | — | — |", bench.summarize([run]))
+        self.assertIn("| 1 | — | — | — | — | — |", bench.summarize([run]))
 
     def test_summary_gives_each_run_then_median_and_max(self):
         first = bench.parse(LOGCAT)
         second = dict(first, connect_ms=500, decoder_ms=40)
         table = bench.summarize([first, second]).splitlines()
-        self.assertEqual(table[2], "| 1 | 384 | 44 | 16.6 / 18.0 / 66.2 | 2 |")
-        self.assertEqual(table[4], "| Median | 442 | 42 | | |")
-        self.assertEqual(table[5], "| Max | 500 | 44 | | |")
+        self.assertEqual(table[2], "| 1 | 384 | 44 | 16.6 / 18.0 / 66.2 | 2 | 12.5 / 20.1 / 31.0 |")
+        self.assertEqual(table[4], "| Median | 442 | 42 | | | |")
+        self.assertEqual(table[5], "| Max | 500 | 44 | | | |")
 
 
 if __name__ == "__main__":

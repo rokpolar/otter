@@ -10,6 +10,10 @@ have to agree:
                            (host handshake, CAPS/CONFIG, encoder start, decode, display)
   decoder -> first frame   "Decoder configured" -> "First video frame rendered"
   frame intervals          the app's "Frame intervals: ..." summaries (every 10 s)
+  decode                   from the same summaries: frame into the decoder -> decoded frame out
+
+Frame intervals are gaps between decoded frames on the tablet clock. Qualcomm decoders
+report the presentation time as the render time, so display timing is not available.
 
 Start the host on the computer (Resume) before running. Example:
 
@@ -29,6 +33,7 @@ TAGS = ["SubMonitor.Decoder:I", "SubMonitor.StreamServer:I", "Otter.VideoSession
 LINE = re.compile(r"^\s*(\d+\.\d+)\s+\d+\s+\d+\s+\w\s+(\S+)\s*:\s(.*)$")
 INTERVALS = re.compile(
     r"Frame intervals: n=(\d+) median=([\d.]+)ms p95=([\d.]+)ms max=([\d.]+)ms over50ms=(\d+)"
+    r"(?: latency median=([\d.]+)ms p95=([\d.]+)ms max=([\d.]+)ms)?"
 )
 
 
@@ -55,6 +60,9 @@ def parse(logcat):
                     p95=float(found[3]),
                     max=float(found[4]),
                     over50=int(found[5]),
+                    latency=(float(found[6]), float(found[7]), float(found[8]))
+                    if found[6]
+                    else None,
                 )
             )
 
@@ -67,8 +75,8 @@ def parse(logcat):
 def summarize(runs):
     """Markdown: one row per run, then median and max over the runs."""
     rows = [
-        "| Run | Connect → first frame (ms) | Decoder → first frame (ms) | Frame interval median / p95 / max (ms) | Gaps > 50 ms |",
-        "| --- | --- | --- | --- | --- |",
+        "| Run | Connect → first frame (ms) | Decoder → first frame (ms) | Frame interval median / p95 / max (ms) | Gaps > 50 ms | Decode (input → output) median / p95 / max (ms) |",
+        "| --- | --- | --- | --- | --- | --- |",
     ]
 
     def cell(value):
@@ -85,15 +93,25 @@ def summarize(runs):
             over = str(sum(w["over50"] for w in windows))
         else:
             pacing = over = "—"
+        latencies = [w["latency"] for w in windows if w.get("latency")]
+        latency = (
+            "{:.1f} / {:.1f} / {:.1f}".format(
+                statistics.median(value[0] for value in latencies),
+                max(value[1] for value in latencies),
+                max(value[2] for value in latencies),
+            )
+            if latencies
+            else "—"
+        )
         rows.append(
-            f"| {number} | {cell(run['connect_ms'])} | {cell(run['decoder_ms'])} | {pacing} | {over} |"
+            f"| {number} | {cell(run['connect_ms'])} | {cell(run['decoder_ms'])} | {pacing} | {over} | {latency} |"
         )
     for name, pick in (("Median", statistics.median), ("Max", max)):
         values = []
         for key in ("connect_ms", "decoder_ms"):
             found = [run[key] for run in runs if run[key] is not None]
             values.append(cell(round(pick(found)) if found else None))
-        rows.append(f"| {name} | {values[0]} | {values[1]} | | |")
+        rows.append(f"| {name} | {values[0]} | {values[1]} | | | |")
     return "\n".join(rows) + "\n"
 
 
