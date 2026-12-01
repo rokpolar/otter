@@ -44,6 +44,7 @@ KO = {
     "Couldn't save the settings. They apply to this connection.": "설정을 저장할 수 없어요. 이번 연결에는 적용됩니다.",
     "Couldn't start GNOME Wayland screen sharing. Check for GNOME 42 or later and PipeWire. {detail}": "GNOME Wayland 화면 공유를 시작할 수 없어요. GNOME 42 이상과 PipeWire를 확인하세요. {detail}",
     "Couldn't start screen capture.": "화면 캡처를 시작할 수 없어요.",
+    "Another app on the tablet is using Otter's connection. Close it, then open Otter's sidecar screen.": "태블릿의 다른 앱이 Otter 연결을 쓰고 있어요. 그 앱을 닫고 Otter의 사이드카 화면을 여세요.",
     "Didn't receive the tablet's connection settings.": "태블릿의 연결 설정을 받지 못했어요.",
     "Display": "디스플레이",
     "Encoder output exceeded the video packet limit.": "인코더 출력이 영상 패킷 한도를 넘었어요.",

@@ -36,3 +36,38 @@ final class AdbDeviceListTests: XCTestCase {
         XCTAssertEqual(AdbDeviceList(output).select(), .multiple)
     }
 }
+
+/// The ADB host forwards only to the installed Otter app listening on the tablet's port.
+final class AdbReceiverTests: XCTestCase {
+    private let header = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
+
+    private func row(_ address: String, _ state: String, _ uid: String) -> String {
+        "   0: \(address) 00000000000000000000000000000000:0000 \(state) 00000000:00000000 00:00000000 00000000 \(uid) 0 1 1\n"
+    }
+
+    /// Real Android 16 shape: Otter (uid 10251) on [::ffff:127.0.0.1]:27183 (0x6A2F).
+    private func listing(package: String = "package:com.rokpolar.otter uid:10251\n", listenerUid: String = "10251")
+        -> String
+    {
+        package + header + row("0100007F:9609", "01", "2000") + header
+            + row("0000000000000000FFFF00000100007F:6A2F", "0A", listenerUid)
+    }
+
+    func testOtterListeningIsTrusted() {
+        XCTAssertEqual(AdbTransport.receiver(listing()), .otter)
+        XCTAssertEqual(
+            AdbTransport.receiver(listing(package: "package:com.rokpolar.otter uid:10251,1010251\n", listenerUid: "1010251")),
+            .otter)
+    }
+
+    func testAnotherAppOnThePortIsNot() {
+        XCTAssertEqual(AdbTransport.receiver(listing(listenerUid: "10172")), .other)
+        XCTAssertEqual(AdbTransport.receiver(listing() + row("0100007F:6A2F", "0A", "10172")), .other)
+        XCTAssertEqual(AdbTransport.receiver(listing(package: "")), .other)
+    }
+
+    func testNothingListeningYet() {
+        XCTAssertNil(AdbTransport.receiver("package:com.rokpolar.otter uid:10251\n" + header))
+        XCTAssertNil(AdbTransport.receiver(listing().replacingOccurrences(of: ":6A2F", with: ":6A30")))
+    }
+}
