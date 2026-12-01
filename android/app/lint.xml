@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<lint>
+    <!-- Fixed landscape is intentional until rotation and multi-window support lands
+         (roadmap P0-3: HELLO renegotiation and touch mapping after rotation). -->
+    <issue id="DiscouragedApi">
+        <ignore path="src/main/AndroidManifest.xml" />
+    </issue>
+    <!-- allowBackup="false" already disables backup on API 29-30, so fullBackupContent would
+         change nothing there; data_extraction_rules.xml covers API 31+. -->
+    <issue id="DataExtractionRules">
+        <ignore regexp="fullBackupContent" />
+    </issue>
+    <!-- These report whatever upstream released last, so the count changes without a code change.
+         Dependency and Gradle upgrades go in their own commits with a test run. -->
+    <issue id="GradleDependency" severity="ignore" />
+    <issue id="NewerVersionAvailable" severity="ignore" />
+    <issue id="AndroidGradlePluginVersion" severity="ignore" />
+</lint>

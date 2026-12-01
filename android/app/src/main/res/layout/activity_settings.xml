@@ -100,7 +100,7 @@
                             android:id="@+id/res1920"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="1920 × 1200"
+                            android:text="@string/res_1920"
                             android:textColor="@color/text_primary"
                             android:textSize="15sp"
                             android:paddingVertical="8dp" />
@@ -110,7 +110,7 @@
                             android:id="@+id/res1600"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="1600 × 1000"
+                            android:text="@string/res_1600"
                             android:textColor="@color/text_primary"
                             android:textSize="15sp"
                             android:paddingVertical="8dp" />
@@ -120,7 +120,7 @@
                             android:id="@+id/res1280"
                             android:layout_width="match_parent"
                             android:layout_height="wrap_content"
-                            android:text="1280 × 800"
+                            android:text="@string/res_1280"
                             android:textColor="@color/text_primary"
                             android:textSize="15sp"
                             android:paddingVertical="8dp" />

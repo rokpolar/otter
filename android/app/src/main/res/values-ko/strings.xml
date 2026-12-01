@@ -5,7 +5,6 @@
     <string name="waiting">컴퓨터 연결 대기 중…</string>
     <string name="connected">화면 공유 준비 중…</string>
     <string name="streaming">스트리밍 중</string>
-    <string name="error">연결 오류</string>
     <string name="settings">설정</string>
     <string name="settings_title">스트림 설정</string>
     <string name="settings_note">설정은 다음 연결부터 적용됩니다.</string>
