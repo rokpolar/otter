@@ -35,7 +35,7 @@ public final class SidecarController: ObservableObject {
             sessionGeneration += 1
             session?.stop()
             applyStatus(
-                SessionSnapshot(state: .waiting, detail: "Paused — tap Resume to start again"))
+                SessionSnapshot(state: .waiting, detail: L("Resume to find your tablet automatically.")))
         } else {
             appState.isSessionRunning = true
             tick()
@@ -69,6 +69,7 @@ public final class SidecarController: ObservableObject {
     }
 
     func refreshPermission() {
+        appState.inputAllowed = AXIsProcessTrusted()
         let allowed = CGPreflightScreenCaptureAccess()
         if allowed != appState.screenRecordingAllowed {
             appState.screenRecordingAllowed = allowed
@@ -141,7 +142,7 @@ public final class SidecarController: ObservableObject {
             button.image = image
         }
         let menu = NSMenu()
-        let status = NSMenuItem(title: "Waiting for tablet…", action: nil, keyEquivalent: "")
+        let status = NSMenuItem(title: L("Waiting for tablet"), action: nil, keyEquivalent: "")
         status.isEnabled = false
         statusMenuItem = status
         menu.addItem(status)

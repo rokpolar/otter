@@ -120,7 +120,9 @@ class AdbConnection:
                 detail = (
                     _("Unlock the tablet and allow USB debugging.")
                     if any(r[1] == "unauthorized" for r in rows)
-                    else _("Connect the USB cable and open Otter's sidecar screen on Android.")
+                    else _(
+                        "Connect the USB cable, turn on USB debugging on the tablet, then open Otter's sidecar screen."
+                    )
                 )
                 emit("waiting", detail)
                 stop.wait(1)

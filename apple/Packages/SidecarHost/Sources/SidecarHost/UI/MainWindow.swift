@@ -109,6 +109,23 @@ struct MainView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             }
+            VStack(alignment: .leading, spacing: 8) {
+                if !state.inputAllowed {
+                    Button(L("Allow Touch and Pen Input…"), systemImage: "hand.tap") {
+                        InputPermission.request()
+                        onPermissionRefresh()
+                    }
+                    .buttonStyle(.bordered)
+                }
+                Text(
+                    state.inputAllowed
+                        ? L("Touch and pen input is allowed.")
+                        : L("To control the Mac from the tablet, allow Otter under Accessibility. The screen is shared without it. Takes effect on the next connection.")
+                )
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            }
             if state.snapshot.state == .streaming {
                 LabeledContent(L("Resolution"), value: state.snapshot.resolutionLabel)
                 LabeledContent(
