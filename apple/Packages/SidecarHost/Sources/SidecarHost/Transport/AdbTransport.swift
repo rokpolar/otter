@@ -8,11 +8,14 @@ protocol StreamTransport: AnyObject {
 }
 
 final class AdbTransport: StreamTransport {
-    static let port: Int = 27183
+    /// The tablet's StreamServer port. The Mac side asks adb for any free port (`tcp:0`), as the
+    /// Python host does, so another program holding 27183 on the Mac cannot block the session.
+    static let tabletPort: Int = 27183
     private let adbPath: String
     private let lock = NSLock()
     private var socketPair: (InputStream, OutputStream)?
-    private var forwardActive = false
+    /// Mac-side port of the active `adb forward`, nil when no forward is set up.
+    private var forwardPort: Int?
     private var cancelled = false
 
     private var isCancelled: Bool {
@@ -54,8 +57,7 @@ final class AdbTransport: StreamTransport {
             let selection = AdbDeviceList(Self.listDevices(adbPath: adbPath) ?? "").select()
             if case .multiple = selection { throw TransportError.multipleDevices }
             if case .single(let found) = selection {
-                setupForward(serial: found)
-                if let streams = tryOpenSocket() {
+                if let port = setupForward(serial: found), let streams = tryOpenSocket(port: port) {
                     lock.lock()
                     guard !cancelled else {
                         lock.unlock()
@@ -81,23 +83,34 @@ final class AdbTransport: StreamTransport {
         return USBLinkInfo.read(serial: current)
     }
 
-    private func setupForward(serial found: String) {
+    /// Returns the Mac-side port, setting up the forward on first use.
+    private func setupForward(serial found: String) -> Int? {
         lock.lock()
         defer { lock.unlock() }
-        guard !cancelled, !forwardActive else { return }
-        if runAdb(["-s", found, "forward", "tcp:\(Self.port)", "tcp:\(Self.port)"]) == 0 {
-            serial = found
-            forwardActive = true
-        }
+        guard !cancelled else { return nil }
+        if let forwardPort { return forwardPort }
+        let result = runAdb(["-s", found, "forward", "tcp:0", "tcp:\(Self.tabletPort)"])
+        guard result.status == 0, let port = Self.parseForwardPort(result.output) else { return nil }
+        serial = found
+        forwardPort = port
+        return port
     }
 
-    private func tryOpenSocket() -> (InputStream, OutputStream)? {
+    /// `adb forward tcp:0 …` prints the port it allocated.
+    static func parseForwardPort(_ output: String) -> Int? {
+        guard let port = Int(output.trimmingCharacters(in: .whitespacesAndNewlines)),
+            (1...65535).contains(port)
+        else { return nil }
+        return port
+    }
+
+    private func tryOpenSocket(port: Int) -> (InputStream, OutputStream)? {
         guard !isCancelled else { return nil }
         var readStream: Unmanaged<CFReadStream>?
         var writeStream: Unmanaged<CFWriteStream>?
         CFStreamCreatePairWithSocketToHost(
             nil, "127.0.0.1" as CFString,
-            UInt32(Self.port), &readStream, &writeStream)
+            UInt32(port), &readStream, &writeStream)
         guard let input = readStream?.takeRetainedValue() as InputStream?,
             let output = writeStream?.takeRetainedValue() as OutputStream?
         else { return nil }
@@ -121,8 +134,8 @@ final class AdbTransport: StreamTransport {
         cancelled = true
         let streams = socketPair
         socketPair = nil
-        let removeForward = forwardActive ? serial : nil
-        forwardActive = false
+        let removeForward = forwardPort.flatMap { port in serial.map { ($0, port) } }
+        forwardPort = nil
         lock.unlock()
         // Wake a blocking protocol read before closing its CFStream wrappers.
         if let input = streams?.0,
@@ -137,24 +150,27 @@ final class AdbTransport: StreamTransport {
         }
         streams?.0.close()
         streams?.1.close()
-        if let removeForward {
-            _ = runAdb(["-s", removeForward, "forward", "--remove", "tcp:\(Self.port)"])
+        if let (serial, port) = removeForward {
+            runAdb(["-s", serial, "forward", "--remove", "tcp:\(port)"])
         }
     }
 
     @discardableResult
-    private func runAdb(_ args: [String]) -> Int32 {
+    private func runAdb(_ args: [String]) -> (status: Int32, output: String) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: adbPath)
         process.arguments = args
-        process.standardOutput = Pipe()
-        process.standardError = Pipe()
+        let pipe = Pipe()
+        process.standardOutput = pipe
+        process.standardError = FileHandle.nullDevice
         do {
             try process.run()
+            // Read before waiting so output cannot block on a full pipe.
+            let data = pipe.fileHandleForReading.readDataToEndOfFile()
             process.waitUntilExit()
-            return process.terminationStatus
+            return (process.terminationStatus, String(data: data, encoding: .utf8) ?? "")
         } catch {
-            return -1
+            return (-1, "")
         }
     }
 }

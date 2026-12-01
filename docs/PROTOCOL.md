@@ -8,7 +8,7 @@ Android 태블릿(`android/.../Protocol.kt`)과 세 호스트(`apple/.../Protoco
 
 | 연결 방식 | 호스트 | 태블릿 쪽 엔드포인트 |
 | --- | --- | --- |
-| ADB | macOS, Windows, Ubuntu | `127.0.0.1:27183` TCP 서버(루프백 연결만 허용). 호스트는 `adb -s <serial> forward`로 접속합니다. |
+| ADB | macOS, Windows, Ubuntu | `127.0.0.1:27183` TCP 서버(루프백 연결만 허용). 호스트는 `adb -s <serial> forward tcp:0 tcp:27183`으로 adb가 고른 빈 포트에 접속합니다. |
 | AOA | macOS | USB Accessory 스트림. USB 디버깅이 필요 없습니다. |
 
 AOA 식별 문자열 중 manufacturer·model·version(`SubMonitor`/`SubMonitor`/`1.0`)은
