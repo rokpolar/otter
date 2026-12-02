@@ -35,21 +35,28 @@ final class AdbTransport: StreamTransport {
     /// device, an emulator or a network adb target can never receive the forward.
     private var serial: String?
 
-    static func listDevices(adbPath: String) -> String? {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: adbPath)
-        process.arguments = ["devices", "-l"]
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-            // Read before waiting so a large listing cannot block on a full pipe.
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            return String(data: data, encoding: .utf8)
-        } catch {
-            return nil
+    /// Runs adb and returns its exit status and output, or -1 when it could not start.
+    ///
+    /// The pool matters: Foundation autoreleases the pipe's file handles, and the session thread
+    /// that polls adb every second has no pool of its own, so without one each call left a pipe
+    /// open until the process hit its file limit and adb could no longer start (about 3 hours).
+    static func run(adbPath: String, _ args: [String]) -> (status: Int32, output: String) {
+        autoreleasepool {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: adbPath)
+            process.arguments = args
+            let pipe = Pipe()
+            process.standardOutput = pipe
+            process.standardError = FileHandle.nullDevice
+            do {
+                try process.run()
+                // Read before waiting so output cannot block on a full pipe.
+                let data = pipe.fileHandleForReading.readDataToEndOfFile()
+                process.waitUntilExit()
+                return (process.terminationStatus, String(data: data, encoding: .utf8) ?? "")
+            } catch {
+                return (-1, "")
+            }
         }
     }
 
@@ -57,7 +64,7 @@ final class AdbTransport: StreamTransport {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             guard !isCancelled else { throw CancellationError() }
-            let selection = AdbDeviceList(Self.listDevices(adbPath: adbPath) ?? "").select()
+            let selection = AdbDeviceList(runAdb(["devices", "-l"]).output).select()
             if case .multiple = selection { throw TransportError.multipleDevices }
             if case .single(let found) = selection, let owner = receiver(serial: found) {
                 // ADB approval vouches for the tablet; this vouches for the app on the port.
@@ -216,21 +223,7 @@ final class AdbTransport: StreamTransport {
 
     @discardableResult
     private func runAdb(_ args: [String]) -> (status: Int32, output: String) {
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: adbPath)
-        process.arguments = args
-        let pipe = Pipe()
-        process.standardOutput = pipe
-        process.standardError = FileHandle.nullDevice
-        do {
-            try process.run()
-            // Read before waiting so output cannot block on a full pipe.
-            let data = pipe.fileHandleForReading.readDataToEndOfFile()
-            process.waitUntilExit()
-            return (process.terminationStatus, String(data: data, encoding: .utf8) ?? "")
-        } catch {
-            return (-1, "")
-        }
+        Self.run(adbPath: adbPath, args)
     }
 }
 
