@@ -71,7 +71,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
 
     override fun surface(): Surface = surfaceView.holder.surface
 
-    override fun displayMetrics(): DisplayMetrics = realMetrics()
+    override fun displayMetrics(): DisplayMetrics = windowMetrics()
 
     override fun lockOrientation() {
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
@@ -251,7 +251,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
     }
 
     private fun updateConfigLabel() {
-        val metrics = realMetrics()
+        val metrics = windowMetrics()
         configText.text =
             getString(
                 R.string.current_config,
@@ -261,9 +261,21 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
             )
     }
 
-    private fun realMetrics(): DisplayMetrics {
+    /**
+     * The size of Otter's window: the whole screen when full screen, less in split screen or a
+     * freeform window, so the computer makes a display the shape of what the user can see.
+     */
+    private fun windowMetrics(): DisplayMetrics {
         val metrics = DisplayMetrics()
-        @Suppress("DEPRECATION") windowManager.defaultDisplay.getRealMetrics(metrics)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val bounds = windowManager.currentWindowMetrics.bounds
+            metrics.widthPixels = bounds.width()
+            metrics.heightPixels = bounds.height()
+            metrics.densityDpi = resources.configuration.densityDpi
+        } else {
+            // Android 10 has no window metrics; the full screen is the common case there.
+            @Suppress("DEPRECATION") windowManager.defaultDisplay.getRealMetrics(metrics)
+        }
         return metrics
     }
 
