@@ -9,6 +9,7 @@ import android.widget.RadioGroup
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.pm.PackageInfoCompat
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
 
 class SettingsActivity : AppCompatActivity() {
@@ -92,6 +93,16 @@ class SettingsActivity : AppCompatActivity() {
             settings.showStats = isChecked
         }
         findViewById<View>(R.id.shareDiagnosticsButton).setOnClickListener { shareDiagnostics() }
+        findViewById<View>(R.id.licensesButton).setOnClickListener { showLicenses() }
+    }
+
+    private fun showLicenses() {
+        val notices = resources.openRawResource(R.raw.third_party_notices).bufferedReader().use { it.readText() }
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.open_source_licenses)
+            .setMessage(notices)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     private fun shareDiagnostics() {
