@@ -311,7 +311,7 @@ enum TransportError: Error, LocalizedError {
         case .untrustedReceiver:
             return L("Another app on the tablet is using Otter's connection. Close it, then open Otter's sidecar screen.")
         case .accessoryNotFound:
-            return L("Couldn't find an Android tablet for AOA. Reconnect the cable and allow the tablet's USB accessory request.")
+            return L("Couldn't find an Android tablet for AOA. Reconnect the cable. If the Mac asks whether to allow the accessory, choose Allow, then allow the tablet's USB accessory request.")
         }
     }
 }

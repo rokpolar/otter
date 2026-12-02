@@ -27,7 +27,7 @@
 "Connects without USB debugging. The tablet app opens when you plug in the cable." = "USB 디버깅 없이 연결합니다. 케이블을 연결하면 태블릿 앱이 열립니다.";
 "Couldn't apply the position. Check the current layout and try again." = "화면 위치를 적용하지 못했어요. 현재 배치를 확인한 뒤 다시 시도하세요.";
 "Couldn't create the extended display. Switch the screen mode to Mirror and connect again." = "확장 디스플레이를 만들 수 없어요. 화면 모드를 미러링으로 바꿔 연결해 주세요.";
-"Couldn't find an Android tablet for AOA. Reconnect the cable and allow the tablet's USB accessory request." = "AOA로 연결할 Android 태블릿을 찾지 못했어요. 케이블을 다시 연결하고 태블릿의 USB 액세서리 요청을 허용하세요.";
+"Couldn't find an Android tablet for AOA. Reconnect the cable. If the Mac asks whether to allow the accessory, choose Allow, then allow the tablet's USB accessory request." = "AOA로 연결할 Android 태블릿을 찾지 못했어요. 케이블을 다시 연결하세요. Mac이 액세서리 연결을 허용할지 물으면 허용을 누르고, 태블릿의 USB 액세서리 요청도 허용하세요.";
 "Couldn't find an Android tablet. Check that USB debugging is allowed." = "Android 태블릿을 찾지 못했어요. USB 디버깅을 허용했는지 확인하세요.";
 "Couldn't open Screen Recording settings" = "화면 기록 설정을 열 수 없어요";
 "Couldn't start the H.264 encoder (code %@). Try a lower resolution and reconnect." = "H.264 인코더를 시작할 수 없어요(코드 %@). 해상도를 낮춰 다시 연결해 보세요.";
