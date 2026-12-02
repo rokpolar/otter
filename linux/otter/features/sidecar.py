@@ -94,7 +94,7 @@ class SidecarPage(Gtk.ScrolledWindow):
             quality,
             _("Resolution"),
             [
-                _("1920 wide (tablet ratio)"),
+                _("1920 long side (device ratio)"),
                 _("Follow tablet"),
                 "1920 × 1200",
                 "1600 × 1000",

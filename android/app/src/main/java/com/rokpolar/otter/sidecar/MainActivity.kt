@@ -4,6 +4,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.content.res.Configuration
 import android.content.res.ColorStateList
 import android.graphics.drawable.GradientDrawable
 import android.hardware.usb.UsbAccessory
@@ -71,7 +73,13 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
 
     override fun displayMetrics(): DisplayMetrics = realMetrics()
 
+    override fun lockOrientation() {
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
+    }
+
     override fun showWaiting(@StringRes detail: Int?) {
+        // Between connections the screen turns freely; the next connection uses the new orientation.
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         setUiState(UiState.WAITING)
         if (detail != null) statusText.setText(detail)
     }
@@ -152,6 +160,12 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         updateConfigLabel()
         enterImmersive()
         startWhenReady()
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        // The size the next connection will ask for turns with the screen.
+        updateConfigLabel()
     }
 
     override fun onStop() {

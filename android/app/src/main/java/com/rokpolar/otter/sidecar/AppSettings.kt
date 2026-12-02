@@ -62,18 +62,9 @@ class AppSettings(context: Context) {
                 }
             }
 
-    /** Returns the requested virtual display size (landscape width x height). */
-    fun resolveResolution(metrics: DisplayMetrics): Pair<Int, Int> {
-        // Panel metrics in landscape; swap if the activity was measured in portrait
-        val nativeW = maxOf(metrics.widthPixels, metrics.heightPixels)
-        val nativeH = minOf(metrics.widthPixels, metrics.heightPixels)
-        return when (resolutionPreset) {
-            RES_1920 -> 1920 to 1200
-            RES_1600 -> 1600 to 1000
-            RES_1280 -> 1280 to 800
-            else -> nativeW to nativeH
-        }
-    }
+    /** The display size to ask for, in the screen's current orientation (portrait when upright). */
+    fun resolveResolution(metrics: DisplayMetrics): Pair<Int, Int> =
+        helloSize(resolutionPreset, metrics.widthPixels, metrics.heightPixels)
 
     fun resolutionLabel(metrics: DisplayMetrics): String {
         val (w, h) = resolveResolution(metrics)
@@ -96,6 +87,18 @@ class AppSettings(context: Context) {
         const val TOUCH_ALL = "all"
         const val TOUCH_STYLUS = "stylus"
         const val TOUCH_OFF = "off"
+
+        /** Presets are landscape sizes; a screen held in portrait gets them turned. */
+        fun helloSize(preset: String, screenWidth: Int, screenHeight: Int): Pair<Int, Int> {
+            val landscape =
+                when (preset) {
+                    RES_1920 -> 1920 to 1200
+                    RES_1600 -> 1600 to 1000
+                    RES_1280 -> 1280 to 800
+                    else -> return screenWidth to screenHeight
+                }
+            return if (screenHeight > screenWidth) landscape.second to landscape.first else landscape
+        }
 
         const val RES_NATIVE = "native"
         const val RES_1920 = "1920x1200"

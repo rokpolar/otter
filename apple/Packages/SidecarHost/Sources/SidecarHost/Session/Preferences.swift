@@ -22,7 +22,7 @@ enum TransportMode: String, CaseIterable, Identifiable {
 }
 
 enum ResolutionChoice: String, CaseIterable, Identifiable {
-    /// The default: 1920 wide at the tablet's aspect ratio. Same rule as otter_sidecar/model.py.
+    /// The default: long side 1920 at the device's aspect ratio. Same rule as otter_sidecar/model.py.
     case fit1920
     case followTablet
     case p1920
@@ -33,7 +33,7 @@ enum ResolutionChoice: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .fit1920: return L("1920 wide (tablet ratio)")
+        case .fit1920: return L("1920 long side (device ratio)")
         case .followTablet: return L("Follow tablet")
         case .p1920: return "1920 × 1200"
         case .p1600: return "1600 × 1000"
@@ -167,24 +167,40 @@ struct StreamPreferences {
     var mode: DisplayMode = .extend
     var displayScale: DisplayScale = .standard
 
-    /// The tablet's size scaled to `target` wide, never upscaled; height even, 640...2400.
-    /// 3200x2000 at full size holds macOS capture to about 41 fps (docs/BENCHMARKS.md section 8).
-    static func fitWidth(_ width: Int, _ height: Int, to target: Int) -> (Int, Int) {
-        guard width > target else { return (width, height) }
-        let scaled = Int((Double(height) * Double(target) / Double(width)).rounded())
-        return (target, min(2400, max(640, scaled)) & ~1)
+    /// Scales both sides together, keeping the ratio and orientation, until the long side is
+    /// at most 3840 and the short side 640...2400. Same rule as otter_sidecar/model.py.
+    static func fitToEncoder(_ width: Double, _ height: Double) -> (Int, Int) {
+        func even(_ value: Double) -> Int { max(2, Int(value.rounded()) & ~1) }
+        let long = max(width, height, 1)
+        let short = max(min(width, height), 1)
+        var scale = min(1, 3840 / long, 2400 / short)
+        if short * scale < 640 { scale = 640 / short }
+        let (l, s) = (min(3840, even(long * scale)), even(short * scale))
+        return width >= height ? (l, s) : (s, l)
     }
 
+    /// Orientation and ratio come from the device's own HELLO; the encoder limits are applied
+    /// last. 3200x2000 at full size holds macOS capture to about 41 fps (docs/BENCHMARKS.md
+    /// section 8), so the default scales the long side down to 1920, never up.
     func resolve(tabletWidth: Int, tabletHeight: Int, tabletFps: Int, tabletBitrate: Int) -> (
         width: Int, height: Int, fps: Int, bitrate: Int
     ) {
-        let size =
-            resolution == .fit1920
-            ? Self.fitWidth(tabletWidth, tabletHeight, to: 1920) : resolution.size ?? (tabletWidth, tabletHeight)
-        let (width, height) = size
+        var width = Double(tabletWidth)
+        var height = Double(tabletHeight)
+        switch (resolution, resolution.size) {
+        case (.fit1920, _):
+            let scale = min(1, 1920 / max(width, height, 1))
+            (width, height) = (width * scale, height * scale)
+        case (_, let fixed?):
+            // Fixed choices are landscape; a device connected in portrait gets them turned.
+            (width, height) = height > width ? (Double(fixed.1), Double(fixed.0)) : (Double(fixed.0), Double(fixed.1))
+        default:
+            break
+        }
+        let (fittedWidth, fittedHeight) = Self.fitToEncoder(width, height)
         return (
-            width,
-            height,
+            fittedWidth,
+            fittedHeight,
             fps.value ?? tabletFps,
             bitrate.value ?? tabletBitrate
         )
