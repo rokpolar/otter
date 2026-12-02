@@ -24,7 +24,7 @@
     <sys:String x:Key="Str.Quality">화면 품질</sys:String>
     <sys:String x:Key="Str.Resolution">해상도</sys:String>
     <sys:String x:Key="Str.FollowTablet">태블릿 설정 따르기</sys:String>
-    <sys:String x:Key="Str.Fit1920">가로 1920 (태블릿 비율)</sys:String>
+    <sys:String x:Key="Str.Fit1920">긴 쪽 1920 (기기 비율)</sys:String>
     <sys:String x:Key="Str.FrameRate">프레임</sys:String>
     <sys:String x:Key="Str.Bitrate">화질</sys:String>
     <sys:String x:Key="Str.QualityHint">변경하면 이전 연결을 정리한 뒤 다시 연결합니다.</sys:String>

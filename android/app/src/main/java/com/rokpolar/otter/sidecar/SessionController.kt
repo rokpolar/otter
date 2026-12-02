@@ -7,9 +7,12 @@ import android.view.Surface
 import androidx.annotation.StringRes
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * One control queue owns transport and protocol threads. The activity only reports readiness and
@@ -30,6 +33,9 @@ internal class SessionController(
         fun surface(): Surface
 
         fun displayMetrics(): DisplayMetrics
+
+        /** Called on the UI thread: keep the screen in its current orientation until showWaiting. */
+        fun lockOrientation()
 
         fun showWaiting(@StringRes detail: Int?)
 
@@ -67,7 +73,6 @@ internal class SessionController(
         val version =
             synchronized(sessionLock) { generation.incrementAndGet().also { closeTransport() } }
         val surface = host.surface()
-        val hello = hello()
         try {
             sessionControl.execute {
                 if (!stopSessionBlocking()) {
@@ -98,14 +103,12 @@ internal class SessionController(
                             connection.output,
                             version,
                             surface,
-                            hello,
                         )
                     } else {
                         val server =
                             StreamServer(
                                 onClientConnected = { input, output ->
-                                    startProtocolSession(input, output, version, surface, hello)
-                                        ?.join()
+                                    startProtocolSession(input, output, version, surface)?.join()
                                 },
                                 onDisconnected = {},
                             )
@@ -142,8 +145,25 @@ internal class SessionController(
         sessionControl.shutdown()
     }
 
-    private fun hello(): HelloMessage {
-        val metrics = host.displayMetrics()
+    /**
+     * Measured when the host connects, not while waiting, so the orientation the user holds
+     * the device in at that moment is the one sent and kept for this connection. Locking and
+     * measuring run as one UI-thread step, so a turn cannot slip between them, and only while
+     * [version] is still the current connection (stop() bumps it on the UI thread first).
+     * Null when the connection was replaced or the UI thread did not answer in time.
+     */
+    private fun hello(version: Long): HelloMessage? {
+        val measured = AtomicReference<DisplayMetrics?>()
+        val done = CountDownLatch(1)
+        host.runOnUi {
+            if (host.alive && version == generation.get()) {
+                host.lockOrientation()
+                measured.set(host.displayMetrics())
+            }
+            done.countDown()
+        }
+        if (!done.await(UI_WAIT_SECONDS, TimeUnit.SECONDS)) return null
+        val metrics = measured.get() ?: return null
         val (width, height) = settings.resolveResolution(metrics)
         return HelloMessage(
             HelloMessage.PROTOCOL_VERSION,
@@ -183,9 +203,19 @@ internal class SessionController(
         output: OutputStream,
         version: Long,
         surface: Surface,
-        hello: HelloMessage,
-    ): Thread? =
-        synchronized(sessionLock) {
+    ): Thread? {
+        // Outside sessionLock: the UI thread takes that lock in stop().
+        val hello = hello(version)
+        return synchronized(sessionLock) {
+            if (hello == null || !host.alive || version != generation.get() || activeSession != null) {
+                runCatching { input.close() }
+                runCatching { output.close() }
+                // A lock taken for this attempt must not outlive it.
+                if (hello != null) {
+                    host.runOnUi { if (host.alive && activeSession == null) host.showWaiting(null) }
+                }
+                return@synchronized null
+            }
             val session =
                 VideoSession(
                     input,
@@ -205,10 +235,6 @@ internal class SessionController(
                         updateSessionUi(current) { host.showHostCaps(caps) }
                     },
                 )
-            if (!host.alive || version != generation.get() || activeSession != null) {
-                session.close()
-                return@synchronized null
-            }
             activeSession = session
             updateSessionUi(session) { host.showConnected() }
             Thread(
@@ -238,8 +264,13 @@ internal class SessionController(
                     it.start()
                 }
         }
+    }
 
     private fun updateSessionUi(session: VideoSession, update: () -> Unit) {
         host.runOnUi { if (host.alive && activeSession === session) update() }
+    }
+
+    private companion object {
+        const val UI_WAIT_SECONDS = 2L
     }
 }

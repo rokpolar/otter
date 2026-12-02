@@ -163,16 +163,14 @@ final class StreamSession {
         framesDropped = 0
         writeLock.unlock()
         let (input, output, hello) = try connectTablet()
-        let tabletWidth = clampDimension(Int(hello.width), default: 1920, max: 3840)
-        let tabletHeight = clampDimension(Int(hello.height), default: 1200, max: 2400)
+        let (tabletWidth, tabletHeight) = (Int(hello.width), Int(hello.height))
         let resolved = preferences.resolve(
             tabletWidth: tabletWidth,
             tabletHeight: tabletHeight,
             tabletFps: Int(hello.fps),
             tabletBitrate: Int(hello.bitrateMbps)
         )
-        let width = clampDimension(resolved.width, default: 1920, max: 3840)
-        let height = clampDimension(resolved.height, default: 1200, max: 2400)
+        let (width, height) = (resolved.width, resolved.height)
         let fps = resolved.fps
         let bitrateMbps = resolved.bitrate
 
@@ -549,8 +547,4 @@ final class StreamSession {
                 ProcessInfo.processInfo.systemUptime - cleanupStarted), stderr)
     }
 
-    private func clampDimension(_ value: Int, default def: Int, max: Int) -> Int {
-        if value < 640 { return def }
-        return min(value, max)
-    }
 }
