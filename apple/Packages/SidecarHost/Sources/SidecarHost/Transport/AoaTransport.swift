@@ -45,6 +45,9 @@ final class AoaTransport: StreamTransport {
         return (input, output)
     }
 
+    /// Android hands the accessory only to the app whose filter matches and the user allowed.
+    func verifySession() throws {}
+
     func usbLinkInfo() -> USBLinkInfo? { USBLinkInfo.read(accessory: true) }
 
     func close() {

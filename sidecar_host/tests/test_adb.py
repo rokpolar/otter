@@ -3,7 +3,7 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from otter_sidecar.adb import AdbConnection, SetupRequired, is_usb, receiver
+from otter_sidecar.adb import ESTABLISHED, AdbConnection, SetupRequired, is_usb, receiver
 from otter_sidecar.i18n import _
 
 WIRELESS = "adb-HA1B2C3-AbCdEf._adb-tls-connect._tcp device product:x model:y transport_id:3"
@@ -79,6 +79,44 @@ class ReceiverTests(unittest.TestCase):
                 "Another app on the tablet is using Otter's connection. Close it, then open Otter's sidecar screen."
             ),
         )
+
+
+# Real Android 16 shapes of a live session: adbd (uid 2000) connected to 27183, and the socket
+# Otter accepted on [::ffff:127.0.0.1]:27183 (0x6A2F).
+def session(accepted_uid):
+    return (
+        "package:com.rokpolar.otter uid:10251\n"
+        + TCP_HEADER
+        + socket_row("0100007F:996D", "01", 2000)
+        + TCP_HEADER
+        + socket_row("0000000000000000FFFF00000100007F:6A2F", "0A", 10251)
+        + socket_row("0000000000000000FFFF00000100007F:6A2F", "01", accepted_uid)
+    )
+
+
+class SessionOwnerTests(unittest.TestCase):
+    def test_session_accepted_by_otter(self):
+        self.assertEqual(receiver(session(10251), ESTABLISHED), "otter")
+
+    def test_session_accepted_by_another_app(self):
+        self.assertEqual(receiver(session(10172), ESTABLISHED), "other")
+        # Otter still listening does not vouch for a connection another app accepted.
+        self.assertEqual(receiver(session(10172)), "otter")
+
+    def test_adbd_side_of_the_connection_is_not_the_receiver(self):
+        # adbd's socket has 27183 as its remote port, so it never counts.
+        self.assertIsNone(receiver(OTTER_LISTENING, ESTABLISHED))
+
+    @patch("otter_sidecar.adb.executable", return_value="adb-test")
+    @patch("otter_sidecar.adb.run")
+    def test_verify(self, run, _executable):
+        connection = AdbConnection("HA1")
+        run.return_value = SimpleNamespace(stdout=session(10251))
+        connection.verify()
+        self.assertEqual(run.call_args[0][0][:3], ["adb-test", "-s", "HA1"])
+        for listing in (session(10172), OTTER_LISTENING):
+            run.return_value = SimpleNamespace(stdout=listing)
+            self.assertRaises(RuntimeError, connection.verify)
 
 
 class DeviceChoiceTests(unittest.TestCase):

@@ -219,6 +219,7 @@ final class StreamSession {
         // Same limit as the Python host.
         let hello = try readHello(from: input, timeout: 6, isStopped: { self.shouldStop })
         guard !shouldStop else { throw CancellationError() }
+        try transport.verifySession()
 
         usbLink = transport.usbLinkInfo()
         return (input, output, hello)
