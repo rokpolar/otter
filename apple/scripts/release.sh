@@ -1,0 +1,52 @@
+#!/bin/bash
+# Builds apple/.build/Otter-<version>.dmg for downloading outside the App Store.
+#
+# With OTTER_SIGNING_IDENTITY set to a "Developer ID Application" certificate and OTTER_NOTARY_PROFILE set to a
+# `xcrun notarytool store-credentials` profile, the DMG is signed, notarized and stapled, so Gatekeeper opens it
+# on any Mac. Without them the DMG is for local testing only; OTTER_REQUIRE_NOTARIZATION=1 makes that an error.
+set -euo pipefail
+
+OTTER_APPLE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+OTTER_BUNDLE="$OTTER_APPLE_DIR/.build/Otter.app"
+
+OTTER_SECURE_TIMESTAMP="$([[ -n "${OTTER_NOTARY_PROFILE:-}" ]] && echo 1 || echo 0)" \
+  bash "$OTTER_APPLE_DIR/scripts/bundle.sh"
+
+OTTER_VERSION="$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "$OTTER_BUNDLE/Contents/Info.plist")"
+OTTER_DMG="$OTTER_APPLE_DIR/.build/Otter-$OTTER_VERSION.dmg"
+# The app's own signature says who signed it, so the DMG is signed by the same certificate.
+OTTER_AUTHORITY="$(codesign -dvv "$OTTER_BUNDLE" 2>&1 | sed -n 's/^Authority=//p' | head -n 1)"
+OTTER_DEVELOPER_ID=0
+[[ "$OTTER_AUTHORITY" == "Developer ID Application:"* ]] && OTTER_DEVELOPER_ID=1
+
+OTTER_STAGING="$(mktemp -d "${TMPDIR:-/tmp}/otter-dmg.XXXXXX")"
+trap 'rm -rf "$OTTER_STAGING"' EXIT
+ditto "$OTTER_BUNDLE" "$OTTER_STAGING/Otter.app"
+ln -s /Applications "$OTTER_STAGING/Applications"
+rm -f "$OTTER_DMG"
+hdiutil create -quiet -volname Otter -srcfolder "$OTTER_STAGING" -fs HFS+ -format UDZO "$OTTER_DMG"
+
+if [[ "$OTTER_DEVELOPER_ID" == 1 ]]; then
+  codesign --force --sign "$OTTER_AUTHORITY" --timestamp "$OTTER_DMG"
+fi
+
+if [[ "$OTTER_DEVELOPER_ID" == 1 && -n "${OTTER_NOTARY_PROFILE:-}" ]]; then
+  OTTER_RESULT="$(xcrun notarytool submit "$OTTER_DMG" --keychain-profile "$OTTER_NOTARY_PROFILE" --wait --output-format json)"
+  OTTER_STATUS="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("status", ""))' "$OTTER_RESULT")"
+  if [[ "$OTTER_STATUS" != Accepted ]]; then
+    OTTER_ID="$(python3 -c 'import json,sys; print(json.loads(sys.argv[1]).get("id", ""))' "$OTTER_RESULT")"
+    printf '공증이 거부되었습니다(%s). 원인:\n' "$OTTER_STATUS" >&2
+    [[ -n "$OTTER_ID" ]] && xcrun notarytool log "$OTTER_ID" --keychain-profile "$OTTER_NOTARY_PROFILE" >&2
+    exit 1
+  fi
+  xcrun stapler staple -q "$OTTER_DMG"
+  spctl --assess --type open --context context:primary-signature --verbose "$OTTER_DMG"
+elif [[ "${OTTER_REQUIRE_NOTARIZATION:-0}" == 1 || -n "${OTTER_NOTARY_PROFILE:-}" ]]; then
+  printf '%s\n' '배포용 DMG에는 Developer ID 인증서(OTTER_SIGNING_IDENTITY)와 공증 프로필(OTTER_NOTARY_PROFILE)이 필요합니다.' >&2
+  exit 1
+else
+  printf '%s\n' '주의: 공증하지 않은 DMG입니다. 이 Mac에서 시험할 때만 쓰세요.' >&2
+fi
+
+hdiutil verify -quiet "$OTTER_DMG"
+shasum -a 256 "$OTTER_DMG"

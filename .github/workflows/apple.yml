@@ -16,8 +16,8 @@ jobs:
         run: swift build --package-path apple/Packages/SidecarHost -c release
       - name: Test SidecarHost protocol cancellation
         run: swift test --package-path apple/Packages/SidecarHost
-      - name: Build standalone macOS app
-        run: bash apple/scripts/bundle.sh
+      - name: Build standalone macOS app and its DMG (not notarized here)
+        run: bash apple/scripts/release.sh
       - name: Check the app bundle carries every language
         run: |
           for lang in en ko; do

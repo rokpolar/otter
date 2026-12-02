@@ -44,6 +44,25 @@ cd android
 배포용 빌드에는 `-PrequireReleaseSigning=true`를 붙이세요. 업로드 키가 없으면 미서명 파일 대신 빌드가 실패합니다.
 자세한 항목은 [Google Play 출시 준비 체크리스트](docs/PLAY-RELEASE-CHECKLIST.md)를 참고하세요.
 
+## Mac 배포용 DMG
+
+```bash
+bash apple/scripts/release.sh
+```
+
+`apple/.build/Otter-<버전>.dmg`를 만듭니다. 다른 Mac에서 경고 없이 열리게 하려면 Apple Developer Program의
+Developer ID 인증서와 공증 자격 증명이 필요합니다.
+
+```bash
+xcrun notarytool store-credentials otter-notary --apple-id <Apple ID> --team-id <팀 ID>  # 앱 암호를 물어봅니다
+OTTER_SIGNING_IDENTITY="Developer ID Application: <이름> (<팀 ID>)" OTTER_NOTARY_PROFILE=otter-notary \
+  bash apple/scripts/release.sh
+```
+
+이때 DMG는 서명·공증·스테이플까지 마치고 Gatekeeper 검사(`spctl`)를 통과해야 끝납니다. 공증이 거부되면 원인 로그를 보여 주고 실패합니다.
+두 값이 없으면 이 Mac에서 시험할 때만 쓰는 DMG를 만들고, `OTTER_REQUIRE_NOTARIZATION=1`이면 대신 실패합니다.
+앱은 항상 강화된 런타임(hardened runtime)으로 서명합니다.
+
 ## 문서
 
 - [저장소 감사 보고서](docs/AUDIT.md) — 현재 구현, 기준선, 발견 사항
