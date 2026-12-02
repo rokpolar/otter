@@ -23,9 +23,13 @@ final class VirtualDisplay {
         displayID = otter_virtual_display_id(display)
     }
 
+    /// False when this macOS has no CGVirtualDisplay (a private API): waiting would not help.
+    static var isSupported: Bool { otter_virtual_display_supported() }
+
     static func create(
         width: Int, height: Int, scale: DisplayScale, isCancelled: () -> Bool
     ) throws -> VirtualDisplay {
+        guard isSupported else { throw CaptureError.displayNotFound }
         let deadline = ProcessInfo.processInfo.systemUptime + 5
         repeat {
             guard !isCancelled() else { throw CancellationError() }

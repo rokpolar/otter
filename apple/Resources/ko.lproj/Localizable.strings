@@ -99,3 +99,5 @@
 "Touch and pen input is allowed." = "터치·펜 입력이 허용되어 있어요.";
 "To control the Mac from the tablet, allow Otter under Accessibility. The screen is shared without it. Takes effect on the next connection." = "태블릿으로 Mac을 조작하려면 손쉬운 사용에서 Otter를 허용하세요. 허용하지 않아도 화면은 공유돼요. 다음 연결부터 적용됩니다.";
 "1920 long side (device ratio)" = "긴 쪽 1920 (기기 비율)";
+"Couldn't create the extended display. Mirroring the Mac's screen instead…" = "확장 디스플레이를 만들 수 없어 Mac 화면을 미러링해요…";
+"Mirroring (couldn't create the extended display)" = "미러링 중(확장 디스플레이를 만들 수 없음)";

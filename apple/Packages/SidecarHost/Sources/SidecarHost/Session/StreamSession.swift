@@ -3,7 +3,10 @@ import CoreMedia
 import Foundation
 
 final class StreamSession {
-    private typealias VideoSettings = (width: Int, height: Int, fps: Int, bitrateMbps: Int)
+    typealias VideoSettings = (width: Int, height: Int, fps: Int, bitrateMbps: Int)
+    typealias VirtualDisplayFactory = (
+        _ width: Int, _ height: Int, _ scale: DisplayScale, _ isCancelled: () -> Bool
+    ) throws -> VirtualDisplay
     private let transportMode: String
     private let preferences: StreamPreferences
     private let onStateChange: (SessionSnapshot) -> Void
@@ -59,11 +62,17 @@ final class StreamSession {
     private var currentDisplayID: CGDirectDisplayID = 0
     private var didSendFirstFrame = false
     private var injector: InputInjector?
+    private let makeVirtualDisplay: VirtualDisplayFactory
+    /// What this session shows: the preference, or mirror after the extended display failed.
+    private(set) var sessionMode: DisplayMode = .extend
+    private var mirrorFallback = false
 
     init(
         transportMode: String, preferences: StreamPreferences,
-        onStateChange: @escaping (SessionSnapshot) -> Void, onStopped: @escaping (Bool) -> Void
+        onStateChange: @escaping (SessionSnapshot) -> Void, onStopped: @escaping (Bool) -> Void,
+        makeVirtualDisplay: @escaping VirtualDisplayFactory = VirtualDisplay.create
     ) {
+        self.makeVirtualDisplay = makeVirtualDisplay
         self.transportMode = transportMode
         self.preferences = preferences
         self.onStateChange = onStateChange
@@ -178,7 +187,7 @@ final class StreamSession {
         var video: VideoSettings = (width, height, fps, bitrateMbps)
         let targetDisplayID = try prepareDisplay(video: &video)
         fputs(
-            "SubMonitor: \(preferences.mode.rawValue) \(video.width)x\(video.height) @ \(video.fps) fps, \(video.bitrateMbps) Mbps (tablet offered \(tabletWidth)x\(tabletHeight))\n",
+            "SubMonitor: \(sessionMode.rawValue) \(video.width)x\(video.height) @ \(video.fps) fps, \(video.bitrateMbps) Mbps (tablet offered \(tabletWidth)x\(tabletHeight))\n",
             stderr)
         guard !shouldStop else { throw CancellationError() }
 
@@ -226,64 +235,81 @@ final class StreamSession {
         return (input, output, hello)
     }
 
-    private func prepareDisplay(video: inout VideoSettings) throws -> CGDirectDisplayID {
-        var width = video.width
-        var height = video.height
-        let fps = video.fps
-        let bitrateMbps = video.bitrateMbps
-        let targetDisplayID: CGDirectDisplayID
-        if preferences.mode == .mirror {
-            // Mirror the Mac's main display: fit the requested box to its aspect ratio.
-            let mainID = CGMainDisplayID()
-            let mainBounds = CGDisplayBounds(mainID)
-            if mainBounds.width > 0, mainBounds.height > 0 {
-                let aspect = mainBounds.width / mainBounds.height
-                var w = width
-                var h = Int(Double(w) / aspect)
-                if h > height {
-                    h = height
-                    w = Int(Double(h) * aspect)
-                }
-                width = w & ~1
-                height = h & ~1
+    /// Extend when the preference says so and macOS can make the display; otherwise mirror. A
+    /// failed extended display falls back to mirroring for this session instead of retrying
+    /// forever, so a macOS update that breaks the private CGVirtualDisplay API leaves Otter usable.
+    func prepareDisplay(video: inout VideoSettings) throws -> CGDirectDisplayID {
+        sessionMode = preferences.mode
+        mirrorFallback = false
+        if sessionMode == .extend {
+            do {
+                return try prepareExtendedDisplay(video: &video)
+            } catch CaptureError.displayNotFound {
+                fputs(
+                    "SubMonitor: extended display unavailable (\(VirtualDisplay.isSupported ? "creation failed" : "CGVirtualDisplay missing")); mirroring this session\n",
+                    stderr)
+                virtualDisplay?.destroy()
+                virtualDisplay = nil
+                displayLock.lock()
+                currentDisplayID = 0
+                displayLock.unlock()
+                sessionMode = .mirror
+                mirrorFallback = true
             }
-            targetDisplayID = mainID
-            emit(
-                state: .connected, detail: L("Preparing the Mac screen…"), width: width, height: height,
-                fps: fps, bitrateMbps: bitrateMbps)
-        } else {
-            emit(
-                state: .connected, detail: L("Creating the extended display…"), width: width, height: height,
-                fps: fps, bitrateMbps: bitrateMbps)
-            let vd = try VirtualDisplay.create(
-                width: width, height: height, scale: preferences.displayScale,
-                isCancelled: { shouldStop })
-            virtualDisplay = vd
-            displayLock.lock()
-            currentDisplayID = vd.displayID
-            displayLock.unlock()
-
-            // Registration is asynchronous. Proceed as soon as the display is usable.
-            let registrationDeadline = ProcessInfo.processInfo.systemUptime + 5
-            while CGDisplayBounds(vd.displayID).width <= 1 || CGDisplayIsActive(vd.displayID) == 0 {
-                guard !shouldStop else { throw CancellationError() }
-                guard ProcessInfo.processInfo.systemUptime < registrationDeadline else {
-                    throw CaptureError.displayNotFound
-                }
-                Thread.sleep(forTimeInterval: 0.05)
-            }
-            try vd.applyScale()
-            emit(
-                state: .connected, detail: L("Positioning the extended display…"), width: width, height: height,
-                fps: fps, bitrateMbps: bitrateMbps)
-            if !DisplayArranger.place(virtualID: vd.displayID, placement: .load()) {
-                fputs("SubMonitor: could not restore tablet placement\n", stderr)
-            }
-            targetDisplayID = vd.displayID
         }
-        video.width = width
-        video.height = height
-        return targetDisplayID
+        return prepareMirroredDisplay(video: &video)
+    }
+
+    /// Mirror the Mac's main display: fit the requested box to its aspect ratio.
+    private func prepareMirroredDisplay(video: inout VideoSettings) -> CGDirectDisplayID {
+        let mainID = CGMainDisplayID()
+        let mainBounds = CGDisplayBounds(mainID)
+        if mainBounds.width > 0, mainBounds.height > 0 {
+            let aspect = mainBounds.width / mainBounds.height
+            var w = video.width
+            var h = Int(Double(w) / aspect)
+            if h > video.height {
+                h = video.height
+                w = Int(Double(h) * aspect)
+            }
+            video.width = w & ~1
+            video.height = h & ~1
+        }
+        emit(
+            state: .connected,
+            detail: mirrorFallback ? L("Couldn't create the extended display. Mirroring the Mac's screen instead…") : L("Preparing the Mac screen…"),
+            width: video.width, height: video.height, fps: video.fps, bitrateMbps: video.bitrateMbps)
+        return mainID
+    }
+
+    private func prepareExtendedDisplay(video: inout VideoSettings) throws -> CGDirectDisplayID {
+        let (width, height, fps, bitrateMbps) = video
+        emit(
+            state: .connected, detail: L("Creating the extended display…"), width: width, height: height,
+            fps: fps, bitrateMbps: bitrateMbps)
+        let vd = try makeVirtualDisplay(width, height, preferences.displayScale, { self.shouldStop })
+        virtualDisplay = vd
+        displayLock.lock()
+        currentDisplayID = vd.displayID
+        displayLock.unlock()
+
+        // Registration is asynchronous. Proceed as soon as the display is usable.
+        let registrationDeadline = ProcessInfo.processInfo.systemUptime + 5
+        while CGDisplayBounds(vd.displayID).width <= 1 || CGDisplayIsActive(vd.displayID) == 0 {
+            guard !shouldStop else { throw CancellationError() }
+            guard ProcessInfo.processInfo.systemUptime < registrationDeadline else {
+                throw CaptureError.displayNotFound
+            }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+        try vd.applyScale()
+        emit(
+            state: .connected, detail: L("Positioning the extended display…"), width: width, height: height,
+            fps: fps, bitrateMbps: bitrateMbps)
+        if !DisplayArranger.place(virtualID: vd.displayID, placement: .load()) {
+            fputs("SubMonitor: could not restore tablet placement\n", stderr)
+        }
+        return vd.displayID
     }
 
     private func startEncoder(video: VideoSettings, output: OutputStream, capture: DisplayCapture) throws {
@@ -295,7 +321,7 @@ final class StreamSession {
         // Pressure and tilt reach apps only when macOS lets Otter post input events.
         let canInject = CGPreflightPostEventAccess()
         var flags: CapsMessage.Flags = canInject ? [.input, .pressure, .tilt, .gestures] : []
-        if preferences.mode == .extend { flags.insert(.extended) }
+        if sessionMode == .extend { flags.insert(.extended) }
         let capabilities = CapsMessage(flags: flags)
 
         let enc = H264Encoder(
@@ -431,7 +457,9 @@ final class StreamSession {
                 announcedStreaming = true
                 emit(
                     state: .streaming,
-                    detail: "\(width)×\(height) · \(measured) fps",
+                    detail: mirrorFallback
+                        ? L("Mirroring (couldn't create the extended display)") + " · \(width)×\(height) · \(measured) fps"
+                        : "\(width)×\(height) · \(measured) fps",
                     width: width,
                     height: height,
                     fps: fps,
