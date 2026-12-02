@@ -326,13 +326,15 @@ final class StreamSession {
 
     private func makeCapture(displayID: CGDirectDisplayID, video: VideoSettings) -> DisplayCapture {
         DisplayCapture(displayID: displayID, width: video.width, height: video.height, fps: video.fps) {
-            [weak self] pixelBuffer, pts in
+            [weak self] pixelBuffer, pts, retry in
             // Encoding the first frame produces the SPS/PPS needed for CONFIG.
             // Waiting for CONFIG here would prevent encoding from ever starting.
             guard let self, !self.shouldStop, !self.transportBroken else { return true }
-            self.writeLock.lock()
-            self.framesCaptured += 1
-            self.writeLock.unlock()
+            if !retry {
+                self.writeLock.lock()
+                self.framesCaptured += 1
+                self.writeLock.unlock()
+            }
             return self.encoder?.encode(pixelBuffer: pixelBuffer, pts: pts) { [weak self] in
                 guard let self else { return false }
                 self.writeLock.lock()

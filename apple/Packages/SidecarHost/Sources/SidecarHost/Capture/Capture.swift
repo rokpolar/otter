@@ -4,7 +4,9 @@ import Foundation
 import ScreenCaptureKit
 
 final class DisplayCapture: NSObject {
-    typealias FrameHandler = (CVPixelBuffer, CMTime) -> Bool
+    /// (buffer, pts, retry). `retry` is true when a frame the handler declined is offered again,
+    /// so a new ScreenCaptureKit sample is counted once however often it is retried.
+    typealias FrameHandler = (CVPixelBuffer, CMTime, Bool) -> Bool
 
     private let displayID: CGDirectDisplayID
     private let width: Int
@@ -81,13 +83,13 @@ final class DisplayCapture: NSObject {
     }
 
     // All pending-frame access takes place on the capture output queue.
-    func deliver(_ pixelBuffer: CVPixelBuffer, at pts: CMTime) {
-        pendingFrame = handler?(pixelBuffer, pts) == false ? (pixelBuffer, pts) : nil
+    func deliver(_ pixelBuffer: CVPixelBuffer, at pts: CMTime, retry: Bool = false) {
+        pendingFrame = handler?(pixelBuffer, pts, retry) == false ? (pixelBuffer, pts) : nil
     }
 
     func retryPendingFrame() {
         queue.async { [self] in
-            if let (pixelBuffer, pts) = pendingFrame { deliver(pixelBuffer, at: pts) }
+            if let (pixelBuffer, pts) = pendingFrame { deliver(pixelBuffer, at: pts, retry: true) }
         }
     }
 

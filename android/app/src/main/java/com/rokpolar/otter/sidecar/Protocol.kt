@@ -122,6 +122,27 @@ data class HostCaps(
     /** The host turns GESTURE packets into scrolling and secondary clicks. */
     val gestures: Boolean = false,
 ) {
+    /** The CAPS body this was parsed from; parse(body()) gives back an equal value. */
+    fun body(): ByteArray {
+        val os =
+            when (os) {
+                HostOs.MACOS -> 1
+                HostOs.WINDOWS -> 2
+                HostOs.LINUX -> 3
+                HostOs.UNKNOWN -> 0
+            }
+        val flags =
+            listOf(extended, input, pressure, tilt, gestures).foldIndexed(0) { bit, acc, on ->
+                if (on) acc or (1 shl bit) else acc
+            }
+        return ByteBuffer.allocate(7)
+            .order(ByteOrder.LITTLE_ENDIAN)
+            .putShort(1)
+            .put(os.toByte())
+            .putInt(flags)
+            .array()
+    }
+
     companion object {
         fun parse(buffer: ByteArray, offset: Int, length: Int): HostCaps? {
             if (length < 7) return null

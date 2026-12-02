@@ -81,6 +81,51 @@ class ReceiverTests(unittest.TestCase):
         )
 
 
+class DeviceChoiceTests(unittest.TestCase):
+    def _waiting_listings(self, run, serials):
+        """Each round: `adb devices -l` with one tablet, then its receiver query (none yet)."""
+        rounds = []
+        for serial in serials:
+            rounds.append(
+                SimpleNamespace(stdout=f"List of devices attached\n{serial} device usb:1-2\n")
+            )
+            rounds.append(
+                SimpleNamespace(stdout="package:com.rokpolar.otter uid:10251\n" + TCP_HEADER)
+            )
+        run.side_effect = rounds
+
+    def _connect(self, connection, rounds):
+        stop, seen = threading.Event(), []
+
+        def emit(*_args):
+            seen.append(1)
+            if len(seen) == rounds:
+                stop.set()
+
+        with patch("otter_sidecar.adb.sys.platform", "linux"):
+            self.assertRaises(InterruptedError, connection.connect, stop, emit)
+
+    @patch("otter_sidecar.adb.executable", return_value="adb-test")
+    @patch("otter_sidecar.adb.run")
+    def test_automatic_choice_follows_a_swapped_tablet(self, run, _executable):
+        self._waiting_listings(run, ["A", "B", "B"])
+        connection = AdbConnection()
+        with patch.object(connection, "close"), patch("threading.Event.wait"):
+            self._connect(connection, 3)
+        queried = [c.args[0][2] for c in run.call_args_list if c.args[0][1] == "-s"]
+        self.assertEqual(queried, ["A", "B", "B"])
+
+    @patch("otter_sidecar.adb.executable", return_value="adb-test")
+    @patch("otter_sidecar.adb.run")
+    def test_a_chosen_serial_ignores_other_tablets(self, run, _executable):
+        run.side_effect = [
+            SimpleNamespace(stdout="List of devices attached\nB device usb:1-2\n")
+        ] * 2
+        with patch("threading.Event.wait"):
+            self._connect(AdbConnection("A"), 2)
+        self.assertTrue(all(c.args[0][1] == "devices" for c in run.call_args_list))
+
+
 class UsbOnlyTests(unittest.TestCase):
     def test_usb_port_is_required_on_macos_and_linux(self):
         with patch("otter_sidecar.adb.sys.platform", "darwin"):

@@ -25,7 +25,7 @@ final class SidecarStreamingTests: XCTestCase {
         XCTAssertEqual(CVPixelBufferCreate(nil, 32, 32, kCVPixelFormatType_32BGRA, nil, &pixelBuffer), kCVReturnSuccess)
         let pixel = try XCTUnwrap(pixelBuffer)
         var times: [Int64] = []
-        let capture = DisplayCapture(displayID: 1, width: 32, height: 32) { _, pts in
+        let capture = DisplayCapture(displayID: 1, width: 32, height: 32) { _, pts, _ in
             times.append(pts.value)
             return times.count >= 3
         }

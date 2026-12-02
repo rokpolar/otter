@@ -32,15 +32,37 @@ class BenchTests(unittest.TestCase):
             " 1764590001.000  1 1 I SubMonitor.StreamServer: Computer connected over ADB\n"
         )
         self.assertIsNone(run["connect_ms"])
-        self.assertIn("| 1 | — | — | — | — | — |", bench.summarize([run]))
+        self.assertIn("| 1 | — | — / 1 | — | — | — | — |", bench.summarize([run]))
 
     def test_summary_gives_each_run_then_median_and_max(self):
         first = bench.parse(LOGCAT)
         second = dict(first, connect_ms=500, decoder_ms=40)
         table = bench.summarize([first, second]).splitlines()
-        self.assertEqual(table[2], "| 1 | 384 | 44 | 16.6 / 18.0 / 66.2 | 2 | 12.5 / 20.1 / 31.0 |")
-        self.assertEqual(table[4], "| Median | 442 | 42 | | | |")
-        self.assertEqual(table[5], "| Max | 500 | 44 | | | |")
+        self.assertEqual(
+            table[2], "| 1 | 384 | 384 / 1 | 44 | 16.6 / 18.0 / 66.2 | 2 | 12.5 / 20.1 / 31.0 |"
+        )
+        self.assertEqual(table[4], "| Median | 442 | | 42 | | | |")
+        self.assertEqual(table[5], "| Max | 500 | | 44 | | | |")
+        # The header says what the window columns are: not a p95 over the whole run (#42).
+        self.assertIn("worst window p95", table[0])
+
+    def test_a_failed_attempt_is_not_paired_with_the_next_ones_frame(self):
+        log = (
+            " 100.000  1 1 I SubMonitor.StreamServer: Computer connected over ADB\n"
+            " 100.200  1 1 I SubMonitor.Decoder: Decoder configured 1920x1200\n"
+            " 106.000  1 1 I SubMonitor.StreamServer: Computer connected over ADB\n"
+            " 106.300  1 1 I SubMonitor.Decoder: Decoder configured 1920x1200\n"
+            " 106.400  1 1 I SubMonitor.Decoder: First video frame rendered\n"
+        )
+        run = bench.parse(log)
+        self.assertEqual(run["connect_ms"], 400)
+        self.assertEqual(run["decoder_ms"], 100)
+        self.assertEqual((run["wait_ms"], run["attempts"]), (6400, 2))
+
+    def test_lines_from_before_the_run_are_ignored(self):
+        older = " 1764589990.000  1 1 I SubMonitor.Decoder: Frame intervals: n=10 median=99.0ms p95=99.0ms max=99.0ms over50ms=9\n"
+        run = bench.parse(older + LOGCAT, since=1764590000.0)
+        self.assertEqual([w["over50"] for w in run["windows"]], [0, 2])
 
 
 if __name__ == "__main__":
