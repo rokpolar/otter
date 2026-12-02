@@ -24,14 +24,19 @@ final class ResolutionTests: XCTestCase {
         XCTAssertEqual(resolved(2000, 3200), [1200, 1920])
         XCTAssertEqual(resolved(2000, 3200, .p1600), [1000, 1600])
         XCTAssertEqual(resolved(2000, 3200, .followTablet), [2000, 3200])
+        // Small or 3:4 screens keep their orientation and ratio (#36), both ways round.
+        XCTAssertEqual(resolved(480, 854), [640, 1138])
+        XCTAssertEqual(resolved(854, 480), [1138, 640])
+        XCTAssertEqual(resolved(480, 854, .p1600), [1000, 1600])
+        XCTAssertEqual(resolved(3000, 4000), [1440, 1920])
+        XCTAssertEqual(resolved(4000, 3000), [1920, 1440])
     }
 
-    func testEncoderLimitsFollowOrientation() {
-        XCTAssertEqual(StreamPreferences.clampToEncoder(8192, 8192).0, 3840)
-        XCTAssertEqual(StreamPreferences.clampToEncoder(4000, 3000).1, 2400)
-        XCTAssertEqual(StreamPreferences.clampToEncoder(3000, 4000).0, 2400)
-        XCTAssertEqual(StreamPreferences.clampToEncoder(3000, 4000).1, 3840)
-        XCTAssertEqual(StreamPreferences.clampToEncoder(320, 200).0, 1920)
+    func testEncoderLimitsKeepTheRatio() {
+        XCTAssertEqual(resolved(8192, 8192, .followTablet), [2400, 2400])
+        XCTAssertEqual(resolved(3000, 4000, .followTablet), [2400, 3200])
+        XCTAssertEqual(resolved(4000, 3000, .followTablet), [3200, 2400])
+        XCTAssertEqual(resolved(320, 200, .followTablet), [1024, 640])
     }
 
     func testOtherChoicesAreUnchanged() {

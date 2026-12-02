@@ -74,7 +74,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
     override fun displayMetrics(): DisplayMetrics = realMetrics()
 
     override fun lockOrientation() {
-        runOnUiThread { requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED }
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
     }
 
     override fun showWaiting(@StringRes detail: Int?) {

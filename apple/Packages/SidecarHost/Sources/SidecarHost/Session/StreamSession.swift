@@ -163,14 +163,14 @@ final class StreamSession {
         framesDropped = 0
         writeLock.unlock()
         let (input, output, hello) = try connectTablet()
-        let (tabletWidth, tabletHeight) = StreamPreferences.clampToEncoder(Int(hello.width), Int(hello.height))
+        let (tabletWidth, tabletHeight) = (Int(hello.width), Int(hello.height))
         let resolved = preferences.resolve(
             tabletWidth: tabletWidth,
             tabletHeight: tabletHeight,
             tabletFps: Int(hello.fps),
             tabletBitrate: Int(hello.bitrateMbps)
         )
-        let (width, height) = StreamPreferences.clampToEncoder(resolved.width, resolved.height)
+        let (width, height) = (resolved.width, resolved.height)
         let fps = resolved.fps
         let bitrateMbps = resolved.bitrate
 

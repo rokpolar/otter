@@ -94,8 +94,9 @@ class VectorTests(unittest.TestCase):
             return video.width, video.height
 
         options = Options(resolution="followTablet")
-        self.assertEqual(size(options.resolve(hello(8192, 8192))), (3840, 2400))
-        self.assertEqual(size(options.resolve(hello(320, 200))), (1920, 1200))
+        # Both sides scale together, so the ratio survives the encoder limits.
+        self.assertEqual(size(options.resolve(hello(8192, 8192))), (2400, 2400))
+        self.assertEqual(size(options.resolve(hello(320, 200))), (1024, 640))
         self.assertEqual(size(options.resolve(hello(2960, 1848))), (2960, 1848))
 
     def test_default_is_1920_wide_at_the_tablet_ratio(self):
@@ -118,7 +119,13 @@ class VectorTests(unittest.TestCase):
         self.assertEqual(size(2000, 3200), (1200, 1920))
         self.assertEqual(size(2000, 3200, "1600x1000"), (1000, 1600))
         self.assertEqual(size(2000, 3200, "followTablet"), (2000, 3200))
-        self.assertEqual(size(3000, 4000, "followTablet"), (2400, 3840))
+        self.assertEqual(size(3000, 4000, "followTablet"), (2400, 3200))
+        # Small or 3:4 screens keep their orientation and ratio (#36), both ways round.
+        self.assertEqual(size(480, 854), (640, 1138))
+        self.assertEqual(size(854, 480), (1138, 640))
+        self.assertEqual(size(480, 854, "1600x1000"), (1000, 1600))
+        self.assertEqual(size(3000, 4000), (1440, 1920))
+        self.assertEqual(size(4000, 3000), (1920, 1440))
 
 
 if __name__ == "__main__":

@@ -167,42 +167,40 @@ struct StreamPreferences {
     var mode: DisplayMode = .extend
     var displayScale: DisplayScale = .standard
 
-    /// The device's size with its long side scaled to `target`, never upscaled; the short side
-    /// even, 640...2400. Portrait stays portrait. 3200x2000 at full size holds macOS capture to
-    /// about 41 fps (docs/BENCHMARKS.md section 8).
-    static func fitLongSide(_ width: Int, _ height: Int, to target: Int) -> (Int, Int) {
-        let long = max(width, height)
-        guard long > target else { return (width, height) }
-        let short = min(2400, max(640, Int((Double(min(width, height)) * Double(target) / Double(long)).rounded()))) & ~1
-        return width >= height ? (target, short) : (short, target)
+    /// Scales both sides together, keeping the ratio and orientation, until the long side is
+    /// at most 3840 and the short side 640...2400. Same rule as otter_sidecar/model.py.
+    static func fitToEncoder(_ width: Double, _ height: Double) -> (Int, Int) {
+        func even(_ value: Double) -> Int { max(2, Int(value.rounded()) & ~1) }
+        let long = max(width, height, 1)
+        let short = max(min(width, height), 1)
+        var scale = min(1, 3840 / long, 2400 / short)
+        if short * scale < 640 { scale = 640 / short }
+        let (l, s) = (min(3840, even(long * scale)), even(short * scale))
+        return width >= height ? (l, s) : (s, l)
     }
 
-    /// Encoder limits: long side 640...3840, short side 640...2400, in the device's orientation.
-    /// A dimension below 640 takes the default for its side (1920 long, 1200 short).
-    static func clampToEncoder(_ width: Int, _ height: Int) -> (Int, Int) {
-        let portrait = height > width
-        func clamp(_ value: Int, long: Bool) -> Int {
-            value < 640 ? (long ? 1920 : 1200) : min(value, long ? 3840 : 2400)
-        }
-        return (clamp(width, long: !portrait), clamp(height, long: portrait))
-    }
-
+    /// Orientation and ratio come from the device's own HELLO; the encoder limits are applied
+    /// last. 3200x2000 at full size holds macOS capture to about 41 fps (docs/BENCHMARKS.md
+    /// section 8), so the default scales the long side down to 1920, never up.
     func resolve(tabletWidth: Int, tabletHeight: Int, tabletFps: Int, tabletBitrate: Int) -> (
         width: Int, height: Int, fps: Int, bitrate: Int
     ) {
-        let (width, height): (Int, Int)
+        var width = Double(tabletWidth)
+        var height = Double(tabletHeight)
         switch (resolution, resolution.size) {
         case (.fit1920, _):
-            (width, height) = Self.fitLongSide(tabletWidth, tabletHeight, to: 1920)
+            let scale = min(1, 1920 / max(width, height, 1))
+            (width, height) = (width * scale, height * scale)
         case (_, let fixed?):
             // Fixed choices are landscape; a device connected in portrait gets them turned.
-            (width, height) = tabletHeight > tabletWidth ? (fixed.1, fixed.0) : fixed
+            (width, height) = height > width ? (Double(fixed.1), Double(fixed.0)) : (Double(fixed.0), Double(fixed.1))
         default:
-            (width, height) = (tabletWidth, tabletHeight)
+            break
         }
+        let (fittedWidth, fittedHeight) = Self.fitToEncoder(width, height)
         return (
-            width,
-            height,
+            fittedWidth,
+            fittedHeight,
             fps.value ?? tabletFps,
             bitrate.value ?? tabletBitrate
         )
