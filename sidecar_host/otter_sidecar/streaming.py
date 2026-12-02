@@ -155,6 +155,7 @@ class StreamingSession:
         if kind != HELLO:
             raise ValueError(_("Didn't receive the tablet's connection settings."))
         video = self.options.resolve(Hello.parse(body))
+        self.connection.verify()
         detail = (
             _("Preparing the extended display…")
             if self.options.mode == "extend"

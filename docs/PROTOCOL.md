@@ -23,7 +23,14 @@ ADB 승인은 태블릿 기기를 믿는다는 뜻일 뿐, 27183 포트에서 �
 | 듣는 소켓이 없음 | 사이드카 화면을 열라고 안내하고 기다립니다. |
 | 다른 앱의 uid가 하나라도 있음 | 포워딩하지 않고, 다른 앱이 연결을 쓰고 있다고 안내합니다. |
 
-판정 규칙은 `otter_sidecar/adb.py`의 `receiver()`와 `AdbTransport.receiver(_:)`가 같습니다.
+확인과 연결 사이에 Otter가 닫히고 다른 앱이 포트를 차지할 수 있습니다.
+그래서 HELLO를 받은 뒤, CAPS·CONFIG를 보내거나 화면 캡처·입력을 시작하기 전에 같은 명령을 한 번 더 실행합니다.
+이번에는 로컬 포트가 27183인 ESTABLISHED(상태 `01`) 소켓, 곧 이 연결을 수락한 쪽 소켓의 uid를 봅니다.
+소켓 소유자는 커널이 기록하므로 다른 앱이 Otter의 uid를 흉내 낼 수 없습니다.
+adbd가 연 반대쪽 소켓은 원격 포트가 27183이라 판정에 들어가지 않습니다.
+모두 Otter의 uid가 아니면 연결을 닫고 같은 안내를 보여 줍니다.
+
+판정 규칙은 `otter_sidecar/adb.py`의 `receiver(listing, state)`와 `AdbTransport.receiver(_:state:)`가 같습니다.
 AOA에서는 Android가 `accessory_filter.xml`이 맞고 사용자가 허락한 앱에만 액세서리를 넘깁니다.
 
 AOA 식별 문자열 중 manufacturer·model·version(`SubMonitor`/`SubMonitor`/`1.0`)은

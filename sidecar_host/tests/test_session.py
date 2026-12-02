@@ -26,6 +26,9 @@ class SessionTests(unittest.TestCase):
                 self.index = len(owner.clients)
                 owner.clients.append(self)
 
+            def verify(self):
+                pass
+
             def connect(self, stop, emit):
                 self.peer.sendall(packet(HELLO, struct.pack("<HIIIHH", 1, 1280, 800, 160, 30, 8)))
 
@@ -158,6 +161,21 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(len(self.clients), count)
         self.assertFalse(self.controller.enabled)
         self.assertIn("connection-close", self.operations)
+
+    def test_foreign_receiver_gets_no_screen_or_input(self):
+        self.controller.close()
+
+        class Impostor(self.Connection):
+            def verify(self):
+                raise RuntimeError("another app accepted the connection")
+
+        self.controller = HostController(self.events.append, Impostor, self.Backend)
+        self.controller.start(Options())
+        self.wait(lambda: any(e["state"] == "error" for e in self.events))
+        self.wait(lambda: "connection-close" in self.operations)
+        self.assertNotIn("prepare", self.operations)
+        self.assertNotIn(CAPS, self.packets)
+        self.assertNotIn(CONFIG, self.packets)
 
 
 if __name__ == "__main__":

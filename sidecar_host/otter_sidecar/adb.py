@@ -65,12 +65,19 @@ TABLET_PORT = 27183
 RECEIVER_QUERY = f"pm list packages -U {PACKAGE}; cat /proc/net/tcp /proc/net/tcp6"
 
 
-def receiver(listing):
-    """Who listens on the tablet's Otter port, from the output of RECEIVER_QUERY.
+LISTEN, ESTABLISHED = "0A", "01"
 
-    Returns "otter" when every listener belongs to the installed Otter app, "other" when any
-    belongs to another app, and None when nothing listens yet. ADB approval vouches for the
-    tablet; this vouches for the app that will receive the screen and send input.
+
+def receiver(listing, state=LISTEN):
+    """Who owns the tablet's Otter port sockets in `state`, from the output of RECEIVER_QUERY.
+
+    With LISTEN: who will accept the next connection. With ESTABLISHED: who accepted the
+    connections already open, so the live session is checked, not just an earlier moment.
+    The kernel records each socket's owner, so no app can claim another app's uid.
+
+    Returns "otter" when every such socket belongs to the installed Otter app, "other" when any
+    belongs to another app, and None when there is none. ADB approval vouches for the tablet;
+    this vouches for the app that receives the screen and sends input.
     """
     otter = set()
     listeners = set()
@@ -80,8 +87,8 @@ def receiver(listing):
             for field in fields[1:]:
                 if field.startswith("uid:"):
                     otter.update(field[4:].split(","))
-        # sl local_address rem_address st ... uid: LISTEN is state 0A.
-        elif len(fields) > 7 and ":" in fields[1] and fields[3] == "0A":
+        # sl local_address rem_address st ... uid
+        elif len(fields) > 7 and ":" in fields[1] and fields[3] == state:
             if int(fields[1].rsplit(":", 1)[1], 16) == TABLET_PORT:
                 listeners.add(fields[7])
     if not listeners:
@@ -161,6 +168,21 @@ class AdbConnection:
                 emit("waiting", _("Open Otter's sidecar screen on the tablet."))
                 stop.wait(1)
         raise InterruptedError()
+
+    def verify(self):
+        """Checks that the app holding this session's socket is Otter, after HELLO and before
+        any screen or input. Between the listener check and the connection, Otter can close
+        and another app can take the port."""
+        owner = receiver(
+            run([self.adb, "-s", self.serial, "shell", RECEIVER_QUERY], check=False).stdout,
+            ESTABLISHED,
+        )
+        if owner != "otter":
+            raise RuntimeError(
+                _(
+                    "Another app on the tablet is using Otter's connection. Close it, then open Otter's sidecar screen."
+                )
+            )
 
     def interrupt(self):
         if self.sock:
