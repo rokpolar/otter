@@ -26,6 +26,11 @@
 - (void)setModes:(NSArray *)modes;
 @end
 
+bool otter_virtual_display_supported(void) {
+    return NSClassFromString(@"CGVirtualDisplay") && NSClassFromString(@"CGVirtualDisplayDescriptor") &&
+           NSClassFromString(@"CGVirtualDisplaySettings") && NSClassFromString(@"CGVirtualDisplayMode");
+}
+
 bool otter_virtual_display_configure(void *display, uint32_t width, uint32_t height, bool hiDPI) {
     @autoreleasepool {
         Class modeClass = NSClassFromString(@"CGVirtualDisplayMode");

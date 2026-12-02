@@ -10,7 +10,7 @@
 | 기능 | macOS 14+ | Windows 10/11 | Ubuntu GNOME Wayland | Ubuntu X11 |
 | --- | --- | --- | --- | --- |
 | 미러링 | ✅ ScreenCaptureKit | ✅ FFmpeg gdigrab | ✅ Mutter ScreenCast | ✅ ximagesrc |
-| 화면 확장(가상 디스플레이) | 🟡 비공개 CGVirtualDisplay API | 🟡 사용자가 설치한 서명된 IDD 드라이버 필요 | ✅ RecordVirtual | 🟡 미리 구성한 VIRTUAL/DUMMY 출력 필요 |
+| 화면 확장(가상 디스플레이) | 🟡 비공개 CGVirtualDisplay API(만들지 못하면 미러링으로 표시) | 🟡 사용자가 설치한 서명된 IDD 드라이버 필요 | ✅ RecordVirtual | 🟡 미리 구성한 VIRTUAL/DUMMY 출력 필요 |
 | 배치(좌/우/위/아래) | ✅ 드래그 배치도 | ✅ | 🟡 단순 배치만 | 🟡 |
 | USB: ADB | ✅ (이번에 단일 기기 선택·`-s` 적용) | ✅ | ✅ | ✅ |
 | USB: AOA(USB 디버깅 불필요) | ✅ IOKit | ❌ 📋 | ❌ 📋 | ❌ 📋 |
