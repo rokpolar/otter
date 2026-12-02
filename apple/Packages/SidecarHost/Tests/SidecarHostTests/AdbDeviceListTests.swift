@@ -66,6 +66,23 @@ final class AdbReceiverTests: XCTestCase {
         XCTAssertEqual(AdbTransport.receiver(listing(package: "")), .other)
     }
 
+    /// Real Android 16 shape of a live session: adbd (uid 2000) connected to 27183, and the socket
+    /// the app accepted on [::ffff:127.0.0.1]:27183.
+    private func session(acceptedUid: String) -> String {
+        "package:com.rokpolar.otter uid:10251\n" + header + row("0100007F:996D", "01", "2000") + header
+            + row("0000000000000000FFFF00000100007F:6A2F", "0A", "10251")
+            + row("0000000000000000FFFF00000100007F:6A2F", "01", acceptedUid)
+    }
+
+    func testSessionOwner() {
+        XCTAssertEqual(AdbTransport.receiver(session(acceptedUid: "10251"), state: AdbTransport.established), .otter)
+        XCTAssertEqual(AdbTransport.receiver(session(acceptedUid: "10172"), state: AdbTransport.established), .other)
+        // Otter still listening does not vouch for a connection another app accepted.
+        XCTAssertEqual(AdbTransport.receiver(session(acceptedUid: "10172")), .otter)
+        // adbd's side has 27183 as its remote port, so it never counts.
+        XCTAssertNil(AdbTransport.receiver(listing(), state: AdbTransport.established))
+    }
+
     func testNothingListeningYet() {
         XCTAssertNil(AdbTransport.receiver("package:com.rokpolar.otter uid:10251\n" + header))
         XCTAssertNil(AdbTransport.receiver(listing().replacingOccurrences(of: ":6A2F", with: ":6A30")))

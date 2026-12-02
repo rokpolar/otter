@@ -3,6 +3,9 @@ import Foundation
 
 protocol StreamTransport: AnyObject {
     func connect(timeout: TimeInterval) throws -> (InputStream, OutputStream)
+    /// Called after HELLO, before any screen or input: throws unless the app holding this
+    /// session is the one Otter expects.
+    func verifySession() throws
     func close()
     func usbLinkInfo() -> USBLinkInfo?
 }
@@ -78,6 +81,19 @@ final class AdbTransport: StreamTransport {
         throw TransportError.deviceNotFound
     }
 
+    /// Between the listener check and the connection, Otter can close and another app can take
+    /// the port, so the socket that accepted this session is checked too.
+    func verifySession() throws {
+        lock.lock()
+        let current = serial
+        lock.unlock()
+        guard let current else { throw TransportError.untrustedReceiver }
+        let listing = runAdb(["-s", current, "shell", Self.receiverQuery]).output
+        guard Self.receiver(listing, state: Self.established) == .otter else {
+            throw TransportError.untrustedReceiver
+        }
+    }
+
     func usbLinkInfo() -> USBLinkInfo? {
         lock.lock()
         let current = serial
@@ -99,8 +115,14 @@ final class AdbTransport: StreamTransport {
         Self.receiver(runAdb(["-s", serial, "shell", Self.receiverQuery]).output)
     }
 
-    /// Parses the output of `receiverQuery` with the same rules as sidecar_host/otter_sidecar/adb.py.
-    static func receiver(_ listing: String) -> Receiver? {
+    static let listen = "0A"
+    static let established = "01"
+
+    /// Who owns the Otter port's sockets in `state`, from the output of `receiverQuery`, with the
+    /// same rules as sidecar_host/otter_sidecar/adb.py. With `listen`: who accepts the next
+    /// connection. With `established`: who accepted the open ones. The kernel records each
+    /// socket's owner, so no app can claim another app's uid.
+    static func receiver(_ listing: String, state: String = listen) -> Receiver? {
         var otter = Set<String>()
         var listeners = Set<String>()
         for line in listing.split(whereSeparator: \.isNewline) {
@@ -109,7 +131,7 @@ final class AdbTransport: StreamTransport {
                 for field in fields.dropFirst() where field.hasPrefix("uid:") {
                     otter.formUnion(field.dropFirst(4).split(separator: ",").map(String.init))
                 }
-            } else if fields.count > 7, fields[3] == "0A",  // LISTEN
+            } else if fields.count > 7, fields[3] == state,
                 let port = fields[1].split(separator: ":").last.flatMap({ Int($0, radix: 16) }),
                 port == tabletPort
             {
