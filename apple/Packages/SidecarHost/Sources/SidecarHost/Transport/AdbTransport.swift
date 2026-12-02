@@ -155,11 +155,27 @@ final class AdbTransport: StreamTransport {
         defer { lock.unlock() }
         guard !cancelled else { return nil }
         if let forwardPort { return forwardPort }
+        for stale in Self.staleForwards(runAdb(["-s", found, "forward", "--list"]).output, serial: found) {
+            runAdb(["-s", found, "forward", "--remove", "tcp:\(stale)"])
+        }
         let result = runAdb(["-s", found, "forward", "tcp:0", "tcp:\(Self.tabletPort)"])
         guard result.status == 0, let port = Self.parseForwardPort(result.output) else { return nil }
         serial = found
         forwardPort = port
         return port
+    }
+
+    /// Mac ports still forwarded to this tablet's Otter port, from `adb forward --list`. A host
+    /// that was killed or crashed never removed its forward, and only one session can use the
+    /// tablet, so these are left over and are removed before a new one is made.
+    static func staleForwards(_ listing: String, serial: String) -> [Int] {
+        listing.split(whereSeparator: \.isNewline).compactMap { line in
+            let fields = line.split(separator: " ")
+            guard fields.count == 3, fields[0] == serial, fields[2] == "tcp:\(tabletPort)",
+                fields[1].hasPrefix("tcp:")
+            else { return nil }
+            return Int(fields[1].dropFirst(4))
+        }
     }
 
     /// `adb forward tcp:0 …` prints the port it allocated.

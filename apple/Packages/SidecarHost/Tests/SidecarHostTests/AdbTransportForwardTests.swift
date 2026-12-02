@@ -14,7 +14,8 @@ final class AdbTransportForwardTests: XCTestCase {
     }
 
     /// A fake adb hands out the port of a local listener: the transport must connect there
-    /// (not to 27183) and remove exactly that forward on close.
+    /// (not to 27183) and remove exactly that forward on close. A forward to this tablet's Otter
+    /// port left by a killed host goes first; other devices' and other ports' forwards stay.
     func testConnectsToTheAllocatedPortAndRemovesThatForward() throws {
         let listener = Darwin.socket(AF_INET, SOCK_STREAM, 0)
         XCTAssertGreaterThanOrEqual(listener, 0)
@@ -46,6 +47,7 @@ final class AdbTransportForwardTests: XCTestCase {
             case "$*" in
               "devices -l") printf 'List of devices attached\\nUSB123\\tdevice usb:1-2 transport_id:1\\n' ;;
               "-s USB123 shell "*) printf 'package:com.rokpolar.otter uid:10251\\n   0: 0100007F:6A2F 00000000:0000 0A 00000000:00000000 00:00000000 00000000 10251 0 1 1\\n' ;;
+              "-s USB123 forward --list") printf 'USB123 tcp:40000 tcp:27183\\nOTHER tcp:40001 tcp:27183\\nUSB123 tcp:5000 tcp:8080\\n' ;;
               "-s USB123 forward tcp:0 tcp:27183") echo \(port) ;;
             esac
             """.write(to: adb, atomically: true, encoding: .utf8)
@@ -60,6 +62,9 @@ final class AdbTransportForwardTests: XCTestCase {
         let calls = try String(contentsOf: log, encoding: .utf8).split(separator: "\n").map(String.init)
         XCTAssertEqual(
             calls.filter { $0.contains("forward") },
-            ["-s USB123 forward tcp:0 tcp:27183", "-s USB123 forward --remove tcp:\(port)"])
+            [
+                "-s USB123 forward --list", "-s USB123 forward --remove tcp:40000",
+                "-s USB123 forward tcp:0 tcp:27183", "-s USB123 forward --remove tcp:\(port)",
+            ])
     }
 }

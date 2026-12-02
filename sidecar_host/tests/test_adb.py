@@ -195,6 +195,7 @@ class UsbOnlyTests(unittest.TestCase):
                 stdout="List of devices attached\nHA1 device usb:1-2\n" + WIRELESS + "\n"
             ),
             SimpleNamespace(stdout=OTTER_LISTENING),
+            SimpleNamespace(stdout=""),
             SimpleNamespace(stdout="40511\n"),
         ]
         connection = AdbConnection()
@@ -213,19 +214,29 @@ class AdbTests(unittest.TestCase):
                 stdout="List of devices attached\nUSB123 device usb:1-2\n192.168.1.2:5555 device\n"
             ),
             SimpleNamespace(stdout=OTTER_LISTENING),
+            # Left by a killed host: this tablet's Otter port goes, the rest stays.
+            SimpleNamespace(
+                stdout="USB123 tcp:40000 tcp:27183\nOTHER tcp:40001 tcp:27183\nUSB123 tcp:5000 tcp:8080\n"
+            ),
+            SimpleNamespace(stdout=""),
             SimpleNamespace(stdout="40511\n"),
             SimpleNamespace(stdout=""),
         ]
         connection = AdbConnection()
         connection.connect(threading.Event(), lambda *_: None)
         self.assertEqual(connection.serial, "USB123")
+        forwards = [call.args[0][3:] for call in run.call_args_list if "forward" in call.args[0]]
         self.assertEqual(
-            run.call_args_list[2].args[0],
-            ["adb-test", "-s", "USB123", "forward", "tcp:0", "tcp:27183"],
+            forwards[:3],
+            [
+                ["forward", "--list"],
+                ["forward", "--remove", "tcp:40000"],
+                ["forward", "tcp:0", "tcp:27183"],
+            ],
         )
         connection.close()
         self.assertEqual(
-            run.call_args_list[3].args[0],
+            run.call_args_list[-1].args[0],
             ["adb-test", "-s", "USB123", "forward", "--remove", "tcp:40511"],
         )
         connect.assert_called_once_with(("127.0.0.1", 40511), timeout=2)

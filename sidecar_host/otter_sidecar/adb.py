@@ -96,6 +96,20 @@ def receiver(listing, state=LISTEN):
     return "otter" if listeners <= otter else "other"
 
 
+def stale_forwards(listing, serial):
+    """Computer ports still forwarded to this tablet's Otter port, from `adb forward --list`.
+    A host that was killed or crashed never removed its forward, and only one session can use
+    the tablet, so these are left over and are removed before a new one is made."""
+    ports = []
+    for line in listing.splitlines():
+        fields = line.split()
+        if len(fields) == 3 and fields[0] == serial and fields[2] == "tcp:27183":
+            local = fields[1].removeprefix("tcp:")
+            if fields[1].startswith("tcp:") and local.isdigit():
+                ports.append(int(local))
+    return ports
+
+
 class AdbConnection:
     def __init__(self, serial=""):
         self.adb = executable("adb")
@@ -152,6 +166,12 @@ class AdbConnection:
                 )
                 stop.wait(1)
                 continue
+            listing = run([self.adb, "-s", self.serial, "forward", "--list"], check=False).stdout
+            for stale in stale_forwards(listing, self.serial):
+                run(
+                    [self.adb, "-s", self.serial, "forward", "--remove", f"tcp:{stale}"],
+                    check=False,
+                )
             port = run(
                 [self.adb, "-s", self.serial, "forward", "tcp:0", "tcp:27183"]
             ).stdout.strip()
