@@ -31,6 +31,9 @@ internal class SessionController(
 
         fun displayMetrics(): DisplayMetrics
 
+        /** Keep the screen in its current orientation until showWaiting. */
+        fun lockOrientation()
+
         fun showWaiting(@StringRes detail: Int?)
 
         fun showConnected()
@@ -67,7 +70,6 @@ internal class SessionController(
         val version =
             synchronized(sessionLock) { generation.incrementAndGet().also { closeTransport() } }
         val surface = host.surface()
-        val hello = hello()
         try {
             sessionControl.execute {
                 if (!stopSessionBlocking()) {
@@ -98,14 +100,12 @@ internal class SessionController(
                             connection.output,
                             version,
                             surface,
-                            hello,
                         )
                     } else {
                         val server =
                             StreamServer(
                                 onClientConnected = { input, output ->
-                                    startProtocolSession(input, output, version, surface, hello)
-                                        ?.join()
+                                    startProtocolSession(input, output, version, surface)?.join()
                                 },
                                 onDisconnected = {},
                             )
@@ -142,7 +142,12 @@ internal class SessionController(
         sessionControl.shutdown()
     }
 
+    /**
+     * Measured when the host connects, not while waiting, so the orientation the user holds
+     * the device in at that moment is the one sent and kept for this connection.
+     */
     private fun hello(): HelloMessage {
+        host.lockOrientation()
         val metrics = host.displayMetrics()
         val (width, height) = settings.resolveResolution(metrics)
         return HelloMessage(
@@ -183,9 +188,14 @@ internal class SessionController(
         output: OutputStream,
         version: Long,
         surface: Surface,
-        hello: HelloMessage,
     ): Thread? =
         synchronized(sessionLock) {
+            if (!host.alive || version != generation.get() || activeSession != null) {
+                runCatching { input.close() }
+                runCatching { output.close() }
+                return@synchronized null
+            }
+            val hello = hello()
             val session =
                 VideoSession(
                     input,
@@ -205,10 +215,6 @@ internal class SessionController(
                         updateSessionUi(current) { host.showHostCaps(caps) }
                     },
                 )
-            if (!host.alive || version != generation.get() || activeSession != null) {
-                session.close()
-                return@synchronized null
-            }
             activeSession = session
             updateSessionUi(session) { host.showConnected() }
             Thread(

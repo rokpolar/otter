@@ -55,7 +55,7 @@ KO = {
     "Extend needs a signed virtual display driver and one virtual monitor. See the setup guide, then extend to it in Windows display settings.": "화면 확장에는 서명된 가상 디스플레이 드라이버와 가상 모니터 한 대가 필요해요. 설치 안내를 확인한 뒤 Windows 디스플레이 설정에서 확장으로 연결하세요.",
     "Extend on X11 needs one preconfigured VIRTUAL/DUMMY output. See the Ubuntu setup guide. GNOME Wayland creates the virtual monitor itself.": "X11 화면 확장에는 미리 구성한 VIRTUAL/DUMMY 출력 한 대가 필요해요. Ubuntu 설치 안내를 확인하세요. GNOME Wayland에서는 가상 모니터를 직접 만듭니다.",
     "Follow tablet": "태블릿 설정 따르기",
-    "1920 wide (tablet ratio)": "가로 1920 (태블릿 비율)",
+    "1920 long side (device ratio)": "긴 쪽 1920 (기기 비율)",
     "Frame rate": "프레임",
     "GNOME Wayland creates the extended screen itself. X11 needs a preconfigured VIRTUAL/DUMMY output.": "GNOME Wayland는 확장 화면을 직접 생성합니다. X11은 미리 구성한 VIRTUAL/DUMMY 출력이 필요합니다.",
     "GNOME couldn't prepare the shared stream.": "GNOME이 공유 스트림을 준비하지 못했어요.",

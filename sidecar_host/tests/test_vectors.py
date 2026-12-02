@@ -109,6 +109,17 @@ class VectorTests(unittest.TestCase):
         self.assertEqual(size(2800, 1752), (1920, 1200))
         self.assertEqual(size(1280, 800), (1280, 800))  # never upscaled
 
+    def test_portrait_device_gets_a_portrait_display(self):
+        def size(width, height, resolution="fit1920"):
+            video = Options(resolution=resolution).resolve(p.Hello(width, height, 60, 18))
+            return video.width, video.height
+
+        self.assertEqual(size(1080, 2400), (864, 1920))  # phone held upright
+        self.assertEqual(size(2000, 3200), (1200, 1920))
+        self.assertEqual(size(2000, 3200, "1600x1000"), (1000, 1600))
+        self.assertEqual(size(2000, 3200, "followTablet"), (2000, 3200))
+        self.assertEqual(size(3000, 4000, "followTablet"), (2400, 3840))
+
 
 if __name__ == "__main__":
     unittest.main()
