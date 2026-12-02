@@ -1,10 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <lint>
-    <!-- Fixed landscape is intentional until rotation and multi-window support lands
-         (roadmap P0-3: HELLO renegotiation and touch mapping after rotation). -->
-    <issue id="DiscouragedApi">
-        <ignore path="src/main/AndroidManifest.xml" />
-    </issue>
     <!-- allowBackup="false" already disables backup on API 29-30, so fullBackupContent would
          change nothing there; data_extraction_rules.xml covers API 31+. -->
     <issue id="DataExtractionRules">
