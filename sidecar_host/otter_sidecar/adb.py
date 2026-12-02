@@ -92,6 +92,9 @@ def receiver(listing):
 class AdbConnection:
     def __init__(self, serial=""):
         self.adb = executable("adb")
+        # What the user chose (empty: any one USB tablet) versus the device this attempt uses.
+        # Keeping them apart lets automatic selection move on when the tablet is swapped.
+        self.requested = serial
         self.serial = serial
         self.port = None
         self.sock = None
@@ -107,8 +110,8 @@ class AdbConnection:
             # Only a tablet on the USB cable shares the screen: never wireless debugging,
             # a network adb target or an emulator.
             rows = [row for row in rows if is_usb(row)]
-            if self.serial:
-                rows = [row for row in rows if row[0] == self.serial]
+            if self.requested:
+                rows = [row for row in rows if row[0] == self.requested]
             devices = [row[0] for row in rows if row[1] == "device"]
             if len(devices) > 1:
                 raise SetupRequired(

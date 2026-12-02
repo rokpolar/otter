@@ -6,11 +6,20 @@ stream for a while, then sends the app to the background, which ends the session
 number comes from the tablet's own logcat clock, so the computer and tablet clocks never
 have to agree:
 
-  connect -> first frame   "Computer connected over ADB" -> "First video frame rendered"
-                           (host handshake, CAPS/CONFIG, encoder start, decode, display)
-  decoder -> first frame   "Decoder configured" -> "First video frame rendered"
+  connect -> first frame   "Computer connected over ADB" -> "First video frame rendered",
+                           within the attempt that produced the frame (host handshake,
+                           CAPS/CONFIG, encoder start, decode, display)
+  wait / attempts          first "Computer connected" of the run -> first frame, retries
+                           included, and how many connections that took
+  decoder -> first frame   "Decoder configured" -> "First video frame rendered", same attempt
   frame intervals          the app's "Frame intervals: ..." summaries (every 10 s)
   decode                   from the same summaries: frame into the decoder -> decoded frame out
+
+The app summarizes each 10 s window and keeps no full distribution, so a run's interval and
+decode columns are the median of the window medians, the highest window p95 and the highest
+max. The highest window p95 is not the run's own p95; it is the worst 10 s stretch.
+
+The logcat buffer is never cleared: each run reads only lines stamped after it started.
 
 Frame intervals are gaps between decoded frames on the tablet clock. Qualcomm decoders
 report the presentation time as the render time, so display timing is not available.
@@ -37,21 +46,25 @@ INTERVALS = re.compile(
 )
 
 
-def parse(logcat):
-    """Measurements from `adb logcat -v epoch` text of one run."""
-    connected = configured = first = None
+def parse(logcat, since=None):
+    """Measurements from `adb logcat -v epoch` text of one run; lines before `since` are older
+    runs or other activity. Each "Computer connected" starts a new attempt, and the decoder and
+    first-frame events count only for the attempt they follow."""
+    attempts = []  # [connected, configured, first]
     windows = []
     for raw in logcat.splitlines():
         match = LINE.match(raw)
         if not match:
             continue
         stamp, message = float(match[1]), match[3]
-        if message.startswith("Computer connected") and connected is None:
-            connected = stamp
-        elif message.startswith("Decoder configured") and configured is None:
-            configured = stamp
-        elif message == "First video frame rendered" and first is None:
-            first = stamp
+        if since is not None and stamp < since:
+            continue
+        if message.startswith("Computer connected"):
+            attempts.append([stamp, None, None])
+        elif message.startswith("Decoder configured") and attempts and attempts[-1][1] is None:
+            attempts[-1][1] = stamp
+        elif message == "First video frame rendered" and attempts and attempts[-1][2] is None:
+            attempts[-1][2] = stamp
         elif found := INTERVALS.search(message):
             windows.append(
                 dict(
@@ -66,17 +79,24 @@ def parse(logcat):
                 )
             )
 
-    def gap(start):
-        return round((first - start) * 1000) if first and start and first >= start else None
+    def gap(start, end):
+        return round((end - start) * 1000) if start and end and end >= start else None
 
-    return dict(connect_ms=gap(connected), decoder_ms=gap(configured), windows=windows)
+    shown = next((a for a in attempts if a[2] is not None), None)
+    return dict(
+        connect_ms=gap(shown[0], shown[2]) if shown else None,
+        decoder_ms=gap(shown[1], shown[2]) if shown else None,
+        wait_ms=gap(attempts[0][0], shown[2]) if shown else None,
+        attempts=attempts.index(shown) + 1 if shown else len(attempts),
+        windows=windows,
+    )
 
 
 def summarize(runs):
     """Markdown: one row per run, then median and max over the runs."""
     rows = [
-        "| Run | Connect → first frame (ms) | Decoder → first frame (ms) | Frame interval median / p95 / max (ms) | Gaps > 50 ms | Decode (input → output) median / p95 / max (ms) |",
-        "| --- | --- | --- | --- | --- | --- |",
+        "| Run | Connect → first frame (ms) | Wait incl. retries (ms) / attempts | Decoder → first frame (ms) | Frame interval: median of windows / worst window p95 / max (ms) | Gaps > 50 ms | Decode (input → output): median of windows / worst window p95 / max (ms) |",
+        "| --- | --- | --- | --- | --- | --- | --- |",
     ]
 
     def cell(value):
@@ -103,15 +123,16 @@ def summarize(runs):
             if latencies
             else "—"
         )
+        wait = f"{cell(run['wait_ms'])} / {run['attempts']}"
         rows.append(
-            f"| {number} | {cell(run['connect_ms'])} | {cell(run['decoder_ms'])} | {pacing} | {over} | {latency} |"
+            f"| {number} | {cell(run['connect_ms'])} | {wait} | {cell(run['decoder_ms'])} | {pacing} | {over} | {latency} |"
         )
     for name, pick in (("Median", statistics.median), ("Max", max)):
         values = []
         for key in ("connect_ms", "decoder_ms"):
             found = [run[key] for run in runs if run[key] is not None]
             values.append(cell(round(pick(found)) if found else None))
-        rows.append(f"| {name} | {values[0]} | {values[1]} | | | |")
+        rows.append(f"| {name} | {values[0]} | | {values[1]} | | | |")
     return "\n".join(rows) + "\n"
 
 
@@ -130,7 +151,9 @@ def main():
 
     runs = []
     for number in range(1, options.runs + 1):
-        adb(options.serial, "logcat", "-c")
+        # Other apps' logs stay; this run only reads lines stamped after this moment.
+        # Toybox date prints nanoseconds; an older one may leave "%N", so keep the leading number.
+        since = float(re.match(r"\d+(?:\.\d+)?", adb(options.serial, "shell", "date", "+%s.%N"))[0])
         # A dozing or locked tablet never resumes Otter, so nothing would connect.
         adb(options.serial, "shell", "input", "keyevent", "KEYCODE_WAKEUP")
         adb(options.serial, "shell", "wm", "dismiss-keyguard", check=False)
@@ -138,7 +161,7 @@ def main():
         time.sleep(options.seconds)
         text = adb(options.serial, "logcat", "-d", "-v", "epoch", *TAGS)
         adb(options.serial, "shell", "input", "keyevent", "KEYCODE_HOME")
-        run = parse(text)
+        run = parse(text, since)
         runs.append(run)
         print(
             f"run {number}: {run['connect_ms']} ms, {len(run['windows'])} windows", file=sys.stderr

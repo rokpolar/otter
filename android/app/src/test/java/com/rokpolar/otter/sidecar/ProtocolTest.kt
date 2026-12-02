@@ -53,4 +53,15 @@ class ProtocolTest {
         assertEquals(9.toByte(), touch.buffer[touch.bodyOffset])
         assertNull(reader.readPacket())
     }
+
+    @Test
+    fun hostCapsRoundTripEveryCapability() {
+        for (gestures in listOf(true, false)) {
+            val caps = HostCaps(HostOs.LINUX, true, true, false, true, gestures)
+            val body = caps.body()
+            assertEquals(caps, HostCaps.parse(body, 0, body.size))
+        }
+        val mac = HostCaps(HostOs.MACOS, false, true, true, true, true)
+        assertEquals(mac, HostCaps.parse(mac.body(), 0, 7))
+    }
 }

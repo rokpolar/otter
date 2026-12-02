@@ -40,6 +40,12 @@ class AppSettings(context: Context) {
     /** What the most recently connected computer supported, shown on the home and settings screens. */
     var lastHost: HostCaps?
         get() {
+            // Stored as the CAPS body, so every capability survives, including ones added later.
+            prefs.getString(KEY_LAST_HOST_CAPS, null)?.let { hex ->
+                val body = hex.chunked(2).mapNotNull { it.toIntOrNull(16)?.toByte() }.toByteArray()
+                return HostCaps.parse(body, 0, body.size)
+            }
+            // Saved by older versions, which did not record gestures.
             val os = prefs.getString(KEY_LAST_HOST_OS, null) ?: return null
             return HostCaps(
                 HostOs.entries.firstOrNull { it.name == os } ?: HostOs.UNKNOWN,
@@ -51,14 +57,11 @@ class AppSettings(context: Context) {
         }
         set(value) =
             prefs.edit {
+                remove(KEY_LAST_HOST_OS)
                 if (value == null) {
-                    remove(KEY_LAST_HOST_OS)
+                    remove(KEY_LAST_HOST_CAPS)
                 } else {
-                    putString(KEY_LAST_HOST_OS, value.os.name)
-                    putBoolean(KEY_LAST_HOST_EXTENDED, value.extended)
-                    putBoolean(KEY_LAST_HOST_INPUT, value.input)
-                    putBoolean(KEY_LAST_HOST_PRESSURE, value.pressure)
-                    putBoolean(KEY_LAST_HOST_TILT, value.tilt)
+                    putString(KEY_LAST_HOST_CAPS, value.body().joinToString("") { "%02x".format(it) })
                 }
             }
 
@@ -87,6 +90,7 @@ class AppSettings(context: Context) {
         private const val KEY_SHOW_STATS = "show_stats"
         private const val KEY_TOUCH_MODE = "touch_mode"
         private const val KEY_INK_PREVIEW = "ink_preview"
+        private const val KEY_LAST_HOST_CAPS = "last_host_caps"
         private const val KEY_LAST_HOST_OS = "last_host_os"
         private const val KEY_LAST_HOST_EXTENDED = "last_host_extended"
         private const val KEY_LAST_HOST_INPUT = "last_host_input"

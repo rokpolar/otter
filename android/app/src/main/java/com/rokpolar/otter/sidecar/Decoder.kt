@@ -43,7 +43,7 @@ class VideoDecoder(
         // picture reordering. The host never reorders (no B-frames). Other vendors ignore these.
         format.setInteger("vendor.qti-ext-dec-picture-order.enable", 1)
         format.setInteger("vendor.qti-ext-dec-low-latency.enable", 1)
-        val decoder = configuredDecoder(format, surface)
+        val decoder = startedDecoder(format, surface)
         codec = decoder
         val active = AtomicBoolean(true)
         val firstFrame = AtomicBoolean(true)
@@ -57,8 +57,6 @@ class VideoDecoder(
             },
             Handler(Looper.getMainLooper()),
         )
-        decoder.start()
-        codec = decoder
         configured = true
         outputRunning = active
         // Drain independently of incoming frames: a static desktop may send just one.
@@ -71,9 +69,11 @@ class VideoDecoder(
      * The hardware decoder that advertises low latency, when the tablet has one. Some vendors
      * ship it as a separate component (Qualcomm `c2.qti.avc.decoder.low_latency`) and the
      * default component ignores KEY_LOW_LATENCY. On TB710FU it cut decode time from about
-     * 41 ms to a few ms (docs/BENCHMARKS.md). Falls back to the default decoder.
+     * 41 ms to about 16 ms (docs/BENCHMARKS.md). A candidate counts only once it is created,
+     * configured and started; any failure releases it and tries the next, then the default.
+     * Returned started; the frame-rendered listener is attached by the caller before frames.
      */
-    private fun configuredDecoder(format: MediaFormat, surface: Surface): MediaCodec {
+    private fun startedDecoder(format: MediaFormat, surface: Surface): MediaCodec {
         val mime = MediaFormat.MIMETYPE_VIDEO_AVC
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val candidates =
@@ -85,21 +85,31 @@ class VideoDecoder(
                             .isFeatureSupported(MediaCodecInfo.CodecCapabilities.FEATURE_LowLatency)
                 }
             for (info in candidates) {
-                val decoder = MediaCodec.createByCodecName(info.name)
                 try {
-                    decoder.configure(format, surface, null, 0)
+                    val decoder = started({ MediaCodec.createByCodecName(info.name) }, format, surface)
                     Diagnostics.info(TAG, "Low-latency decoder ${info.name}")
                     return decoder
                 } catch (e: Exception) {
-                    decoder.release()
-                    Diagnostics.warn(TAG, "Low-latency decoder ${info.name} refused the stream", e)
+                    Diagnostics.warn(TAG, "Low-latency decoder ${info.name} failed; trying the next", e)
                 }
             }
         }
-        val decoder = MediaCodec.createDecoderByType(mime)
-        decoder.configure(format, surface, null, 0)
+        val decoder = started({ MediaCodec.createDecoderByType(mime) }, format, surface)
         Diagnostics.info(TAG, "Decoder ${decoder.name}")
         return decoder
+    }
+
+    /** Creates, configures and starts one decoder; on any failure releases it and rethrows. */
+    private fun started(create: () -> MediaCodec, format: MediaFormat, surface: Surface): MediaCodec {
+        val decoder = create()
+        try {
+            decoder.configure(format, surface, null, 0)
+            decoder.start()
+            return decoder
+        } catch (e: Exception) {
+            runCatching { decoder.release() }
+            throw e
+        }
     }
 
     @Synchronized

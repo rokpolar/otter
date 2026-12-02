@@ -35,9 +35,14 @@
 
 | 열 | 구간 |
 | --- | --- |
-| Connect → first frame | `Computer connected over ADB` → `First video frame rendered` (호스트 핸드셰이크·CONFIG·인코더 시작·디코드·표시) |
-| Decoder → first frame | `Decoder configured` → `First video frame rendered` |
-| Frame interval | 앱이 10초마다 남기는 `Frame intervals: n= median= p95= max= over50ms=` (실제 표시된 프레임 사이 간격) |
+| Connect → first frame | 첫 프레임을 낸 연결 시도 안에서 `Computer connected over ADB` → `First video frame rendered` (호스트 핸드셰이크·CONFIG·인코더 시작·디코드·표시) |
+| Wait incl. retries / attempts | 회차의 첫 `Computer connected` → 첫 프레임(재시도 포함)과 그때까지의 연결 시도 수 |
+| Decoder → first frame | 같은 시도 안에서 `Decoder configured` → `First video frame rendered` |
+| Frame interval | 앱이 10초마다 남기는 `Frame intervals: n= median= p95= max= over50ms=` (태블릿 시계로 잰 디코딩된 프레임 사이 간격) |
+
+앱은 10초 구간마다 요약만 남기고 전체 분포는 남기지 않습니다. 그래서 회차의 Frame interval·Decode 열은 **구간 중앙값들의 중앙값 / 가장 나쁜 구간의 p95 / 최댓값**입니다. 가운데 값은 회차 전체의 p95가 아니라 가장 나빴던 10초 구간의 p95입니다. 2026-12-02 이전 표의 "p95"도 같은 정의입니다.
+
+스크립트는 logcat 버퍼를 지우지 않습니다. 회차마다 태블릿 시계로 시작 시각을 기록하고, 그 뒤에 찍힌 줄만 읽습니다.
 
 ```bash
 # 컴퓨터에서 호스트를 '다시 시작'한 뒤
