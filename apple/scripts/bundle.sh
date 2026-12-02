@@ -85,6 +85,13 @@ with (bundle / "Contents/Info.plist").open("wb") as handle:
     plistlib.dump(info, handle, sort_keys=False)
 (bundle / "Contents/PkgInfo").write_bytes(b"APPL????")
 PY
-codesign --force --sign "$OTTER_SIGNER" --timestamp=none "$OTTER_BUNDLE"
+# Hardened runtime on every build, so local builds behave like the notarized one (notarization requires it).
+# A secure timestamp is needed for notarization; release.sh asks for it, local builds skip the network call.
+if [[ "${OTTER_SECURE_TIMESTAMP:-0}" == 1 ]]; then
+  OTTER_TIMESTAMP=--timestamp
+else
+  OTTER_TIMESTAMP=--timestamp=none
+fi
+codesign --force --sign "$OTTER_SIGNER" --options runtime "$OTTER_TIMESTAMP" "$OTTER_BUNDLE"
 codesign --verify --strict "$OTTER_BUNDLE"
 printf 'Built %s\n' "$OTTER_BUNDLE"
