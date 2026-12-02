@@ -63,6 +63,12 @@ OTTER_SIGNING_IDENTITY="Developer ID Application: <이름> (<팀 ID>)" OTTER_NOT
 두 값이 없으면 이 Mac에서 시험할 때만 쓰는 DMG를 만들고, `OTTER_REQUIRE_NOTARIZATION=1`이면 대신 실패합니다.
 앱은 항상 강화된 런타임(hardened runtime)으로 서명합니다.
 
+## 릴리스 만들기
+
+`v1.0.0` 같은 버전 태그를 올리면 `release` 워크플로가 macOS DMG, Ubuntu `.deb`, Windows x64 zip, Android APK·AAB와
+`SHA256SUMS.txt`를 모아 GitHub 릴리스 초안을 만듭니다. Android는 저장소 Secrets의 업로드 키로 서명하며, 키가 없으면 실패합니다.
+CI의 DMG는 공증되지 않으므로 게시 전에 `release.sh`로 공증한 DMG로 바꿉니다. 워크플로를 고치는 PR에서는 같은 빌드를 돌려 보되 릴리스는 만들지 않습니다.
+
 ## 문서
 
 - [저장소 감사 보고서](docs/AUDIT.md) — 현재 구현, 기준선, 발견 사항

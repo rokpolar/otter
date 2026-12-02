@@ -1,11 +1,18 @@
 name: apple
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      package:
+        description: Upload the installable build as an artifact (release.yml)
+        type: boolean
+        default: false
   push:
     branches: [main]
   pull_request:
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A literal name: called from release.yml, github.workflow would be "release" for every platform.
+  group: apple-${{ github.ref }}-${{ inputs.package }}
   cancel-in-progress: true
 jobs:
   build:
@@ -18,6 +25,12 @@ jobs:
         run: swift test --package-path apple/Packages/SidecarHost
       - name: Build standalone macOS app and its DMG (not notarized here)
         run: bash apple/scripts/release.sh
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' || inputs.package
+        with:
+          name: Otter-macos
+          path: apple/.build/Otter-*.dmg
+          if-no-files-found: error
       - name: Check the app bundle carries every language
         run: |
           for lang in en ko; do
