@@ -149,6 +149,9 @@ def main():
     parser.add_argument("--pause", type=float, default=3, help="background time between runs")
     options = parser.parse_args()
 
+    # Otter left open is already connected, so the first run would see no new connection.
+    adb(options.serial, "shell", "input", "keyevent", "KEYCODE_HOME")
+    time.sleep(options.pause)
     runs = []
     for number in range(1, options.runs + 1):
         # Other apps' logs stay; this run only reads lines stamped after this moment.
