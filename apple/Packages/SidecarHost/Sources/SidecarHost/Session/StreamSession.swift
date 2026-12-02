@@ -135,7 +135,8 @@ final class StreamSession {
         while !shouldStop {
             emit(state: .waiting, detail: L("Connect the USB cable and open Otter on the tablet"))
             do {
-                try runSession()
+                // Threads made with Thread have no autorelease pool that drains on its own.
+                try autoreleasepool { try runSession() }
             } catch {
                 if !shouldStop {
                     fputs("SubMonitor: session error: \(error)\n", stderr)
@@ -143,7 +144,7 @@ final class StreamSession {
                     requiresUserAction = CaptureError.requiresUserAction(error)
                 }
             }
-            teardown()
+            autoreleasepool { teardown() }
             if requiresUserAction { break }
             if !shouldStop {
                 Thread.sleep(forTimeInterval: 1)
@@ -456,10 +457,12 @@ final class StreamSession {
                         from: input, isCancelled: { self.shouldStop || self.transportBroken }
                     )
                 else { break }
-                if type == .touch, let touch = TouchMessage(data: body) {
-                    injector.handle(touch)
-                } else if type == .gesture, let gesture = GestureMessage(data: body) {
-                    injector.handle(gesture)
+                autoreleasepool {
+                    if type == .touch, let touch = TouchMessage(data: body) {
+                        injector.handle(touch)
+                    } else if type == .gesture, let gesture = GestureMessage(data: body) {
+                        injector.handle(gesture)
+                    }
                 }
             }
             injector.cancel()
