@@ -61,8 +61,8 @@ CI 서명에 필요한 저장소 Secrets:
 
 | 항목 | 상태 | 내용 |
 | --- | --- | --- |
-| 가로 고정 | ⚠️ | `screenOrientation="landscape"`. Android 16 큰 화면에서는 무시되므로 세로·분할 화면 동작 실기 확인 필요 |
-| 다중 창·크기 변경 | ❓ | `configChanges`에 `smallestScreenSize|screenLayout` 없음 → 다중 창 크기 변경 시 Activity 재생성·재연결 가능 |
+| 방향·세로 모드 | ✅ | 가로 고정(`screenOrientation="landscape"`) 제거. 대기 중 자유 회전, 연결 시 방향 고정(`SCREEN_ORIENTATION_LOCKED`). Mac 실기(태블릿 TB710FU, 스마트폰 Galaxy A17) 확인 완료 |
+| 다중 창·크기 변경 | ❓ | `configChanges`에 `orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden` 적용 완료. 분할 화면·자유 창 크기 변경 실기 확인 필요 |
 | 스타일러스 | ✅ | 필압·기울기·호버·지우개 전송, 로컬 잉크 미리보기 |
 | 키보드·마우스 | ❓ | 태블릿에 연결한 외부 입력 장치 동작 미확인 |
 
@@ -71,7 +71,7 @@ CI 서명에 필요한 저장소 Secrets:
 | 항목 | 상태 | 내용 |
 | --- | --- | --- |
 | 충돌 보고 | ❓ | 외부 충돌 보고 SDK 없음(로컬 우선 원칙과 일치). Play Console의 Android vitals에 의존 |
-| 진단 | ⚠️ | 사용자가 로그를 내보낼 방법 없음. 로컬 진단 내보내기(공유 시트) 제안 |
+| 진단 | ✅ | Android 설정 화면에서 최근 연결 기록(200줄) 공유 시트로 내보내기, 데스크톱 호스트 진단 복사 지원(외부 자동 전송 없음) |
 
 ## 심사자 안내 초안
 
@@ -85,6 +85,6 @@ CI 서명에 필요한 저장소 Secrets:
 
 | 플랫폼 | 상태 | 내용 |
 | --- | --- | --- |
-| macOS | ⚠️ | 임시 서명 번들. 일반 배포에는 Developer ID 서명·공증 필요. 비공개 CGVirtualDisplay API 사용으로 Mac App Store 불가 |
+| macOS | ⚠️ | 임시 서명 번들. Play 심사자용 설치 링크·일반 배포에는 Developer ID 서명·공증 DMG 필요(v1.0 P0). 비공개 CGVirtualDisplay API 사용으로 Mac App Store 불가 |
 | Windows | ⚠️ | Python·FFmpeg·adb 별도 설치 필요. 설치 프로그램·서명 없음 |
 | Ubuntu | ✅ | `.deb` 패키지 생성(CI) |
