@@ -3,8 +3,9 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from otter_sidecar.adb import ESTABLISHED, AdbConnection, SetupRequired, is_usb, receiver
+from otter_sidecar.domain.errors import SetupRequired
 from otter_sidecar.i18n import _
+from otter_sidecar.transport.adb import ESTABLISHED, AdbConnection, is_usb, receiver
 
 WIRELESS = "adb-HA1B2C3-AbCdEf._adb-tls-connect._tcp device product:x model:y transport_id:3"
 TCP_HEADER = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
@@ -56,8 +57,8 @@ class ReceiverTests(unittest.TestCase):
         )
         self.assertEqual(receiver(listing), "otter")
 
-    @patch("otter_sidecar.adb.executable", return_value="adb-test")
-    @patch("otter_sidecar.adb.run")
+    @patch("otter_sidecar.transport.adb.executable", return_value="adb-test")
+    @patch("otter_sidecar.transport.adb.run_command")
     def test_impostor_gets_no_forward(self, run, _executable):
         impostor = OTTER_LISTENING.replace("uid:10251", "uid:10999")
         run.side_effect = [
@@ -70,7 +71,7 @@ class ReceiverTests(unittest.TestCase):
             messages.append(message)
             stop.set()
 
-        with patch("otter_sidecar.adb.sys.platform", "linux"):
+        with patch("otter_sidecar.transport.adb.sys.platform", "linux"):
             self.assertRaises(InterruptedError, AdbConnection().connect, stop, emit)
         self.assertEqual(run.call_count, 2)
         self.assertEqual(
@@ -107,8 +108,8 @@ class SessionOwnerTests(unittest.TestCase):
         # adbd's socket has 27183 as its remote port, so it never counts.
         self.assertIsNone(receiver(OTTER_LISTENING, ESTABLISHED))
 
-    @patch("otter_sidecar.adb.executable", return_value="adb-test")
-    @patch("otter_sidecar.adb.run")
+    @patch("otter_sidecar.transport.adb.executable", return_value="adb-test")
+    @patch("otter_sidecar.transport.adb.run_command")
     def test_verify(self, run, _executable):
         connection = AdbConnection("HA1")
         run.return_value = SimpleNamespace(stdout=session(10251))
@@ -140,11 +141,11 @@ class DeviceChoiceTests(unittest.TestCase):
             if len(seen) == rounds:
                 stop.set()
 
-        with patch("otter_sidecar.adb.sys.platform", "linux"):
+        with patch("otter_sidecar.transport.adb.sys.platform", "linux"):
             self.assertRaises(InterruptedError, connection.connect, stop, emit)
 
-    @patch("otter_sidecar.adb.executable", return_value="adb-test")
-    @patch("otter_sidecar.adb.run")
+    @patch("otter_sidecar.transport.adb.executable", return_value="adb-test")
+    @patch("otter_sidecar.transport.adb.run_command")
     def test_automatic_choice_follows_a_swapped_tablet(self, run, _executable):
         self._waiting_listings(run, ["A", "B", "B"])
         connection = AdbConnection()
@@ -153,8 +154,8 @@ class DeviceChoiceTests(unittest.TestCase):
         queried = [c.args[0][2] for c in run.call_args_list if c.args[0][1] == "-s"]
         self.assertEqual(queried, ["A", "B", "B"])
 
-    @patch("otter_sidecar.adb.executable", return_value="adb-test")
-    @patch("otter_sidecar.adb.run")
+    @patch("otter_sidecar.transport.adb.executable", return_value="adb-test")
+    @patch("otter_sidecar.transport.adb.run_command")
     def test_a_chosen_serial_ignores_other_tablets(self, run, _executable):
         run.side_effect = [
             SimpleNamespace(stdout="List of devices attached\nB device usb:1-2\n")
@@ -166,29 +167,31 @@ class DeviceChoiceTests(unittest.TestCase):
 
 class UsbOnlyTests(unittest.TestCase):
     def test_usb_port_is_required_on_macos_and_linux(self):
-        with patch("otter_sidecar.adb.sys.platform", "darwin"):
+        with patch("otter_sidecar.transport.adb.sys.platform", "darwin"):
             self.assertTrue(is_usb("HA1 device usb:1-2 transport_id:10".split()))
             self.assertFalse(is_usb("HA1 device transport_id:10".split()))
             self.assertFalse(is_usb(WIRELESS.split()))
 
     def test_windows_rejects_wireless_names_without_a_usb_field(self):
-        with patch("otter_sidecar.adb.sys.platform", "win32"):
+        with patch("otter_sidecar.transport.adb.sys.platform", "win32"):
             self.assertTrue(is_usb("HA1 device product:x transport_id:10".split()))
             self.assertFalse(is_usb(WIRELESS.split()))
             self.assertFalse(is_usb("192.168.0.7:5555 device".split()))
             self.assertFalse(is_usb("emulator-5554 device".split()))
 
-    @patch("otter_sidecar.adb.executable", return_value="adb-test")
-    @patch("otter_sidecar.adb.run")
+    @patch("otter_sidecar.transport.adb.executable", return_value="adb-test")
+    @patch("otter_sidecar.transport.adb.run_command")
     def test_wireless_only_waits_instead_of_forwarding(self, run, _executable):
         run.return_value = SimpleNamespace(stdout="List of devices attached\n" + WIRELESS + "\n")
         stop = threading.Event()
-        self.assertRaises(InterruptedError, AdbConnection().connect, stop, lambda *_: stop.set())
+        self.assertRaises(
+            InterruptedError, AdbConnection().connect, stop, lambda *_args: stop.set()
+        )
         self.assertEqual(run.call_count, 1)
 
-    @patch("otter_sidecar.adb.executable", return_value="adb-test")
-    @patch("otter_sidecar.adb.socket.create_connection")
-    @patch("otter_sidecar.adb.run")
+    @patch("otter_sidecar.transport.adb.executable", return_value="adb-test")
+    @patch("otter_sidecar.transport.adb.socket.create_connection")
+    @patch("otter_sidecar.transport.adb.run_command")
     def test_usb_tablet_wins_over_its_wireless_twin(self, run, _connect, _executable):
         run.side_effect = [
             SimpleNamespace(
@@ -199,15 +202,15 @@ class UsbOnlyTests(unittest.TestCase):
             SimpleNamespace(stdout="40511\n"),
         ]
         connection = AdbConnection()
-        with patch("otter_sidecar.adb.sys.platform", "linux"):
-            connection.connect(threading.Event(), lambda *_: None)
+        with patch("otter_sidecar.transport.adb.sys.platform", "linux"):
+            connection.connect(threading.Event(), lambda *_args: None)
         self.assertEqual(connection.serial, "HA1")
 
 
 class AdbTests(unittest.TestCase):
-    @patch("otter_sidecar.adb.executable", return_value="adb-test")
-    @patch("otter_sidecar.adb.socket.create_connection")
-    @patch("otter_sidecar.adb.run")
+    @patch("otter_sidecar.transport.adb.executable", return_value="adb-test")
+    @patch("otter_sidecar.transport.adb.socket.create_connection")
+    @patch("otter_sidecar.transport.adb.run_command")
     def test_session_owns_only_its_dynamic_forward(self, run, connect, _executable):
         run.side_effect = [
             SimpleNamespace(
@@ -223,7 +226,7 @@ class AdbTests(unittest.TestCase):
             SimpleNamespace(stdout=""),
         ]
         connection = AdbConnection()
-        connection.connect(threading.Event(), lambda *_: None)
+        connection.connect(threading.Event(), lambda *_args: None)
         self.assertEqual(connection.serial, "USB123")
         forwards = [call.args[0][3:] for call in run.call_args_list if "forward" in call.args[0]]
         self.assertEqual(
@@ -241,26 +244,26 @@ class AdbTests(unittest.TestCase):
         )
         connect.assert_called_once_with(("127.0.0.1", 40511), timeout=2)
 
-    @patch("otter_sidecar.adb.executable", return_value="adb-test")
-    @patch("otter_sidecar.adb.run")
+    @patch("otter_sidecar.transport.adb.executable", return_value="adb-test")
+    @patch("otter_sidecar.transport.adb.run_command")
     def test_multiple_tablets_require_explicit_selection(self, run, _executable):
         run.return_value = SimpleNamespace(
             stdout="List of devices attached\nA device usb:1-1\nB device usb:1-2\n"
         )
         self.assertRaises(
-            SetupRequired, AdbConnection().connect, threading.Event(), lambda *_: None
+            SetupRequired, AdbConnection().connect, threading.Event(), lambda *_args: None
         )
         self.assertEqual(run.call_count, 1)
 
-    @patch("otter_sidecar.adb.executable", return_value="adb-test")
-    @patch("otter_sidecar.adb.run")
+    @patch("otter_sidecar.transport.adb.executable", return_value="adb-test")
+    @patch("otter_sidecar.transport.adb.run_command")
     def test_unauthorized_device_can_cancel_wait(self, run, _executable):
         run.return_value = SimpleNamespace(
             stdout="List of devices attached\nA unauthorized usb:1-1\n"
         )
         stop, messages = threading.Event(), []
 
-        def emit(state, message):
+        def emit(_state, message):
             messages.append(message)
             stop.set()
 

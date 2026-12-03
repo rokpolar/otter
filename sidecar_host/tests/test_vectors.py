@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from otter_sidecar import protocol as p
-from otter_sidecar.model import Options, Video
+from otter_sidecar.domain.model import Options, Video
 
 VECTORS = json.loads(
     (Path(__file__).resolve().parents[2] / "protocol/vectors/v1.json").read_text(encoding="utf-8")

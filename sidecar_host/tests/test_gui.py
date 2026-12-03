@@ -29,7 +29,7 @@ class GtkTests(unittest.TestCase):
         gi.require_version("Gtk", "4.0")
         gi.require_version("Adw", "1")
         from gi.repository import Adw, GLib
-        from otter.features.sidecar import SidecarPage
+        from otter.ui.sidecar_page import SidecarPage
 
         Adw.init()
         application = Adw.Application(application_id="com.rokpolar.otter.SidecarSmoke")

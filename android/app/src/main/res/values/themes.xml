@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.SubMonitor" parent="Theme.Material3.DayNight.NoActionBar">
+    <style name="Theme.Otter" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/bg_dark</item>
         <item name="colorPrimary">@color/accent</item>
         <item name="colorOnPrimary">@color/bg_dark</item>
@@ -17,7 +17,7 @@
     </style>
 
     <!-- Video screen: black window so the layout does not paint over the light background. -->
-    <style name="Theme.SubMonitor.Video">
+    <style name="Theme.Otter.Video">
         <item name="android:windowBackground">@android:color/black</item>
     </style>
 </resources>

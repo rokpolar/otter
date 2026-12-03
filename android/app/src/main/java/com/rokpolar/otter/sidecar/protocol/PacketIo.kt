@@ -1,0 +1,53 @@
+package com.rokpolar.otter.sidecar.protocol
+
+import java.io.DataInputStream
+import java.io.InputStream
+import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+
+object PacketType {
+    const val HELLO: Int = 0x01
+    const val CONFIG: Int = 0x02
+    const val FRAME: Int = 0x03
+    const val TOUCH: Int = 0x04
+    const val CAPS: Int = 0x10
+    const val GESTURE: Int = 0x11
+}
+
+/** A packet whose body lives in a reused buffer at [bodyOffset, bodyOffset + bodyLength). */
+class Packet(val type: Int, val buffer: ByteArray, val bodyOffset: Int, val bodyLength: Int)
+
+class ProtocolReader(input: InputStream) {
+    private val dataIn = DataInputStream(input)
+    // Reused across packets to avoid multi-MB/s allocation churn at 60 fps.
+    private var buffer = ByteArray(INITIAL_BUFFER_BYTES)
+
+    fun readPacket(): Packet? {
+        return try {
+            val length = Integer.reverseBytes(dataIn.readInt())
+            if (length <= 0 || length > MAX_PACKET_BYTES) return null
+            if (buffer.size < length) buffer = ByteArray(length)
+            dataIn.readFully(buffer, 0, length)
+            Packet(buffer[0].toInt() and 0xFF, buffer, 1, length - 1)
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    companion object {
+        private const val INITIAL_BUFFER_BYTES = 256 * 1024
+        const val MAX_PACKET_BYTES = 4 * 1024 * 1024
+    }
+}
+
+object ProtocolWriter {
+    fun writePacket(type: Int, body: ByteArray, output: OutputStream) {
+        val packet = ByteBuffer.allocate(5 + body.size).order(ByteOrder.LITTLE_ENDIAN)
+        packet.putInt(1 + body.size)
+        packet.put(type.toByte())
+        packet.put(body)
+        output.write(packet.array())
+        output.flush()
+    }
+}

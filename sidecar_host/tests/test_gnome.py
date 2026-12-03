@@ -3,26 +3,29 @@ import threading
 import time
 import unittest
 
-from otter_sidecar.model import Options, Video
+from otter_sidecar.domain.model import Options, Video
 
 
 @unittest.skipUnless(os.environ.get("OTTER_TEST_GNOME") == "1", "Headless GNOME integration")
 class GnomeTests(unittest.TestCase):
     def test_wayland_virtual_display_capture_input_and_removal(self):
-        from otter_sidecar.dbus import Bus
-        from otter_sidecar.gnome import Gnome
+        from otter_sidecar.backends.dbus import SessionBus
+        from otter_sidecar.backends.gnome import GnomeBackend
 
-        observer = Bus()
-        capture = Gnome(
+        observer = SessionBus()
+        capture = GnomeBackend(
             Options(mode="extend", position="left"),
             Video(1280, 800, 30, 8),
             threading.Event(),
-            lambda *_: None,
+            lambda *_args: None,
         )
 
         def state():
             return observer.call(
-                Gnome.DISPLAY, Gnome.DISPLAY_PATH, Gnome.DISPLAY, "GetCurrentState"
+                GnomeBackend.DISPLAY,
+                GnomeBackend.DISPLAY_PATH,
+                GnomeBackend.DISPLAY,
+                "GetCurrentState",
             )
 
         original = {m[0][0] for m in state()[1]}
@@ -58,13 +61,13 @@ class GnomeTests(unittest.TestCase):
             observer.close()
 
     def test_wayland_primary_mirror_without_remote_input(self):
-        from otter_sidecar.gnome import Gnome
+        from otter_sidecar.backends.gnome import GnomeBackend
 
-        capture = Gnome(
+        capture = GnomeBackend(
             Options(mode="mirror", input_enabled=False),
             Video(640, 640, 30, 8),
             threading.Event(),
-            lambda *_: None,
+            lambda *_args: None,
         )
         try:
             video = capture.prepare()
@@ -76,14 +79,14 @@ class GnomeTests(unittest.TestCase):
             capture.close()
 
     def test_system_stop_requires_explicit_restart(self):
-        from otter_sidecar.adb import SetupRequired
-        from otter_sidecar.gnome import Gnome
+        from otter_sidecar.backends.gnome import GnomeBackend
+        from otter_sidecar.domain.errors import SetupRequired
 
-        capture = Gnome(
+        capture = GnomeBackend(
             Options(mode="mirror", input_enabled=False),
             Video(640, 640, 30, 8),
             threading.Event(),
-            lambda *_: None,
+            lambda *_args: None,
         )
         try:
             capture.prepare()

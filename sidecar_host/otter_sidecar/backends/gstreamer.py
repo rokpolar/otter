@@ -1,0 +1,107 @@
+"""Reusable GStreamer H.264 capture/encode component composed by GNOME and X11 backends."""
+
+import threading
+import time
+from collections.abc import Callable, Iterator
+
+from ..domain.errors import SetupRequired
+from ..domain.model import Video
+from ..i18n import _
+from ..protocol.h264 import AnnexB
+
+REQUIRED_PLUGINS = ("videoconvert", "videoscale", "videorate", "x264enc", "h264parse", "appsink")
+
+
+class GStreamerCapture:
+    """Runs a GStreamer source -> x264enc -> appsink pipeline and yields Annex-B access units."""
+
+    def __init__(self, stop: threading.Event, session_closed: threading.Event | None = None):
+        self.stop = stop
+        self.session_closed = session_closed
+        self.pipeline = None
+        try:
+            import gi
+
+            gi.require_version("Gst", "1.0")
+            from gi.repository import Gst
+
+            self.Gst = Gst
+            Gst.init(None)
+        except (ImportError, ValueError) as error:
+            raise SetupRequired(
+                _("GStreamer and Python GObject are required. See the Ubuntu setup guide.")
+            ) from error
+        missing = [name for name in REQUIRED_PLUGINS if not Gst.ElementFactory.find(name)]
+        if missing:
+            raise SetupRequired(
+                _("GStreamer plugins are required: {plugins}").format(plugins=", ".join(missing))
+            )
+
+    def require_element(self, element_name: str, missing_message: str) -> None:
+        if not self.Gst.ElementFactory.find(element_name):
+            raise SetupRequired(missing_message)
+
+    def stream(
+        self,
+        source: str,
+        video: Video,
+        on_first_sample: Callable[[], None] | None = None,
+    ) -> Iterator[list[bytes]]:
+        Gst = self.Gst
+        pipeline_desc = (
+            source + " ! queue max-size-buffers=2 max-size-bytes=0 max-size-time=0 leaky=downstream"
+            " ! videoconvert ! videoscale ! videorate"
+            f" ! video/x-raw,format=I420,width={video.width},height={video.height},framerate={video.fps}/1"
+            f" ! x264enc tune=zerolatency speed-preset=ultrafast bitrate={video.bitrate * 1000}"
+            f" key-int-max={video.fps * 4} bframes=0 byte-stream=true aud=true"
+            " ! h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au"
+            " ! appsink name=video sync=false max-buffers=2 drop=false"
+        )
+        self.pipeline = Gst.parse_launch(pipeline_desc)
+        capture_source = self.pipeline.get_by_name("capture_source")
+        if capture_source and capture_source.find_property("keepalive-time"):
+            capture_source.set_property("keepalive-time", 1000)
+        if self.pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
+            raise RuntimeError(_("Couldn't start screen capture."))
+
+        sink = self.pipeline.get_by_name("video")
+        bus = self.pipeline.get_bus()
+        deadline = time.monotonic() + 15
+        first = True
+        while not self.stop.is_set():
+            if self.session_closed and self.session_closed.is_set():
+                raise SetupRequired(
+                    _("The system ended screen sharing. Press Resume to share again.")
+                )
+            message = bus.pop_filtered(Gst.MessageType.ERROR | Gst.MessageType.EOS)
+            if message:
+                if message.type == Gst.MessageType.ERROR:
+                    error, _debug = message.parse_error()
+                    raise RuntimeError(
+                        _("Screen capture stopped. {detail}").format(detail=error.message)
+                    )
+                raise SetupRequired(
+                    _("The system ended screen sharing. Press Resume to share again.")
+                )
+            sample = sink.emit("try-pull-sample", 100 * Gst.MSECOND)
+            if sample is None:
+                if first and time.monotonic() > deadline:
+                    raise TimeoutError(
+                        _("No first frame arrived. Check the screen-sharing settings and PipeWire.")
+                    )
+                continue
+            if self.stop.is_set():
+                break
+            if first:
+                first = False
+                if on_first_sample:
+                    on_first_sample()
+            buffer = sample.get_buffer()
+            # alignment=au: every sample contains exactly one complete access unit.
+            data = buffer.extract_dup(0, buffer.get_size())
+            for unit in AnnexB().feed(data, final=True):
+                yield unit
+
+    def interrupt(self) -> None:
+        if self.pipeline:
+            self.pipeline.set_state(self.Gst.State.NULL)

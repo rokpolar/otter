@@ -18,6 +18,8 @@ windows/**/obj/
 linux/build/
 *.pyc
 __pycache__/
+.ruff_cache/
+.pytest_cache/
 
 sidecar_host/*.egg-info/
 sidecar_host/build/

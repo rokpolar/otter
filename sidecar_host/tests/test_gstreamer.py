@@ -4,7 +4,7 @@ import threading
 import unittest
 
 from otter_sidecar import protocol
-from otter_sidecar.model import Options, Video
+from otter_sidecar.domain.model import Video
 
 
 class GStreamerTests(unittest.TestCase):
@@ -12,28 +12,23 @@ class GStreamerTests(unittest.TestCase):
         __import__("sys").platform.startswith("linux"), "GStreamer integration runs on Ubuntu"
     )
     def test_actual_encoded_access_units_config_and_decode(self):
-        from otter_sidecar.capture import Capture
+        from otter_sidecar.backends.gstreamer import GStreamerCapture
 
-        class Pattern(Capture):
-            def cancel_input(self):
-                pass
-
-        capture = Pattern(
-            Options(mode="mirror"), Video(640, 640, 30, 8), threading.Event(), lambda *_: None
-        )
+        video = Video(640, 640, 30, 8)
+        capture = GStreamerCapture(threading.Event())
         units = []
         try:
-            iterator = capture._capture("videotestsrc num-buffers=6 is-live=true pattern=ball")
+            iterator = capture.stream("videotestsrc num-buffers=6 is-live=true pattern=ball", video)
             for unit in iterator:
                 units.append(unit)
                 if len(units) == 3:
                     break
         finally:
-            capture.close()
+            capture.interrupt()
         self.assertEqual(len(units), 3)
         sps = next(n for n in units[0] if n[0] & 31 == 7)
         pps = next(n for n in units[0] if n[0] & 31 == 8)
-        self.assertEqual(protocol.config(sps, pps, capture.video)[4], protocol.CONFIG)
+        self.assertEqual(protocol.config(sps, pps, video)[4], protocol.CONFIG)
         self.assertEqual(protocol.frame(units[0], 0)[13], 1)
         Gst = capture.Gst
         pipeline = Gst.parse_launch(

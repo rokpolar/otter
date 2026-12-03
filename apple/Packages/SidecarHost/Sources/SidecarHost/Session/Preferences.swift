@@ -22,7 +22,7 @@ enum TransportMode: String, CaseIterable, Identifiable {
 }
 
 enum ResolutionChoice: String, CaseIterable, Identifiable {
-    /// The default: long side 1920 at the device's aspect ratio. Same rule as otter_sidecar/model.py.
+    /// The default: long side 1920 at the device's aspect ratio. Same rule as otter_sidecar/domain/model.py.
     case fit1920
     case followTablet
     case p1920
@@ -168,7 +168,7 @@ struct StreamPreferences {
     var displayScale: DisplayScale = .standard
 
     /// Scales both sides together, keeping the ratio and orientation, until the long side is
-    /// at most 3840 and the short side 640...2400. Same rule as otter_sidecar/model.py.
+    /// at most 3840 and the short side 640...2400. Same rule as otter_sidecar/domain/model.py.
     static func fitToEncoder(_ width: Double, _ height: Double) -> (Int, Int) {
         func even(_ value: Double) -> Int { max(2, Int(value.rounded()) & ~1) }
         let long = max(width, height, 1)

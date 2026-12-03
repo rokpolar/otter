@@ -1,15 +1,6 @@
 import Darwin
 import Foundation
 
-protocol StreamTransport: AnyObject {
-    func connect(timeout: TimeInterval) throws -> (InputStream, OutputStream)
-    /// Called after HELLO, before any screen or input: throws unless the app holding this
-    /// session is the one Otter expects.
-    func verifySession() throws
-    func close()
-    func usbLinkInfo() -> USBLinkInfo?
-}
-
 final class AdbTransport: StreamTransport {
     /// The tablet's StreamServer port. The Mac side asks adb for any free port (`tcp:0`), as the
     /// Python host does, so another program holding 27183 on the Mac cannot block the session.
@@ -125,10 +116,7 @@ final class AdbTransport: StreamTransport {
     static let listen = "0A"
     static let established = "01"
 
-    /// Who owns the Otter port's sockets in `state`, from the output of `receiverQuery`, with the
-    /// same rules as sidecar_host/otter_sidecar/adb.py. With `listen`: who accepts the next
-    /// connection. With `established`: who accepted the open ones. The kernel records each
-    /// socket's owner, so no app can claim another app's uid.
+    /// Who owns the Otter port's sockets in `state`, from the output of `receiverQuery`.
     static func receiver(_ listing: String, state: String = listen) -> Receiver? {
         var otter = Set<String>()
         var listeners = Set<String>()
@@ -165,9 +153,7 @@ final class AdbTransport: StreamTransport {
         return port
     }
 
-    /// Mac ports still forwarded to this tablet's Otter port, from `adb forward --list`. A host
-    /// that was killed or crashed never removed its forward, and only one session can use the
-    /// tablet, so these are left over and are removed before a new one is made.
+    /// Mac ports still forwarded to this tablet's Otter port, from `adb forward --list`.
     static func staleForwards(_ listing: String, serial: String) -> [Int] {
         listing.split(whereSeparator: \.isNewline).compactMap { line in
             let fields = line.split(separator: " ")
@@ -264,9 +250,8 @@ enum AdbLocator {
     }
 }
 
-/// Parses `adb devices -l` with the same rules as sidecar_host/otter_sidecar/adb.py: only devices
-/// in the `device` state on a USB port (`usb:` field) count. Wireless debugging (`ip:port` or an
-/// mDNS `._adb-tls-connect._tcp` name), network targets and emulators are ignored.
+/// Parses `adb devices -l` with the same rules as sidecar_host/otter_sidecar/transport/adb.py:
+/// only devices in the `device` state on a USB port (`usb:` field) count.
 struct AdbDeviceList {
     enum Selection: Equatable {
         case none
@@ -293,25 +278,6 @@ struct AdbDeviceList {
         case 0: return .none
         case 1: return .single(usbSerials[0])
         default: return .multiple
-        }
-    }
-}
-
-enum TransportError: Error, LocalizedError {
-    case deviceNotFound
-    case accessoryNotFound
-    case multipleDevices
-    case untrustedReceiver
-
-    var errorDescription: String? {
-        switch self {
-        case .deviceNotFound: return L("Couldn't find an Android tablet. Check that USB debugging is allowed.")
-        case .multipleDevices:
-            return L("More than one Android device is connected. Connect only the tablet you want to use.")
-        case .untrustedReceiver:
-            return L("Another app on the tablet is using Otter's connection. Close it, then open Otter's sidecar screen.")
-        case .accessoryNotFound:
-            return L("Couldn't find an Android tablet for AOA. Reconnect the cable. If the Mac asks whether to allow the accessory, choose Allow, then allow the tablet's USB accessory request.")
         }
     }
 }

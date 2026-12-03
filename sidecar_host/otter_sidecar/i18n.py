@@ -145,13 +145,25 @@ def detect_language(environ=os.environ):
     return "ko" if system.startswith(("ko", "korean")) else "en"
 
 
-_catalog = CATALOGS.get(detect_language(), {})
+class MessageCatalog:
+    """Active translation dictionary looked up by English source strings."""
+
+    def __init__(self, language: str):
+        self._entries = CATALOGS.get(language, {})
+
+    def set_language(self, language: str) -> None:
+        self._entries = CATALOGS.get(language, {})
+
+    def translate(self, text: str) -> str:
+        return self._entries.get(text, text)
 
 
-def set_language(language):
-    global _catalog
-    _catalog = CATALOGS.get(language, {})
+_active_catalog = MessageCatalog(detect_language())
 
 
-def _(text):
-    return _catalog.get(text, text)
+def set_language(language: str) -> None:
+    _active_catalog.set_language(language)
+
+
+def _(text: str) -> str:
+    return _active_catalog.translate(text)

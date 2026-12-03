@@ -4,10 +4,11 @@ import threading
 import time
 import unittest
 
-from otter_sidecar.adb import SetupRequired
-from otter_sidecar.model import Options
+from otter_sidecar.application.controller import HostController
+from otter_sidecar.domain.errors import SetupRequired
+from otter_sidecar.domain.model import Options
+from otter_sidecar.domain.ports import DisplayBackend, TransportConnection
 from otter_sidecar.protocol import CAPS, CONFIG, FRAME, GESTURE, HELLO, TOUCH, packet, read_packet
-from otter_sidecar.session import HostController
 
 
 class SessionTests(unittest.TestCase):
@@ -17,7 +18,7 @@ class SessionTests(unittest.TestCase):
         self.clients = []
         owner = self
 
-        class Connection:
+        class Connection(TransportConnection):
             def __init__(self, serial):
                 self.sock, self.peer = socket.socketpair()
                 self.sock.settimeout(0.05)
@@ -70,7 +71,7 @@ class SessionTests(unittest.TestCase):
                     self.thread.join(timeout=1)
                 owner.operations.append("connection-close")
 
-        class Backend:
+        class Backend(DisplayBackend):
             def __init__(self, options, video, stop, emit):
                 self.stop, self.video = stop, video
 

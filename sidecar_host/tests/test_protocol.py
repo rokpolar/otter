@@ -4,9 +4,9 @@ import threading
 import unittest
 
 from otter_sidecar import protocol as p
-from otter_sidecar.h264 import AnnexB
-from otter_sidecar.model import Options, Rect, Video, adjacent
-from otter_sidecar.x11 import outputs
+from otter_sidecar.backends.x11 import outputs
+from otter_sidecar.domain.model import Options, Rect, Video, adjacent
+from otter_sidecar.protocol.h264 import AnnexB
 
 
 class ProtocolTests(unittest.TestCase):
@@ -148,7 +148,7 @@ class SettingsTests(unittest.TestCase):
         self.assertEqual(row.restore_args()[2:4], ["--mode", "1920x1080"])
 
     def test_gnome_mirror_keeps_a_rotated_monitor_upright(self):
-        from otter_sidecar.gnome import oriented
+        from otter_sidecar.backends.gnome import oriented
 
         requested = Video(1920, 1200, 60, 20)
         for transform in (1, 3, 5, 7):

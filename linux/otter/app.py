@@ -6,7 +6,7 @@ gi.require_version("Adw", "1")
 gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gtk
 
-from .features.sidecar import SidecarPage
+from .ui.sidecar_page import SidecarPage
 
 
 class SidecarApplication(Adw.Application):

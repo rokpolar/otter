@@ -2,12 +2,22 @@ project('otter', version: '1.0.0')
 
 python = import('python').find_installation('python3')
 python.install_sources(
-  ['otter/__init__.py', 'otter/__main__.py', 'otter/app.py'],
-  pure: true, subdir: 'otter',
+  [
+    'otter/__init__.py',
+    'otter/__main__.py',
+    'otter/app.py',
+    'otter/settings.py',
+  ],
+  pure: true,
+  subdir: 'otter',
 )
 python.install_sources(
-  ['otter/features/__init__.py', 'otter/features/sidecar.py'],
-  pure: true, subdir: 'otter/features',
+  [
+    'otter/ui/__init__.py',
+    'otter/ui/sidecar_page.py',
+  ],
+  pure: true,
+  subdir: 'otter/ui',
 )
 
 conf = configuration_data()
@@ -28,26 +38,63 @@ install_data('data/otter.desktop', install_dir: get_option('datadir') / 'applica
 python.install_sources(
   [
     '../sidecar_host/otter_sidecar/__init__.py',
-    '../sidecar_host/otter_sidecar/model.py',
-    '../sidecar_host/otter_sidecar/protocol.py',
-    '../sidecar_host/otter_sidecar/h264.py',
     '../sidecar_host/otter_sidecar/i18n.py',
-    '../sidecar_host/otter_sidecar/scroll.py',
-    '../sidecar_host/otter_sidecar/diagnostics.py',
-    '../sidecar_host/otter_sidecar/adb.py',
-    '../sidecar_host/otter_sidecar/session.py',
-    '../sidecar_host/otter_sidecar/streaming.py',
-    '../sidecar_host/otter_sidecar/linux.py',
-    '../sidecar_host/otter_sidecar/dbus.py',
-    '../sidecar_host/otter_sidecar/capture.py',
-    '../sidecar_host/otter_sidecar/gnome.py',
-    '../sidecar_host/otter_sidecar/x11.py',
-    '../sidecar_host/otter_sidecar/windows.py',
-    '../sidecar_host/otter_sidecar/win32.py',
-    '../sidecar_host/otter_sidecar/ffmpeg.py',
+    '../sidecar_host/otter_sidecar/process.py',
     '../sidecar_host/otter_sidecar/cli.py',
   ],
   pure: true,
   subdir: 'otter_sidecar',
+)
+python.install_sources(
+  [
+    '../sidecar_host/otter_sidecar/domain/__init__.py',
+    '../sidecar_host/otter_sidecar/domain/errors.py',
+    '../sidecar_host/otter_sidecar/domain/model.py',
+    '../sidecar_host/otter_sidecar/domain/ports.py',
+  ],
+  pure: true,
+  subdir: 'otter_sidecar/domain',
+)
+python.install_sources(
+  [
+    '../sidecar_host/otter_sidecar/protocol/__init__.py',
+    '../sidecar_host/otter_sidecar/protocol/packets.py',
+    '../sidecar_host/otter_sidecar/protocol/h264.py',
+  ],
+  pure: true,
+  subdir: 'otter_sidecar/protocol',
+)
+python.install_sources(
+  [
+    '../sidecar_host/otter_sidecar/transport/__init__.py',
+    '../sidecar_host/otter_sidecar/transport/adb.py',
+  ],
+  pure: true,
+  subdir: 'otter_sidecar/transport',
+)
+python.install_sources(
+  [
+    '../sidecar_host/otter_sidecar/backends/__init__.py',
+    '../sidecar_host/otter_sidecar/backends/scroll.py',
+    '../sidecar_host/otter_sidecar/backends/gstreamer.py',
+    '../sidecar_host/otter_sidecar/backends/ffmpeg.py',
+    '../sidecar_host/otter_sidecar/backends/dbus.py',
+    '../sidecar_host/otter_sidecar/backends/gnome.py',
+    '../sidecar_host/otter_sidecar/backends/x11.py',
+    '../sidecar_host/otter_sidecar/backends/win32.py',
+    '../sidecar_host/otter_sidecar/backends/windows.py',
+  ],
+  pure: true,
+  subdir: 'otter_sidecar/backends',
+)
+python.install_sources(
+  [
+    '../sidecar_host/otter_sidecar/application/__init__.py',
+    '../sidecar_host/otter_sidecar/application/diagnostics.py',
+    '../sidecar_host/otter_sidecar/application/streaming.py',
+    '../sidecar_host/otter_sidecar/application/controller.py',
+  ],
+  pure: true,
+  subdir: 'otter_sidecar/application',
 )
 install_data('../docs/SIDECAR-HOSTS.md', install_dir: get_option('datadir') / 'doc' / 'otter')

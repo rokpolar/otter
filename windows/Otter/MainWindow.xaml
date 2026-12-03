@@ -1,6 +1,6 @@
 <Window x:Class="Otter.MainWindow" Title="Otter" Width="740" Height="760"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:sidecar="clr-namespace:Otter.Features.Sidecar;assembly=Otter.Features.Sidecar">
+        xmlns:sidecar="clr-namespace:Otter.Sidecar.Views;assembly=Otter.Sidecar">
     <sidecar:SidecarView x:Name="Sidecar"/>
 </Window>
