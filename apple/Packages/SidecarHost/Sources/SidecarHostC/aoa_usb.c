@@ -160,11 +160,15 @@ static int getDeviceIds(io_service_t service, UInt16 *vid, UInt16 *pid) {
     return ok;
 }
 
+/// Opens the accessory interface and finds its bulk pipes. macOS reports pipe properties only
+/// for an open interface. Only the interface is opened: the adb server holds the device itself
+/// while USB debugging is on, and matching the AOA class/subclass (0xFF/0xFF) leaves the adb
+/// interface (0xFF/0x42) to it.
 static int openAccessoryInterface(IOUSBDeviceInterface **device, IOUSBInterfaceInterface182 ***ifaceOut,
                                   UInt8 *inPipe, UInt8 *outPipe) {
     IOUSBFindInterfaceRequest request;
-    request.bInterfaceClass = kIOUSBFindInterfaceDontCare;
-    request.bInterfaceSubClass = kIOUSBFindInterfaceDontCare;
+    request.bInterfaceClass = 0xFF;
+    request.bInterfaceSubClass = 0xFF;
     request.bInterfaceProtocol = kIOUSBFindInterfaceDontCare;
     request.bAlternateSetting = kIOUSBFindInterfaceDontCare;
 
@@ -173,24 +177,21 @@ static int openAccessoryInterface(IOUSBDeviceInterface **device, IOUSBInterfaceI
 
     io_service_t usbInterface;
     while ((usbInterface = IOIteratorNext(iterator))) {
-
         IOCFPlugInInterface **plugin = NULL;
         SInt32 score = 0;
         IOUSBInterfaceInterface182 **iface = NULL;
-        if (IOCreatePlugInInterfaceForService(usbInterface, kIOUSBInterfaceUserClientTypeID,
-                                              kIOCFPlugInInterfaceID, &plugin,
-                                              &score) != KERN_SUCCESS) {
-            IOObjectRelease(usbInterface);
-            continue;
-        }
+        kern_return_t kr = IOCreatePlugInInterfaceForService(
+            usbInterface, kIOUSBInterfaceUserClientTypeID, kIOCFPlugInInterfaceID, &plugin, &score);
         IOObjectRelease(usbInterface);
-
-        if ((*plugin)->QueryInterface(plugin, CFUUIDGetUUIDBytes(kIOUSBInterfaceInterfaceID182),
-                                      (LPVOID *)&iface) != 0) {
-            (*plugin)->Release(plugin);
+        if (kr != KERN_SUCCESS) continue;
+        HRESULT res = (*plugin)->QueryInterface(
+            plugin, CFUUIDGetUUIDBytes(kIOUSBInterfaceInterfaceID182), (LPVOID *)&iface);
+        (*plugin)->Release(plugin);
+        if (res != 0 || iface == NULL) continue;
+        if ((*iface)->USBInterfaceOpen(iface) != KERN_SUCCESS) {
+            (*iface)->Release(iface);
             continue;
         }
-        (*plugin)->Release(plugin);
 
         UInt8 numEndpoints = 0;
         (*iface)->GetNumEndpoints(iface, &numEndpoints);
@@ -205,20 +206,14 @@ static int openAccessoryInterface(IOUSBDeviceInterface **device, IOUSBInterfaceI
             else if (direction == kUSBOut) outP = ep;
         }
         if (inP && outP) {
-            if ((*device)->USBDeviceOpen(device) == KERN_SUCCESS) {
-                if ((*iface)->USBInterfaceOpen(iface) == KERN_SUCCESS) {
-                    *ifaceOut = iface;
-                    *inPipe = inP;
-                    *outPipe = outP;
-                    IOObjectRelease(iterator);
-                    return 1;
-                }
-                (*device)->USBDeviceClose(device);
-            }
-            (*iface)->Release(iface);
-        } else {
-            (*iface)->Release(iface);
+            *ifaceOut = iface;
+            *inPipe = inP;
+            *outPipe = outP;
+            IOObjectRelease(iterator);
+            return 1;
         }
+        (*iface)->USBInterfaceClose(iface);
+        (*iface)->Release(iface);
     }
     IOObjectRelease(iterator);
     return 0;
@@ -371,7 +366,6 @@ int aoa_usb_connect(int timeoutSeconds, const int *cancel) {
     if (ctx->interface && isCancelled(cancel)) {
         (*ctx->interface)->USBInterfaceClose(ctx->interface);
         (*ctx->interface)->Release(ctx->interface);
-        (*ctx->device)->USBDeviceClose(ctx->device);
         (*ctx->device)->Release(ctx->device);
         ctx->interface = NULL;
     }
@@ -384,7 +378,6 @@ int aoa_usb_connect(int timeoutSeconds, const int *cancel) {
     if (pipe(ctx->readFd) != 0) {
         (*ctx->interface)->USBInterfaceClose(ctx->interface);
         (*ctx->interface)->Release(ctx->interface);
-        (*ctx->device)->USBDeviceClose(ctx->device);
         (*ctx->device)->Release(ctx->device);
         free(ctx);
         return -1;
@@ -396,7 +389,6 @@ int aoa_usb_connect(int timeoutSeconds, const int *cancel) {
         close(ctx->readFd[0]); close(ctx->readFd[1]);
         (*ctx->interface)->USBInterfaceClose(ctx->interface);
         (*ctx->interface)->Release(ctx->interface);
-        (*ctx->device)->USBDeviceClose(ctx->device);
         (*ctx->device)->Release(ctx->device);
         free(ctx);
         return -1;
@@ -407,7 +399,6 @@ int aoa_usb_connect(int timeoutSeconds, const int *cancel) {
         close(ctx->readFd[0]); close(ctx->readFd[1]);
         (*ctx->interface)->USBInterfaceClose(ctx->interface);
         (*ctx->interface)->Release(ctx->interface);
-        (*ctx->device)->USBDeviceClose(ctx->device);
         (*ctx->device)->Release(ctx->device);
         free(ctx);
         return -1;
@@ -454,9 +445,6 @@ void aoa_usb_close(void) {
         (*ctx->interface)->USBInterfaceClose(ctx->interface);
         (*ctx->interface)->Release(ctx->interface);
     }
-    if (ctx->device) {
-        (*ctx->device)->USBDeviceClose(ctx->device);
-        (*ctx->device)->Release(ctx->device);
-    }
+    if (ctx->device) (*ctx->device)->Release(ctx->device);
     free(ctx);
 }

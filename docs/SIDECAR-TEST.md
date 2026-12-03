@@ -3,6 +3,23 @@
 Otter의 macOS 호스트와 Android 태블릿을 USB로 연결해 확인한 기록입니다.
 현재 빌드 및 설치 방법은 [Otter 안내](../README.md)를 참고하세요.
 
+## 2026-12-03 macOS AOA 연결(TB710FU)
+
+환경은 아래 v1.0 확인과 같고, USB 디버깅은 켠 상태(액세서리 + adb, 18D1:2D01)입니다.
+
+- Mac의 "액세서리 연결 허용"에 한 번 답한 뒤에는 다시 묻지 않고 장치를 바로 등록했습니다.
+- Android의 앱 선택 창에 이전 앱(MyApp)과 Otter가 함께 나옵니다. 둘 다 같은 액세서리 필터를 등록했기 때문입니다.
+- 호스트가 액세서리 인터페이스를 한 번도 열지 못하고 있었습니다. 원인은 두 가지였고, 둘 다 고쳤습니다.
+  - macOS는 열린 인터페이스에서만 엔드포인트 정보를 줍니다(열기 전에는 `kIOReturnNotOpen`). 호스트는 열기 전에 bulk 엔드포인트를 찾고 있었습니다.
+  - USB 디버깅이 켜져 있으면 adb 서버가 장치를 독점해 `USBDeviceOpen`이 `kIOReturnExclusiveAccess`로 실패합니다. 이제 액세서리 인터페이스(0xFF/0xFF)만 엽니다.
+- 고친 뒤 호스트는 인터페이스를 열고 HELLO를 기다리지만, HELLO가 도착하지 않습니다.
+  - 태블릿은 HELLO를 쓰고 응답 대기(`acc_read`)로 넘어갑니다.
+  - Mac은 양방향 모두 데이터를 주고받지 못합니다. 읽기와 쓰기가 모두 시간 초과입니다.
+- 원인으로 보이는 것: TB710FU의 액세서리 엔드포인트(0x81, 0x01)가 SuperSpeed 컴패니언 디스크립터에서 bulk streams를 광고합니다(`bmAttributes = 0x10`, 65536개). 같은 장치의 adb 엔드포인트는 `0x00`입니다.
+  - 구형 IOKit 읽기와 IOUSBHost 읽기(streams 끔)가 모두 실패했습니다. IOUSBHost로 streams를 켜고 stream 1–16에서 읽어도 데이터가 오지 않았습니다.
+  - 구형 IOKit의 `CreateStreams(pipe, 0)`은 성공을 돌려주지만 구성된 streams 수는 그대로입니다.
+- 다음 확인: USB 2.0 케이블이나 허브로 High Speed 연결(컴패니언 디스크립터 없음)에서 같은 절차를 시험합니다. 다른 Android 기기에서도 확인합니다.
+
 ## 2026-12-03 v1.0 실기 확인(P0-4 일부)
 
 환경: MacBook Air(M2) macOS 15.7.7, Lenovo TB710FU(Android 16, 3200×2000), ADB, 확장 1920×1200, 60fps, 18Mbps.
