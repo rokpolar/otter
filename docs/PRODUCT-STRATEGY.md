@@ -44,48 +44,56 @@ Otter는 **Android 태블릿을 USB 보조 디스플레이(사이드카)로 쓰�
 
 - 플랫폼별 코드는 지금처럼 캡처·인코딩·입력 주입·가상 디스플레이 백엔드에 가둡니다.
   Windows·Ubuntu는 이미 `sidecar_host`의 공통 세션 엔진을 공유하므로 새 추상화 계층은 만들지 않습니다.
-- **CAPS 패킷(0x10, 제안).** 호스트가 먼저 보내고 태블릿이 응답합니다. 필압 주입, 확장 가능 여부, 하드웨어 인코딩,
-  AOA 지원 여부를 교환해 태블릿이 "이 컴퓨터에서는 펜이 포인터로 동작합니다" 같은 안내를 보여 줄 수 있습니다.
-  2026-12-01 이전 macOS 호스트는 모르는 패킷에서 세션을 끊으므로 반드시 호스트 주도로 협상합니다.
+- **CAPS 패킷(0x10, 구현됨).** 호스트가 첫 `CONFIG` 직전에 보내고 태블릿이 마지막 연결의 지원 범위(확장, 입력, 필압, 기울기, 제스처)를 표시합니다.
+  태블릿 → 호스트 응답은 호스트가 태블릿 기능을 알아야 할 때 추가합니다.
 
 ## 5. 사용자 결정이 필요한 사항
 
-1. **라이선스.** 공개 배포 전 LICENSE 결정이 필요합니다.
+1. **라이선스.** 공개 오픈소스 배포 전 `LICENSE` 종류 결정이 필요합니다.
+2. **개인정보처리방침 URL.** Play 등록을 위한 공개 안내 URL 호스팅 위치 결정이 필요합니다.
+3. **macOS 공증 배포.** Apple Developer ID 서명·공증 DMG 배포 여부 결정이 필요합니다.
 
 ## 6. 우선순위 로드맵
 
 각 항목은 독립적으로 테스트·배포할 수 있는 단위입니다.
+v1.0은 **macOS + Android** 조합으로 먼저 검증·출시하고, Windows·Ubuntu 실기 검증과 배포 정리는 v1.1로 분리합니다.
 
-### P0 — 안정성·보안·핵심 호환성
+### P0 — v1.0(macOS + Android) 안정성·호환성·출시 기반
 
 | 항목 | 상태 |
 | --- | --- |
-| macOS가 알 수 없는 패킷에서 세션을 끊는 문제 | ✅ 완료 |
-| macOS ADB 단일 USB 기기 선택·`-s` 지정 | ✅ 완료 |
-| AOA 핸드셰이크의 제3자 URL 제거 | ✅ 완료 |
-| Android 릴리스 서명·AAB | ✅ 완료 |
-| 이름·식별자를 MyApp에서 Otter로 변경 | ✅ 완료 |
-| LICENSE·개인정보처리방침 결정 | 사용자 결정 |
-| Android 16 큰 화면 세로 방향 대응(HELLO에 실제 방향 반영, 회전 시 재협상) | 실기 확인 후 구현 |
-| 세 구현이 공유하는 프로토콜 테스트 벡터(`protocol/vectors/*.json`) | 다음 작업 |
+| macOS 미지원 패킷 스킵, 단일 USB 기기 선택·`-s`, 동적 ADB 포트, ADB 수신 앱 uid 이중 검증 | ✅ 완료 |
+| AOA 핸드셰이크의 제3자 URL 제거·Lenovo 대응 | ✅ 완료 |
+| Android 릴리스 서명·AAB·Lint 경고 정리·Otter 이름 변경 | ✅ 완료 |
+| 세 구현 공유 프로토콜 테스트 벡터(`protocol/vectors/v1.json`) | ✅ 완료 |
+| 세로 모드(연결 시 방향 고정)·`configChanges` 보강 | 🔄 Mac+태블릿/폰 완료, 다중 창 실기 확인 남음 |
+| CI `signed` 업로드 키 AAB 1회 생성·검증 | 🔄 Secrets 등록 대기 |
+| v1.0 실기 검증(macOS AOA·영어 UI·CAPS·제스처·장시간 안정성·잠자기 복귀) | 🔄 진행 중 |
+| `LICENSE`·개인정보처리방침 URL·앱 내 오픈소스 고지 | ⬜ 사용자 결정 |
+| macOS Developer ID 서명·공증 DMG·심사자 호스트 링크·시연 영상 | ⬜ 사용자 결정 |
 
-### P1 — 일관된 UX
+### P1 — 일관된 UX · 측정 기반 · v1.1 Multi-OS 준비
 
-1. CAPS 패킷(호스트 주도) + 각 플랫폼 테스트, 태블릿에 호스트 지원 범위 표시.
-2. 오류 문구를 문자열 리소스로 옮기고 한국어·영어 정리(이름은 Otter로 통일 완료).
-3. 온보딩: 연결 방식 자동 감지(AOA 가능 여부, adb 상태·`unauthorized`), 권한 요청 전 설명 화면.
-4. 태블릿별 설정 기억: 모드·배치·해상도를 기기 일련번호별로 저장하고 재연결 시 복원.
-5. Android 다중 창·크기 변경 시 재연결 없이 영상 비율만 다시 맞추기(`configChanges` 보강).
-6. 로컬 진단 내보내기(최근 세션 로그를 공유 시트로).
+| 항목 | 상태 |
+| --- | --- |
+| CAPS 패킷(호스트 주도) + 태블릿 지원 범위 표시 | ✅ 완료 |
+| 전 플랫폼 한국어·영어 다국어 및 오류 문구 리소스화 | ✅ 완료 |
+| 손가락 제스처(`0x11 GESTURE`: 탭·스크롤·관성·오른쪽 클릭) | ✅ 완료 |
+| 온보딩 안내(권한 설명·USB 디버깅) 및 로컬 진단 내보내기/복사 | ✅ 완료 |
+| 벤치마크 자동화(`scripts/bench/tablet.py`) 및 Mac·Android 실측·저지연 디코딩 | 🔄 Mac·Android 완료, 종단 간·Windows·Ubuntu 남음 |
+| v1.1 Multi-OS 실기 검증(Windows·Ubuntu) 및 데스크톱 호스트 릴리스 파이프라인 | ⬜ 대기 |
+| macOS 가상 디스플레이(`CGVirtualDisplay`) 실패 시 미러링 폴백·안내 | ⬜ 대기 |
+| Windows 설치 간소화(런타임·FFmpeg·adb 안내/패키징) | ⬜ 대기 |
+| 태블릿별 설정 기억·복원 | ⏸ 보류(AOA 기기 식별 제약) |
 
 ### P2 — 성능·플랫폼 격차 해소
 
-1. 벤치마크 하네스 자동화([BENCHMARKS.md](BENCHMARKS.md)).
-2. Windows·Ubuntu 하드웨어 인코딩(Media Foundation, VA-API/NVENC via GStreamer) — CPU 절감 측정 후 기본값 변경.
-3. Windows·Ubuntu AOA(libusb) — USB 디버깅 없는 연결.
-4. Windows·Ubuntu 펜 필압 주입(Windows Pointer Injection API, Linux uinput 태블릿 장치) — 권한 요구사항 검토 후.
-5. 적응형 비트레이트(전송 대기 시간 기반).
-6. Windows 설치 프로그램: Python 런타임·FFmpeg·adb 동봉 여부와 라이선스 검토.
+1. Windows·Ubuntu 하드웨어 인코딩(DXGI+Media Foundation/NVENC/QSV/AMF, VA-API/NVENC via GStreamer) — CPU 30% 이상 절감·지연 증가 없음 확인 후 기본값 변경.
+2. Windows·Ubuntu AOA(libusb) — USB 디버깅 없는 연결.
+3. Windows·Ubuntu 펜 필압·기울기·터치 주입(Windows Pointer Injection API, Linux uinput 태블릿 장치) — 권한 요구사항 검토 후.
+4. 적응형 비트레이트(전송 대기 시간 기반).
+5. HEVC 타당성 검토(CAPS 코덱 협상).
+6. 비-Qualcomm Android 디코더 지연·호환성 개선(MediaTek·Exynos·Tensor 실측 기반).
 
 ### P3 — 선택 기능
 
