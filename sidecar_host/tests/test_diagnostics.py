@@ -1,9 +1,9 @@
 import threading
 import unittest
 
-from otter_sidecar.diagnostics import EventLog, report
-from otter_sidecar.model import Options
-from otter_sidecar.session import HostController
+from otter_sidecar.application.controller import HostController
+from otter_sidecar.application.diagnostics import EventLog, report
+from otter_sidecar.domain.model import Options
 
 
 class DiagnosticsTests(unittest.TestCase):

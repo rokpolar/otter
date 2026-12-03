@@ -32,7 +32,7 @@ jobs:
           installed=$(find /tmp/otter-install -type f -path '*/otter/app.py' -print -quit)
           test -n "$installed"
           cd /tmp
-          PYTHONPATH="$(dirname "$(dirname "$installed")")" xvfb-run -a /usr/bin/python3 -c 'import otter.app, otter_sidecar.linux'
+          PYTHONPATH="$(dirname "$(dirname "$installed")")" xvfb-run -a /usr/bin/python3 -c 'import otter.app, otter_sidecar.backends'
       - name: GNOME Wayland virtual monitor and primary mirror
         run: dbus-run-session -- bash sidecar_host/tests/gnome-headless.sh
       - name: Build and install Debian package
@@ -40,7 +40,7 @@ jobs:
           linux/scripts/package-deb.sh /tmp/otter-deb
           sudo apt-get install -y /tmp/otter-deb/*.deb
           cd /tmp
-          xvfb-run -a /usr/bin/python3 -c 'import otter.app, otter_sidecar.linux'
+          xvfb-run -a /usr/bin/python3 -c 'import otter.app, otter_sidecar.backends'
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' || inputs.package
         with:

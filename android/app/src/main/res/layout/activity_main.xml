@@ -10,7 +10,7 @@
         android:layout_gravity="center" />
 
     <!-- Local "wet ink" preview, kept exactly aligned with surfaceView -->
-    <com.rokpolar.otter.sidecar.InkOverlayView
+    <com.rokpolar.otter.sidecar.ui.InkOverlayView
         android:id="@+id/inkOverlay"
         android:layout_width="match_parent"
         android:layout_height="match_parent"

@@ -13,7 +13,7 @@ final class MirrorFallbackTests: XCTestCase {
         var preferences = StreamPreferences(resolution: .fit1920, fps: .fps60, bitrate: .mbps18)
         preferences.mode = mode
         return StreamSession(
-            transportMode: "adb", preferences: preferences,
+            transportMode: .adb, preferences: preferences,
             onStateChange: { details($0.detail) }, onStopped: { _ in },
             makeVirtualDisplay: makeVirtualDisplay)
     }

@@ -69,8 +69,9 @@ final class AppState: ObservableObject {
     init() {
         Self.migrateLegacyDefaults()
         let defaults = UserDefaults.standard
-        let env = ProcessInfo.processInfo.environment["SUBMONITOR_TRANSPORT"]
-        if let env, let mode = TransportMode(rawValue: env.lowercased()) {
+        let env = ProcessInfo.processInfo.environment
+        let envTransport = env["OTTER_TRANSPORT"] ?? env["SUBMONITOR_TRANSPORT"]
+        if let envTransport, let mode = TransportMode(rawValue: envTransport.lowercased()) {
             transportMode = mode
         } else if let stored = defaults.string(forKey: Keys.transport),
             let mode = TransportMode(rawValue: stored)
@@ -89,7 +90,6 @@ final class AppState: ObservableObject {
             BitrateChoice(rawValue: defaults.string(forKey: Keys.bitrate) ?? "") ?? .followTablet
         displayMode =
             DisplayMode(rawValue: defaults.string(forKey: Keys.displayMode) ?? "") ?? .extend
-        // The property default ran before the legacy settings were copied.
         placement = TabletPlacement.load()
     }
 

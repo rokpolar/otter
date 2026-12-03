@@ -7,21 +7,34 @@ final class StreamSession {
     typealias VirtualDisplayFactory = (
         _ width: Int, _ height: Int, _ scale: DisplayScale, _ isCancelled: () -> Bool
     ) throws -> VirtualDisplay
-    private let transportMode: String
+
+    private let transportMode: TransportMode
     private let preferences: StreamPreferences
     private let onStateChange: (SessionSnapshot) -> Void
     private let onStopped: (Bool) -> Void
-    private var preparationStarted = ProcessInfo.processInfo.systemUptime
+    private let makeVirtualDisplay: VirtualDisplayFactory
+    private let gate = FrameTransmissionGate()
 
+    private var preparationStarted = ProcessInfo.processInfo.systemUptime
     private var transport: (any StreamTransport)?
     private var virtualDisplay: VirtualDisplay?
     private var capture: DisplayCapture?
     private var encoder: H264Encoder?
     private var workerThread: Thread?
+    private var usbLink: USBLinkInfo?
+    private var injector: InputInjector?
+
     private let lifecycleLock = NSLock()
     private var stopRequested = false
     private var connectionBroken = false
     private let touchReaderGroup = DispatchGroup()
+
+    private let displayLock = NSLock()
+    private var currentDisplayID: CGDirectDisplayID = 0
+
+    /// What this session shows: the preference, or mirror after the extended display failed.
+    private(set) var sessionMode: DisplayMode = .extend
+    private var mirrorFallback = false
 
     private var shouldStop: Bool {
         lifecycleLock.lock()
@@ -42,41 +55,18 @@ final class StreamSession {
         }
     }
 
-    // Stats
-    private var framesSent = 0
-    private var bytesSent = 0
-    private var usbLink: USBLinkInfo?
-    private var framesDropped = 0
-    /// Per stats window (writeLock): complete frames from ScreenCaptureKit, and frame write times.
-    private var framesCaptured = 0
-    private var windowDropped = 0
-    private var writeSeconds = 0.0
-    private var slowestWrite = 0.0
-    private var lastStatsTime = ProcessInfo.processInfo.systemUptime
-
-    // Backpressure: only one frame in flight on the wire
-    private let writeLock = NSLock()
-    private var writeStartedAt: TimeInterval?
-    private var needsCaptureRetry = false
-    private let displayLock = NSLock()
-    private var currentDisplayID: CGDirectDisplayID = 0
-    private var didSendFirstFrame = false
-    private var injector: InputInjector?
-    private let makeVirtualDisplay: VirtualDisplayFactory
-    /// What this session shows: the preference, or mirror after the extended display failed.
-    private(set) var sessionMode: DisplayMode = .extend
-    private var mirrorFallback = false
-
     init(
-        transportMode: String, preferences: StreamPreferences,
-        onStateChange: @escaping (SessionSnapshot) -> Void, onStopped: @escaping (Bool) -> Void,
+        transportMode: TransportMode,
+        preferences: StreamPreferences,
+        onStateChange: @escaping (SessionSnapshot) -> Void,
+        onStopped: @escaping (Bool) -> Void,
         makeVirtualDisplay: @escaping VirtualDisplayFactory = VirtualDisplay.create
     ) {
-        self.makeVirtualDisplay = makeVirtualDisplay
         self.transportMode = transportMode
         self.preferences = preferences
         self.onStateChange = onStateChange
         self.onStopped = onStopped
+        self.makeVirtualDisplay = makeVirtualDisplay
     }
 
     private func emit(
@@ -89,9 +79,6 @@ final class StreamSession {
         displayLock.lock()
         let displayID = currentDisplayID
         displayLock.unlock()
-        writeLock.lock()
-        let dropped = framesDropped
-        writeLock.unlock()
         onStateChange(
             SessionSnapshot(
                 state: state,
@@ -103,7 +90,7 @@ final class StreamSession {
                 measuredFps: measuredFps,
                 transferMbps: transferMbps,
                 usbLink: usbLink,
-                framesDropped: dropped,
+                framesDropped: gate.framesDropped,
                 displayID: displayID
             ))
     }
@@ -125,7 +112,7 @@ final class StreamSession {
         let thread = Thread { [weak self] in
             self?.runLoop()
         }
-        thread.name = "SubMonitorSession"
+        thread.name = "OtterSession"
         workerThread = thread
         thread.start()
     }
@@ -144,11 +131,10 @@ final class StreamSession {
         while !shouldStop {
             emit(state: .waiting, detail: L("Connect the USB cable and open Otter on the tablet"))
             do {
-                // Threads made with Thread have no autorelease pool that drains on its own.
                 try autoreleasepool { try runSession() }
             } catch {
                 if !shouldStop {
-                    fputs("SubMonitor: session error: \(error)\n", stderr)
+                    fputs("Otter: session error: \(error)\n", stderr)
                     emit(state: .error, detail: error.localizedDescription)
                     requiresUserAction = CaptureError.requiresUserAction(error)
                 }
@@ -167,11 +153,8 @@ final class StreamSession {
             throw CaptureError.permissionRequired
         }
         preparationStarted = ProcessInfo.processInfo.systemUptime
-        writeLock.lock()
-        didSendFirstFrame = false
-        framesSent = 0
-        framesDropped = 0
-        writeLock.unlock()
+        gate.resetForNewSession()
+
         let (input, output, hello) = try connectTablet()
         let (tabletWidth, tabletHeight) = (Int(hello.width), Int(hello.height))
         let resolved = preferences.resolve(
@@ -180,18 +163,16 @@ final class StreamSession {
             tabletFps: Int(hello.fps),
             tabletBitrate: Int(hello.bitrateMbps)
         )
-        let (width, height) = (resolved.width, resolved.height)
-        let fps = resolved.fps
-        let bitrateMbps = resolved.bitrate
 
-        var video: VideoSettings = (width, height, fps, bitrateMbps)
+        var video: VideoSettings = (
+            resolved.width, resolved.height, resolved.fps, resolved.bitrate
+        )
         let targetDisplayID = try prepareDisplay(video: &video)
         fputs(
-            "SubMonitor: \(sessionMode.rawValue) \(video.width)x\(video.height) @ \(video.fps) fps, \(video.bitrateMbps) Mbps (tablet offered \(tabletWidth)x\(tabletHeight))\n",
+            "Otter: \(sessionMode.rawValue) \(video.width)x\(video.height) @ \(video.fps) fps, \(video.bitrateMbps) Mbps (tablet offered \(tabletWidth)x\(tabletHeight))\n",
             stderr)
         guard !shouldStop else { throw CancellationError() }
 
-        // Tablet touches/pen strokes come back as TOUCH packets on the same connection.
         let inputInjector = InputInjector(targetDisplayID: targetDisplayID)
         injector = inputInjector
         transportBroken = false
@@ -205,12 +186,7 @@ final class StreamSession {
     }
 
     private func connectTablet() throws -> (InputStream, OutputStream, HelloMessage) {
-        let transport: any StreamTransport
-        if transportMode.lowercased() == "aoa" {
-            transport = AoaTransport()
-        } else {
-            transport = AdbTransport()
-        }
+        let transport = transportMode.makeTransport()
         lifecycleLock.lock()
         guard !stopRequested else {
             lifecycleLock.unlock()
@@ -220,13 +196,10 @@ final class StreamSession {
         lifecycleLock.unlock()
 
         emit(state: .waiting, detail: L("Connecting to the tablet…"))
-        // Keep these stream references for this session. Closing the transport
-        // must produce an I/O error, never a fatal getter on a cleared socket.
         let (input, output) = try transport.connect(timeout: 60)
         guard !shouldStop else { throw CancellationError() }
 
         emit(state: .connected, detail: L("Matching display settings with the tablet…"))
-        // Same limit as the Python host.
         let hello = try readHello(from: input, timeout: 6, isStopped: { self.shouldStop })
         guard !shouldStop else { throw CancellationError() }
         try transport.verifySession()
@@ -235,9 +208,7 @@ final class StreamSession {
         return (input, output, hello)
     }
 
-    /// Extend when the preference says so and macOS can make the display; otherwise mirror. A
-    /// failed extended display falls back to mirroring for this session instead of retrying
-    /// forever, so a macOS update that breaks the private CGVirtualDisplay API leaves Otter usable.
+    /// Extend when the preference says so and macOS can make the display; otherwise mirror.
     func prepareDisplay(video: inout VideoSettings) throws -> CGDirectDisplayID {
         sessionMode = preferences.mode
         mirrorFallback = false
@@ -246,7 +217,7 @@ final class StreamSession {
                 return try prepareExtendedDisplay(video: &video)
             } catch CaptureError.displayNotFound {
                 fputs(
-                    "SubMonitor: extended display unavailable (\(VirtualDisplay.isSupported ? "creation failed" : "CGVirtualDisplay missing")); mirroring this session\n",
+                    "Otter: extended display unavailable (\(VirtualDisplay.isSupported ? "creation failed" : "CGVirtualDisplay missing")); mirroring this session\n",
                     stderr)
                 virtualDisplay?.destroy()
                 virtualDisplay = nil
@@ -260,7 +231,6 @@ final class StreamSession {
         return prepareMirroredDisplay(video: &video)
     }
 
-    /// Mirror the Mac's main display: fit the requested box to its aspect ratio.
     private func prepareMirroredDisplay(video: inout VideoSettings) -> CGDirectDisplayID {
         let mainID = CGMainDisplayID()
         let mainBounds = CGDisplayBounds(mainID)
@@ -277,7 +247,9 @@ final class StreamSession {
         }
         emit(
             state: .connected,
-            detail: mirrorFallback ? L("Couldn't create the extended display. Mirroring the Mac's screen instead…") : L("Preparing the Mac screen…"),
+            detail: mirrorFallback
+                ? L("Couldn't create the extended display. Mirroring the Mac's screen instead…")
+                : L("Preparing the Mac screen…"),
             width: video.width, height: video.height, fps: video.fps, bitrateMbps: video.bitrateMbps)
         return mainID
     }
@@ -293,7 +265,6 @@ final class StreamSession {
         currentDisplayID = vd.displayID
         displayLock.unlock()
 
-        // Registration is asynchronous. Proceed as soon as the display is usable.
         let registrationDeadline = ProcessInfo.processInfo.systemUptime + 5
         while CGDisplayBounds(vd.displayID).width <= 1 || CGDisplayIsActive(vd.displayID) == 0 {
             guard !shouldStop else { throw CancellationError() }
@@ -307,7 +278,7 @@ final class StreamSession {
             state: .connected, detail: L("Positioning the extended display…"), width: width, height: height,
             fps: fps, bitrateMbps: bitrateMbps)
         if !DisplayArranger.place(virtualID: vd.displayID, placement: .load()) {
-            fputs("SubMonitor: could not restore tablet placement\n", stderr)
+            fputs("Otter: could not restore tablet placement\n", stderr)
         }
         return vd.displayID
     }
@@ -318,7 +289,6 @@ final class StreamSession {
             state: .connected, detail: L("Preparing video…"), width: width, height: height, fps: fps,
             bitrateMbps: bitrateMbps)
         var configDelivered = false
-        // Pressure and tilt reach apps only when macOS lets Otter post input events.
         let canInject = CGPreflightPostEventAccess()
         var flags: CapsMessage.Flags = canInject ? [.input, .pressure, .tilt, .gestures] : []
         if sessionMode == .extend { flags.insert(.extended) }
@@ -327,8 +297,7 @@ final class StreamSession {
         let enc = H264Encoder(
             width: width, height: height, fps: fps, bitrateMbps: bitrateMbps,
             onFailure: { [weak self] in self?.transportBroken = true }
-        ) {
-            [weak self] framePayload, isKeyframe in
+        ) { [weak self] framePayload, isKeyframe in
             guard let self, !self.shouldStop, !self.transportBroken else { return }
             if !configDelivered {
                 if let sets = self.encoder?.takeParameterSets(), isKeyframe {
@@ -340,7 +309,7 @@ final class StreamSession {
                         configDelivered = true
                     } catch {
                         self.transportBroken = true
-                        fputs("SubMonitor: CONFIG send failed: \(error)\n", stderr)
+                        fputs("Otter: CONFIG send failed: \(error)\n", stderr)
                     }
                 }
             }
@@ -355,25 +324,10 @@ final class StreamSession {
     private func makeCapture(displayID: CGDirectDisplayID, video: VideoSettings) -> DisplayCapture {
         DisplayCapture(displayID: displayID, width: video.width, height: video.height, fps: video.fps) {
             [weak self] pixelBuffer, pts, retry in
-            // Encoding the first frame produces the SPS/PPS needed for CONFIG.
-            // Waiting for CONFIG here would prevent encoding from ever starting.
             guard let self, !self.shouldStop, !self.transportBroken else { return true }
-            if !retry {
-                self.writeLock.lock()
-                self.framesCaptured += 1
-                self.writeLock.unlock()
-            }
+            self.gate.recordCapturedSample(isRetry: retry)
             return self.encoder?.encode(pixelBuffer: pixelBuffer, pts: pts) { [weak self] in
-                guard let self else { return false }
-                self.writeLock.lock()
-                defer { self.writeLock.unlock() }
-                guard self.writeStartedAt != nil else { return true }
-                if self.needsCaptureRetry {
-                    self.framesDropped += 1
-                    self.windowDropped += 1
-                }
-                self.needsCaptureRetry = true
-                return false
+                self?.gate.canAcceptCaptureFrame() ?? false
             } ?? true
         }
     }
@@ -390,7 +344,7 @@ final class StreamSession {
             do {
                 try await cap.start()
             } catch {
-                fputs("SubMonitor: capture start failed: \(error)\n", stderr)
+                fputs("Otter: capture start failed: \(error)\n", stderr)
                 captureError = error
             }
         }
@@ -416,64 +370,49 @@ final class StreamSession {
             fps: fps, bitrateMbps: bitrateMbps)
         let firstFrameDeadline = ProcessInfo.processInfo.systemUptime + 10
         var announcedStreaming = false
-        lastStatsTime = ProcessInfo.processInfo.systemUptime
+        gate.startStreamingClock()
 
-        // Block until transport fails or stop requested
         while !shouldStop && !transportBroken {
             Thread.sleep(forTimeInterval: 0.25)
             try capture?.checkForFailure()
             if input.streamStatus == .error || input.streamStatus == .closed {
                 break
             }
-            writeLock.lock()
-            let hasFirstFrame = didSendFirstFrame
-            let now = ProcessInfo.processInfo.systemUptime
-            let stalledWrite = writeStartedAt.map { now - $0 > 10 } ?? false
-            let elapsed = max(now - lastStatsTime, 0.001)
-            let measured = Int(Double(framesSent) / elapsed)
-            let transferMbps = Double(bytesSent) * 8 / elapsed / 1_000_000
-            let publish = hasFirstFrame && (!announcedStreaming || elapsed >= 2)
-            if publish {
-                // Where frames go missing: capture rate, frames skipped while a write was still
-                // running, and how long writes into the adb/AOA stream take.
+            switch gate.poll(
+                firstFrameDeadline: firstFrameDeadline,
+                announcedStreaming: announcedStreaming
+            ) {
+            case .stalled:
+                throw CaptureError.videoStalled
+            case .waitingForFirstFrame(let timedOut):
+                if timedOut { throw CaptureError.videoStalled }
+            case .idle:
+                break
+            case .report(let report):
                 fputs(
                     String(
                         format: "Sidecar stats %.1fs: captured %d, sent %d, skipped %d, write avg %.1f ms max %.1f ms\n",
-                        elapsed, framesCaptured, framesSent, windowDropped,
-                        framesSent > 0 ? writeSeconds * 1000 / Double(framesSent) : 0, slowestWrite * 1000),
+                        report.elapsed, report.captured, report.sent, report.skipped,
+                        report.avgWriteMs, report.maxWriteMs),
                     stderr)
-                framesSent = 0
-                bytesSent = 0
-                framesCaptured = 0
-                windowDropped = 0
-                writeSeconds = 0
-                slowestWrite = 0
-            }
-            writeLock.unlock()
-            if stalledWrite || (!hasFirstFrame && now >= firstFrameDeadline) {
-                throw CaptureError.videoStalled
-            }
-            if publish {
                 announcedStreaming = true
                 emit(
                     state: .streaming,
                     detail: mirrorFallback
-                        ? L("Mirroring (couldn't create the extended display)") + " · \(width)×\(height) · \(measured) fps"
-                        : "\(width)×\(height) · \(measured) fps",
+                        ? L("Mirroring (couldn't create the extended display)") + " · \(width)×\(height) · \(report.measuredFps) fps"
+                        : "\(width)×\(height) · \(report.measuredFps) fps",
                     width: width,
                     height: height,
                     fps: fps,
                     bitrateMbps: bitrateMbps,
-                    measuredFps: measured,
-                    transferMbps: transferMbps
+                    measuredFps: report.measuredFps,
+                    transferMbps: report.transferMbps
                 )
-                lastStatsTime = now
             }
         }
     }
 
-    /// Reads tablet→Mac packets (TOUCH) until the stream breaks. Doubles as fast
-    /// disconnect detection: a failed read ends the session immediately.
+    /// Reads tablet -> Mac packets (TOUCH/GESTURE) until the stream breaks.
     private func startTouchReader(input: InputStream, injector: InputInjector) {
         touchReaderGroup.enter()
         let thread = Thread { [weak self] in
@@ -496,45 +435,26 @@ final class StreamSession {
             injector.cancel()
             self.transportBroken = true
         }
-        thread.name = "SubMonitorTouchReader"
+        thread.name = "OtterTouchReader"
         thread.start()
     }
 
     private func sendFrame(payload: Data, output: OutputStream, capture: DisplayCapture) {
-        writeLock.lock()
-        if writeStartedAt != nil {
-            framesDropped += 1
-            windowDropped += 1
-            writeLock.unlock()
-            return
-        }
-        let started = ProcessInfo.processInfo.systemUptime
-        writeStartedAt = started
-        writeLock.unlock()
+        guard let started = gate.beginWrite() else { return }
 
         do {
             try writePacket(payload: payload, to: output)
-            writeLock.lock()
-            let firstFrame = !didSendFirstFrame
-            didSendFirstFrame = true
-            framesSent += 1
-            bytesSent += payload.count + 4
-            let took = ProcessInfo.processInfo.systemUptime - started
-            writeSeconds += took
-            slowestWrite = max(slowestWrite, took)
-            writeLock.unlock()
-            if firstFrame { logPreparation("first video frame sent") }
+            let isFirstFrame = gate.recordWriteSuccess(
+                wireBytes: payload.count + 4, startedAt: started)
+            if isFirstFrame { logPreparation("first video frame sent") }
         } catch {
             transportBroken = true
-            fputs("SubMonitor: frame send failed: \(error)\n", stderr)
+            fputs("Otter: frame send failed: \(error)\n", stderr)
         }
 
-        writeLock.lock()
-        writeStartedAt = nil
-        let retry = needsCaptureRetry
-        needsCaptureRetry = false
-        writeLock.unlock()
-        if retry { capture.retryPendingFrame() }
+        if gate.finishWrite() {
+            capture.retryPendingFrame()
+        }
     }
 
     private func teardown() {
@@ -548,10 +468,7 @@ final class StreamSession {
         touchReaderGroup.wait()
         injector?.cancel()
         injector = nil
-        writeLock.lock()
-        writeStartedAt = nil
-        needsCaptureRetry = false
-        writeLock.unlock()
+        gate.clearInFlightState()
 
         let cap = capture
         capture = nil
@@ -578,5 +495,4 @@ final class StreamSession {
                 format: "Sidecar cleanup: %.3fs\n",
                 ProcessInfo.processInfo.systemUptime - cleanupStarted), stderr)
     }
-
 }

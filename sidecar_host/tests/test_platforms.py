@@ -7,7 +7,7 @@ import threading
 import unittest
 from pathlib import Path
 
-from otter_sidecar.model import Options, Video
+from otter_sidecar.domain.model import Options, Video
 
 
 class RuntimeTests(unittest.TestCase):
@@ -27,7 +27,7 @@ class RuntimeTests(unittest.TestCase):
 
     @unittest.skipUnless(os.name == "nt", "Windows ABI sizes")
     def test_windows_native_structure_layout(self):
-        from otter_sidecar.win32 import DEVICE, DEVMODE, INPUT
+        from otter_sidecar.backends.win32 import DEVICE, DEVMODE, INPUT
 
         self.assertEqual(ctypes.sizeof(DEVMODE), 220)
         self.assertEqual(ctypes.sizeof(DEVICE), 840)
@@ -37,14 +37,13 @@ class RuntimeTests(unittest.TestCase):
         sys.platform.startswith("linux") and os.environ.get("DISPLAY"), "Xvfb integration"
     )
     def test_x11_capture_mirror_and_input_cleanup(self):
-        from otter_sidecar.x11 import X11
-
-        capture = X11(
-            Options(mode="mirror"), Video(640, 640, 30, 8), threading.Event(), lambda *_: None
-        )
         from otter_sidecar import protocol as p
+        from otter_sidecar.backends.x11 import X11Backend
         from otter_sidecar.protocol import Touch
 
+        capture = X11Backend(
+            Options(mode="mirror"), Video(640, 640, 30, 8), threading.Event(), lambda *_args: None
+        )
         try:
             video = capture.prepare()
             self.assertGreater(video.width, 0)
@@ -64,8 +63,12 @@ class RuntimeTests(unittest.TestCase):
 
 
 class PackagingTests(unittest.TestCase):
-    def test_ubuntu_package_installs_every_host_module(self):
+    def test_ubuntu_package_installs_every_host_and_shell_module(self):
         root = Path(__file__).resolve().parents[2]
         meson = (root / "linux/meson.build").read_text(encoding="utf-8")
-        for module in sorted((root / "sidecar_host/otter_sidecar").glob("*.py")):
-            self.assertIn(f"'../sidecar_host/otter_sidecar/{module.name}'", meson, module.name)
+        for module in sorted((root / "sidecar_host/otter_sidecar").rglob("*.py")):
+            rel = module.relative_to(root / "sidecar_host").as_posix()
+            self.assertIn(f"'../sidecar_host/{rel}'", meson, rel)
+        for module in sorted((root / "linux/otter").rglob("*.py")):
+            rel = module.relative_to(root / "linux").as_posix()
+            self.assertIn(f"'{rel}'", meson, rel)

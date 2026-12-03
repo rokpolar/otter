@@ -5,8 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
-import android.content.res.Configuration
 import android.content.res.ColorStateList
+import android.content.res.Configuration
 import android.graphics.drawable.GradientDrawable
 import android.hardware.usb.UsbAccessory
 import android.hardware.usb.UsbManager
@@ -25,6 +25,14 @@ import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import com.google.android.material.button.MaterialButton
+import com.rokpolar.otter.sidecar.input.SurfaceInput
+import com.rokpolar.otter.sidecar.protocol.HostCaps
+import com.rokpolar.otter.sidecar.session.SessionController
+import com.rokpolar.otter.sidecar.session.StreamStats
+import com.rokpolar.otter.sidecar.settings.AppSettings
+import com.rokpolar.otter.sidecar.ui.InkOverlayView
+import com.rokpolar.otter.sidecar.ui.SettingsActivity
+import com.rokpolar.otter.sidecar.ui.lastConnectionLabel
 
 class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionController.Host {
     private lateinit var surfaceView: SurfaceView
@@ -133,7 +141,8 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         statsText = findViewById(R.id.statsText)
         hostText = findViewById(R.id.hostText)
         updateHostLabel()
-        surfaceInput = SurfaceInput(this, surfaceView, inkOverlay, settings) { sessions.touchSender }
+        surfaceInput =
+            SurfaceInput(this, surfaceView, inkOverlay, settings) { sessions.touchSender }
         surfaceView.holder.addCallback(this)
 
         findViewById<MaterialButton>(R.id.settingsButton).setOnClickListener {
@@ -164,7 +173,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        // The size the next connection will ask for turns with the screen.
         updateConfigLabel()
     }
 
@@ -193,7 +201,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         sessions.stop()
     }
 
-    // Reconnect after surface loss instead of retaining a second copy of video frames.
     private fun startWhenReady() {
         if (!ready) return
         if (intent?.action == UsbManager.ACTION_USB_ACCESSORY_ATTACHED) {
@@ -201,7 +208,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
             intent = Intent(this, MainActivity::class.java)
             openAccessory(accessoryIntent)
         } else if (!sessions.connectionRequested) {
-            // An AOA accessory can remain attached while this screen is in the background.
             val attached = (getSystemService(USB_SERVICE) as UsbManager).accessoryList?.firstOrNull()
             sessions.open(attached)
         }
@@ -273,7 +279,6 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
             metrics.heightPixels = bounds.height()
             metrics.densityDpi = resources.configuration.densityDpi
         } else {
-            // Android 10 has no window metrics; the full screen is the common case there.
             @Suppress("DEPRECATION") windowManager.defaultDisplay.getRealMetrics(metrics)
         }
         return metrics

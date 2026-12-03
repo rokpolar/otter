@@ -1,5 +1,7 @@
 using System.IO;
 using System.Windows;
+using Otter.Infrastructure;
+using Otter.Sidecar.Localization;
 
 namespace Otter;
 
@@ -15,7 +17,7 @@ public partial class App : Application
             try { await DesktopInstance.SendAsync("open"); }
             catch (Exception error) when (error is IOException or OperationCanceledException or UnauthorizedAccessException)
             {
-                MessageBox.Show(Otter.Features.Sidecar.Strings.Get("Str.CannotOpenRunningWindow"), "Otter");
+                MessageBox.Show(Strings.Get("Str.CannotOpenRunningWindow"), "Otter");
             }
             Shutdown();
             return;

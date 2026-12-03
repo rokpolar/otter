@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>Otter.Sidecar</AssemblyName>
+    <RootNamespace>Otter.Sidecar</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Content Include="..\..\sidecar_host\otter_sidecar\**\*.py">
+      <Link>SidecarRuntime\otter_sidecar\%(RecursiveDir)%(Filename)%(Extension)</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="..\..\sidecar_host\sidecar_launcher.py">
+      <Link>SidecarRuntime\sidecar_launcher.py</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="..\..\docs\SIDECAR-HOSTS.md">
+      <Link>SidecarRuntime\SIDECAR-HOSTS.md</Link>
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+  </ItemGroup>
+</Project>

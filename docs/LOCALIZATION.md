@@ -8,7 +8,7 @@ Otter는 영어와 한국어를 지원합니다. 앱은 운영체제 언어를 �
 | --- | --- | --- | --- |
 | Android | `android/app/src/main/res/values/strings.xml`(영어), `values-ko/strings.xml` | `R.string.*` | 기기 언어 |
 | macOS | `apple/Resources/<언어>.lproj/Localizable.strings`, `InfoPlist.strings` | `L("English text")` | macOS 언어. `bundle.sh`가 `.lproj` 폴더를 앱에 복사 |
-| Windows | `windows/Otter.Features.Sidecar/Strings/Strings.<언어>.xaml` | XAML `{DynamicResource Str.*}`, 코드 `Strings.Get`/`Strings.Format` | Windows 표시 언어. Python 호스트에 `OTTER_LANG`으로 전달 |
+| Windows | `windows/Otter.Sidecar/Strings/Strings.<언어>.xaml` | XAML `{DynamicResource Str.*}`, 코드 `Strings.Get`/`Strings.Format` | Windows 표시 언어. Python 호스트에 `OTTER_LANG`으로 전달 |
 | Python 호스트(Windows·Ubuntu), Ubuntu 앱 | `sidecar_host/otter_sidecar/i18n.py` | `_("English text")` | `OTTER_LANG` → `LC_ALL`/`LC_MESSAGES`/`LANG` → OS 로캘 |
 
 macOS와 Python은 영어 문장 자체를 키로 씁니다. 영어는 번역 표가 필요 없고, 번역이 빠지면 영어가 보입니다.

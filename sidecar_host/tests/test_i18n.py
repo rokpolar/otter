@@ -7,10 +7,10 @@ from xml.etree import ElementTree
 
 from otter_sidecar import i18n
 from otter_sidecar import protocol as p
-from otter_sidecar.model import TITLES
+from otter_sidecar.domain.model import TITLES
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCES = sorted((ROOT / "sidecar_host/otter_sidecar").glob("*.py")) + sorted(
+SOURCES = sorted((ROOT / "sidecar_host/otter_sidecar").rglob("*.py")) + sorted(
     (ROOT / "linux/otter").rglob("*.py")
 )
 HANGUL = re.compile("[가-힣]")
@@ -81,10 +81,10 @@ class TranslationTests(unittest.TestCase):
 
 
 class WindowsStringsTests(unittest.TestCase):
-    """The WPF app keeps its text in windows/Otter.Features.Sidecar/Strings/Strings.<lang>.xaml."""
+    """The WPF app keeps its text in windows/Otter.Sidecar/Strings/Strings.<lang>.xaml."""
 
     WINDOWS = ROOT / "windows"
-    STRINGS = WINDOWS / "Otter.Features.Sidecar/Strings"
+    STRINGS = WINDOWS / "Otter.Sidecar/Strings"
 
     def catalog(self, language):
         tree = ElementTree.parse(self.STRINGS / f"Strings.{language}.xaml")
@@ -103,11 +103,11 @@ class WindowsStringsTests(unittest.TestCase):
     def test_code_uses_only_defined_keys_and_no_inline_korean(self):
         english = self.catalog("en")
         sources = [
-            p
-            for p in self.WINDOWS.rglob("*")
-            if p.suffix in (".xaml", ".cs")
-            and p.parent.name != "Strings"
-            and not {"bin", "obj"} & set(p.parts)
+            path
+            for path in self.WINDOWS.rglob("*")
+            if path.suffix in (".xaml", ".cs")
+            and path.parent.name != "Strings"
+            and not {"bin", "obj"} & set(path.parts)
         ]
         used = set()
         for path in sources:

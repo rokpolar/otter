@@ -38,7 +38,7 @@ import time
 
 PACKAGE = "com.rokpolar.otter"
 ACTIVITY = f"{PACKAGE}/.sidecar.MainActivity"
-TAGS = ["SubMonitor.Decoder:I", "SubMonitor.StreamServer:I", "Otter.VideoSession:I", "*:S"]
+TAGS = ["Otter.Decoder:I", "Otter.StreamServer:I", "Otter.VideoSession:I", "*:S"]
 LINE = re.compile(r"^\s*(\d+\.\d+)\s+\d+\s+\d+\s+\w\s+(\S+)\s*:\s(.*)$")
 INTERVALS = re.compile(
     r"Frame intervals: n=(\d+) median=([\d.]+)ms p95=([\d.]+)ms max=([\d.]+)ms over50ms=(\d+)"

@@ -1,0 +1,347 @@
+"""GNOME Wayland screen-sharing session, virtual monitor arrangement, and pointer input."""
+
+import threading
+import time
+from collections.abc import Iterator
+
+from ..domain.errors import SetupRequired
+from ..domain.model import Options, Rect, Video, adjacent
+from ..domain.ports import DisplayBackend
+from ..i18n import _
+from ..protocol.packets import Gesture, GestureKind, GesturePhase, Touch, TouchAction
+from .dbus import SessionBus
+from .gstreamer import GStreamerCapture
+
+BTN_LEFT = 272
+BTN_RIGHT = 273
+AXIS_FINISH = 1
+AXIS_SOURCE_FINGER = 4
+AXIS_SOURCE_CONTINUOUS = 8
+
+
+def oriented(width: int, height: int, transform: int) -> tuple[int, int]:
+    """A mode's size as the monitor shows it: transforms 1, 3, 5 and 7 turn it 90 or 270 degrees."""
+    return (height, width) if transform % 2 else (width, height)
+
+
+class GnomeBackend(DisplayBackend):
+    """GNOME Mutter D-Bus virtual/mirror screen-cast + PipeWire capture + RemoteDesktop pointer."""
+
+    SCREEN = "org.gnome.Mutter.ScreenCast"
+    REMOTE = "org.gnome.Mutter.RemoteDesktop"
+    DISPLAY = "org.gnome.Mutter.DisplayConfig"
+    SCREEN_PATH = "/org/gnome/Mutter/ScreenCast"
+    REMOTE_PATH = "/org/gnome/Mutter/RemoteDesktop"
+    DISPLAY_PATH = "/org/gnome/Mutter/DisplayConfig"
+
+    def __init__(self, options: Options, video: Video, stop: threading.Event, emit):
+        self.options = options
+        self.video = video
+        self.stop = stop
+        self.emit = emit
+        self.closed = threading.Event()
+        self.gst = GStreamerCapture(stop, self.closed)
+        self.gst.require_element("pipewiresrc", _("gstreamer1.0-pipewire is required."))
+        self.bus: SessionBus | None = None
+        self.screen_session: str | None = None
+        self.remote_session: str | None = None
+        self.stream: str | None = None
+        self.connector: str | None = None
+        self.restore = None
+        self.applied = None
+        self.initial_state = None
+        self.initial_connectors: set[str] = set()
+        self.stream_size = (self.video.width, self.video.height)
+        self.node: int | None = None
+        self.down = False
+
+    def _call(self, service: str, path: str, interface: str, method: str, signature=None, args=()):
+        assert self.bus is not None
+        return self.bus.call(service, path, interface, method, signature, args)
+
+    def prepare(self) -> Video:
+        self.bus = SessionBus()
+        try:
+            self.initial_state = self._state()
+            self.initial_connectors = {m[0][0] for m in self.initial_state[1]}
+            primary_connector = self._prepare_primary_display()
+            session_props = self._open_remote_desktop_if_enabled()
+            self._open_screencast_stream(primary_connector, session_props)
+            return self.video
+        except (InterruptedError, TimeoutError):
+            raise
+        except Exception as error:
+            raise SetupRequired(
+                _(
+                    "Couldn't start GNOME Wayland screen sharing. "
+                    "Check for GNOME 42 or later and PipeWire. {detail}"
+                ).format(detail=error)
+            ) from error
+
+    def _prepare_primary_display(self) -> str:
+        assert self.initial_state is not None
+        primary = next((m for m in self.initial_state[2] if m[4]), self.initial_state[2][0])
+        connector = primary[5][0][0]
+        monitor = next(m for m in self.initial_state[1] if m[0][0] == connector)
+        current_mode = next(m for m in monitor[1] if m[6].get("is-current"))
+        if self.options.mode == "mirror":
+            self.video = self.video.fit(*oriented(current_mode[1], current_mode[2], primary[3]))
+        return connector
+
+    def _open_remote_desktop_if_enabled(self) -> dict:
+        assert self.bus is not None
+        props = {}
+        if self.options.input_enabled:
+            self.remote_session = self._call(
+                self.REMOTE, self.REMOTE_PATH, self.REMOTE, "CreateSession"
+            )[0]
+            assert self.remote_session is not None
+            session_id = self.bus.property(
+                self.REMOTE, self.remote_session, self.REMOTE + ".Session", "SessionId"
+            )
+            props["remote-desktop-session-id"] = self.bus.GLib.Variant("s", session_id)
+            self.bus.subscribe(
+                self.REMOTE,
+                self.remote_session,
+                self.REMOTE + ".Session",
+                "Closed",
+                lambda _signal: self.closed.set(),
+            )
+        return props
+
+    def _open_screencast_stream(self, primary_connector: str, session_props: dict) -> None:
+        assert self.bus is not None
+        variant = self.bus.GLib.Variant
+        self.screen_session = self._call(
+            self.SCREEN, self.SCREEN_PATH, self.SCREEN, "CreateSession", "(a{sv})", (session_props,)
+        )[0]
+        assert self.screen_session is not None
+        iface = self.SCREEN + ".Session"
+        stream_props = {"cursor-mode": variant("u", 1)}
+        if self.options.mode == "extend":
+            # Keep the system's sharing indicator; no is-platform exemption.
+            self.stream = self._call(
+                self.SCREEN, self.screen_session, iface, "RecordVirtual", "(a{sv})", (stream_props,)
+            )[0]
+        else:
+            self.stream = self._call(
+                self.SCREEN,
+                self.screen_session,
+                iface,
+                "RecordMonitor",
+                "(sa{sv})",
+                (primary_connector, stream_props),
+            )[0]
+        assert self.stream is not None
+
+        ready = threading.Event()
+
+        def on_stream_added(values):
+            self.node = values[0]
+            ready.set()
+
+        self.bus.subscribe(
+            self.SCREEN,
+            self.stream,
+            self.SCREEN + ".Stream",
+            "PipeWireStreamAdded",
+            on_stream_added,
+        )
+        self.bus.subscribe(
+            self.SCREEN, self.screen_session, iface, "Closed", lambda _signal: self.closed.set()
+        )
+        if self.remote_session:
+            self._call(self.REMOTE, self.remote_session, self.REMOTE + ".Session", "Start")
+        else:
+            self._call(self.SCREEN, self.screen_session, iface, "Start")
+
+        deadline = time.monotonic() + 8
+        while not ready.wait(0.1):
+            if self.stop.is_set():
+                raise InterruptedError()
+            if self.closed.is_set():
+                raise SetupRequired(
+                    _("The system ended screen sharing. Press Resume to ask again.")
+                )
+            if time.monotonic() > deadline:
+                raise TimeoutError(_("GNOME couldn't prepare the shared stream."))
+
+    def _state(self):
+        return self._call(self.DISPLAY, self.DISPLAY_PATH, self.DISPLAY, "GetCurrentState")
+
+    def _layout(self, state):
+        modes = {
+            monitor[0][0]: next((m[0] for m in monitor[1] if m[6].get("is-current")), None)
+            for monitor in state[1]
+        }
+        return [
+            (x, y, scale, transform, primary, [(spec[0], modes[spec[0]], {}) for spec in specs])
+            for x, y, scale, transform, primary, specs, _props in state[2]
+        ]
+
+    def _apply(self, state, layout) -> None:
+        assert self.bus is not None
+        variant = self.bus.GLib.Variant
+        properties = {}
+        if state[3].get("supports-changing-layout-mode", False) and "layout-mode" in state[3]:
+            properties["layout-mode"] = variant("u", state[3]["layout-mode"])
+        self._call(
+            self.DISPLAY,
+            self.DISPLAY_PATH,
+            self.DISPLAY,
+            "ApplyMonitorsConfig",
+            "(uua(iiduba(ssa{sv}))a{sv})",
+            (state[0], 1, layout, properties),
+        )  # Temporary; never write monitors.xml.
+
+    def _on_first_sample(self) -> None:
+        assert self.bus is not None and self.stream is not None
+        if self.options.mode == "extend":
+            self._arrange_virtual_monitor()
+        params = self.bus.property(self.SCREEN, self.stream, self.SCREEN + ".Stream", "Parameters")
+        self.stream_size = params.get("size", (self.video.width, self.video.height))
+
+    def _arrange_virtual_monitor(self) -> None:
+        state = self._state()
+        new_connectors = {m[0][0] for m in state[1]} - self.initial_connectors
+        if len(new_connectors) != 1:
+            raise RuntimeError(_("Couldn't identify the virtual monitor that was created."))
+        self.connector = next(iter(new_connectors))
+        layout = self._layout(state)
+        target = next(
+            index
+            for index, row in enumerate(layout)
+            if any(spec[0] == self.connector for spec in row[5])
+        )
+        original = list(layout)
+        others = [row for index, row in enumerate(layout) if index != target]
+        # Complex multi-monitor topologies are left for system settings.
+        if len(others) != 1 or len(others[0][5]) != 1:
+            raise SetupRequired(
+                _(
+                    "Arrange multiple monitors in the system display settings, then share with Mirror."
+                )
+            )
+        primary = others[0]
+        monitor = next(m for m in state[1] if m[0][0] == primary[5][0][0])
+        mode = next(m for m in monitor[1] if m[0] == primary[5][0][1])
+        width, height = oriented(mode[1], mode[2], primary[3])
+        if state[3].get("layout-mode", 1) == 1:
+            width, height = round(width / primary[2]), round(height / primary[2])
+        placement = adjacent(
+            Rect(primary[0], primary[1], width, height),
+            self.video.width,
+            self.video.height,
+            self.options.position,
+        )
+        row = layout[target]
+        layout[target] = (placement.x, placement.y, 1.0, 0, False, row[5])
+        min_x, min_y = min(r[0] for r in layout), min(r[1] for r in layout)
+        normalized = [(x - min_x, y - min_y, s, t, p, specs) for x, y, s, t, p, specs in layout]
+        self._apply(state, normalized)
+        self.restore = original
+        self.applied = normalized
+
+    def frames(self) -> Iterator[list[bytes]]:
+        v = self.video
+        source = f"pipewiresrc name=capture_source path={self.node} do-timestamp=true"
+        if self.options.mode == "extend":
+            source += f" ! video/x-raw,width={v.width},height={v.height},max-framerate={v.fps}/1"
+        yield from self.gst.stream(source, self.video, on_first_sample=self._on_first_sample)
+
+    def touch(self, touch: Touch) -> None:
+        if self.closed.is_set():
+            raise ConnectionError(_("GNOME ended screen sharing."))
+        assert self.remote_session is not None and self.stream is not None
+        width, height = self.stream_size
+        self._call(
+            self.REMOTE,
+            self.remote_session,
+            self.REMOTE + ".Session",
+            "NotifyPointerMotionAbsolute",
+            "(sdd)",
+            (self.stream, (width - 1) * touch.x / 65535, (height - 1) * touch.y / 65535),
+        )
+        if touch.action == TouchAction.DOWN and not self.down:
+            self._button(True)
+        elif touch.action == TouchAction.UP and self.down:
+            self._button(False)
+
+    def gesture(self, gesture: Gesture) -> None:
+        if self.closed.is_set():
+            raise ConnectionError(_("GNOME ended screen sharing."))
+        assert self.remote_session is not None and self.stream is not None
+        width, height = self.stream_size
+        session = (self.REMOTE, self.remote_session, self.REMOTE + ".Session")
+        self._call(
+            *session,
+            "NotifyPointerMotionAbsolute",
+            "(sdd)",
+            (self.stream, (width - 1) * gesture.x / 65535, (height - 1) * gesture.y / 65535),
+        )
+        if gesture.kind == GestureKind.SECONDARY_CLICK:
+            for pressed in (True, False):
+                self._call(*session, "NotifyPointerButton", "(ib)", (BTN_RIGHT, pressed))
+            return
+        # Positive axis values scroll down, so the content follows the finger with the sign flipped.
+        flags = (
+            AXIS_SOURCE_CONTINUOUS
+            if gesture.phase in (GesturePhase.MOMENTUM, GesturePhase.MOMENTUM_END)
+            else AXIS_SOURCE_FINGER
+        )
+        if gesture.phase in (GesturePhase.ENDED, GesturePhase.MOMENTUM_END):
+            flags |= AXIS_FINISH
+        self._call(
+            *session,
+            "NotifyPointerAxis",
+            "(ddu)",
+            (-gesture.dx * width / 65535, -gesture.dy * height / 65535, flags),
+        )
+
+    def _button(self, pressed: bool) -> None:
+        assert self.remote_session is not None
+        self._call(
+            self.REMOTE,
+            self.remote_session,
+            self.REMOTE + ".Session",
+            "NotifyPointerButton",
+            "(ib)",
+            (BTN_LEFT, pressed),
+        )
+        self.down = pressed
+
+    def cancel_input(self) -> None:
+        if self.down:
+            try:
+                self._button(False)
+            except Exception:
+                self.down = False
+
+    def interrupt(self) -> None:
+        self.gst.interrupt()
+
+    def close(self) -> None:
+        self.interrupt()
+        self.cancel_input()
+        if not self.bus:
+            return
+        # Restore a temporary arrangement only while it is still ours.
+        if self.applied:
+            try:
+                state = self._state()
+                if self._layout(state) == self.applied:
+                    self._apply(state, self.restore)
+            except Exception:
+                pass
+        try:
+            service, path = (
+                (self.REMOTE, self.remote_session)
+                if self.remote_session
+                else (self.SCREEN, self.screen_session)
+            )
+            if path:
+                self._call(service, path, service + ".Session", "Stop")
+        except Exception:
+            pass
+        self.bus.close()
+        self.bus = None

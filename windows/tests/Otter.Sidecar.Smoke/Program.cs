@@ -1,7 +1,8 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using Otter.Features.Sidecar;
+using Otter.Sidecar.Localization;
+using Otter.Sidecar.Views;
 
 internal static class Program
 {
