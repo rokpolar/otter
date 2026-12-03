@@ -6,11 +6,21 @@ on:
         description: Sign the release AAB with the upload key from repository secrets
         type: boolean
         default: false
+  workflow_call:
+    inputs:
+      signed:
+        type: boolean
+        default: false
+      package:
+        description: Upload the installable build as an artifact (release.yml)
+        type: boolean
+        default: false
   push:
     branches: [main]
   pull_request:
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  # A literal name: called from release.yml, github.workflow would be "release" for every platform.
+  group: android-${{ github.ref }}-${{ inputs.package }}
   cancel-in-progress: true
 jobs:
   build:
@@ -46,7 +56,7 @@ jobs:
         # jarsigner exits 0 on an unsigned file too, so require its success line.
         run: jarsigner -verify android/app/build/outputs/bundle/release/app-release.aab | tee /dev/stderr | grep -q '^jar verified\.'
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || inputs.package
         with:
           name: ${{ inputs.signed && 'Otter-android-signed' || 'Otter-android-unsigned' }}
           path: |

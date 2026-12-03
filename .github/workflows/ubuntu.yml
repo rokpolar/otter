@@ -1,6 +1,12 @@
 name: ubuntu
 on:
   workflow_dispatch:
+  workflow_call:
+    inputs:
+      package:
+        description: Upload the installable build as an artifact (release.yml)
+        type: boolean
+        default: false
   push:
   pull_request:
 jobs:
@@ -36,7 +42,7 @@ jobs:
           cd /tmp
           xvfb-run -a /usr/bin/python3 -c 'import otter.app, otter_sidecar.linux'
       - uses: actions/upload-artifact@v4
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || inputs.package
         with:
           name: Otter-ubuntu-24.04
           path: /tmp/otter-deb/*.deb

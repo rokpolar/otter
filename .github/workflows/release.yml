@@ -1,0 +1,64 @@
+name: release
+# A version tag (v1.0.0) builds every platform and gathers the installable files into a draft
+# GitHub release for the owner to check and publish. Pull requests that touch the workflows
+# run the same builds without making a release, so the pipeline stays tested.
+on:
+  push:
+    tags: ['v*']
+  pull_request:
+    paths: ['.github/workflows/**', 'apple/scripts/**', 'linux/scripts/**']
+permissions:
+  contents: write
+jobs:
+  apple:
+    uses: ./.github/workflows/apple.yml
+    with:
+      package: true
+  ubuntu:
+    uses: ./.github/workflows/ubuntu.yml
+    with:
+      package: true
+  windows:
+    uses: ./.github/workflows/windows.yml
+    with:
+      package: true
+  android:
+    uses: ./.github/workflows/android.yml
+    with:
+      package: true
+      # A release must carry the upload key's signature; without the secrets the build fails.
+      signed: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    secrets: inherit
+  draft:
+    needs: [apple, ubuntu, windows, android]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+      - name: Name the files after the version
+        run: |
+          version="${GITHUB_REF_NAME}"
+          [[ "$GITHUB_REF" == refs/tags/v* ]] || version="pr-${GITHUB_SHA::7}"
+          mkdir out
+          cp dist/Otter-macos/*.dmg "out/Otter-${version}-macos.dmg"
+          cp dist/Otter-ubuntu-24.04/*.deb "out/Otter-${version}-ubuntu-24.04.deb"
+          (cd dist/Otter-win-x64 && zip -qr "../../out/Otter-${version}-windows-x64.zip" .)
+          android="$(ls -d dist/Otter-android-*)"
+          cp "$(find "$android" -name '*.apk' | head -n 1)" "out/Otter-${version}-android.apk"
+          cp "$(find "$android" -name '*.aab' | head -n 1)" "out/Otter-${version}-android.aab"
+          (cd out && sha256sum -- * > SHA256SUMS.txt)
+          ls -l out
+      - name: Create the draft release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<'NOTES'
+          Before publishing:
+          - [ ] Replace the macOS DMG with one notarized by `apple/scripts/release.sh` (CI does not notarize it).
+          - [ ] Check the Android files carry the upload key's signature.
+          - [ ] Install each build on a clean machine.
+          NOTES
+          gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
+            --title "Otter $GITHUB_REF_NAME" --notes-file notes.md --generate-notes
