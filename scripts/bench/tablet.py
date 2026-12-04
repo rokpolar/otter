@@ -136,6 +136,13 @@ def summarize(runs):
     return "\n".join(rows) + "\n"
 
 
+def silent(runs):
+    """True when no run logged a single Otter connection or frame summary: the host was not
+    running, or the installed app predates the Otter.* log tags (builds before PR #62 log as
+    SubMonitor.*). An all-blank table would read as a measurement, so the caller stops instead."""
+    return not any(run["attempts"] or run["windows"] for run in runs)
+
+
 def adb(serial, *args, check=True):
     command = ["adb"] + (["-s", serial] if serial else []) + list(args)
     return subprocess.run(command, capture_output=True, text=True, check=check).stdout
@@ -170,6 +177,12 @@ def main():
             f"run {number}: {run['connect_ms']} ms, {len(run['windows'])} windows", file=sys.stderr
         )
         time.sleep(options.pause)
+    if silent(runs):
+        sys.exit(
+            f"No {', '.join(tag.split(':')[0] for tag in TAGS[:-1])} lines in any run. Press Resume on the computer's host, "
+            "and install the current app (cd android && ./gradlew :app:installDebug): "
+            "builds before PR #62 log as SubMonitor.*."
+        )
     sys.stdout.write(summarize(runs))
 
 
