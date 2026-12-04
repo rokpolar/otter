@@ -44,7 +44,8 @@ Otter는 화면 표시와 입력 전달만 맡는 사이드카 전용 앱이며,
 
 ## 사용 방법
 
-설치 파일은 [GitHub Releases](https://github.com/rokpolar/otter/releases)에서 받습니다(macOS DMG, Ubuntu `.deb`, Windows zip, Android APK). 소스에서 빌드하는 방법은 아래와 같습니다.
+macOS DMG와 Android APK는 [GitHub Releases](https://github.com/rokpolar/otter/releases)에서 받습니다.
+Windows·Ubuntu 호스트는 실기 검증을 마친 뒤 릴리스에 추가할 예정이라, 지금은 아래처럼 소스에서 빌드합니다.
 
 **1. 태블릿 앱 설치** (JDK 17, Android SDK 36)
 

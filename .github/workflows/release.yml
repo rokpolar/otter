@@ -1,25 +1,18 @@
 name: release
-# A version tag (v1.0.0) builds every platform and gathers the installable files into a draft
-# GitHub release for the owner to check and publish. Pull requests that touch the workflows
-# run the same builds without making a release, so the pipeline stays tested.
+# A version tag (v1.1.0) builds the macOS host and the Android app and gathers their installable
+# files into a draft GitHub release for the owner to check and publish. Windows and Ubuntu packages
+# join once those hosts are verified on real machines (roadmap P1). Pull requests that touch the
+# workflows run the same builds without making a release, so the pipeline stays tested.
 on:
   push:
     tags: ['v*']
   pull_request:
-    paths: ['.github/workflows/**', 'apple/scripts/**', 'linux/scripts/**']
+    paths: ['.github/workflows/**', 'apple/scripts/**']
 permissions:
   contents: write
 jobs:
   apple:
     uses: ./.github/workflows/apple.yml
-    with:
-      package: true
-  ubuntu:
-    uses: ./.github/workflows/ubuntu.yml
-    with:
-      package: true
-  windows:
-    uses: ./.github/workflows/windows.yml
     with:
       package: true
   android:
@@ -30,7 +23,7 @@ jobs:
       signed: ${{ startsWith(github.ref, 'refs/tags/v') }}
     secrets: inherit
   draft:
-    needs: [apple, ubuntu, windows, android]
+    needs: [apple, android]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
@@ -42,8 +35,6 @@ jobs:
           [[ "$GITHUB_REF" == refs/tags/v* ]] || version="pr-${GITHUB_SHA::7}"
           mkdir out
           cp dist/Otter-macos/*.dmg "out/Otter-${version}-macos.dmg"
-          cp dist/Otter-ubuntu-24.04/*.deb "out/Otter-${version}-ubuntu-24.04.deb"
-          (cd dist/Otter-win-x64 && zip -qr "../../out/Otter-${version}-windows-x64.zip" .)
           android="$(ls -d dist/Otter-android-*)"
           cp "$(find "$android" -name '*.apk' | head -n 1)" "out/Otter-${version}-android.apk"
           (cd out && sha256sum -- * > SHA256SUMS.txt)
@@ -56,7 +47,14 @@ jobs:
           cat > notes.md <<'NOTES'
           Before publishing (delete this list once done):
           - [ ] Check the Android APK carries the release key's signature (`apksigner verify --print-certs`).
-          - [ ] Install each build on a clean machine.
+          - [ ] Install both files on a clean Mac and tablet, then check the AOA and ADB connections.
+          - [ ] Fill in the devices checked below.
+
+          Otter turns an Android tablet into a USB display for a Mac. This release has the macOS host
+          and the Android app; Windows and Ubuntu hosts build from source for now.
+
+          ## Checked on
+          - (device, Android version, Mac, connection)
 
           ## Install
           - **Android:** open the APK and allow installs from unknown sources. The signing certificate SHA-256 is
@@ -65,6 +63,12 @@ jobs:
           - **macOS 14+ (Apple Silicon):** the DMG is not notarized. Drag Otter to Applications, open it once and press
             Done, then press **Open Anyway** in System Settings > Privacy & Security.
           - Check downloads against `SHA256SUMS.txt`.
+
+          ## Connecting
+          - **ADB:** turn on USB debugging on the tablet and allow this Mac.
+          - **AOA (no USB debugging):** works at USB 2.0 speed. A tablet with a USB 3 port (for example
+            Lenovo TB710FU) plugged straight into the Mac may show no picture; connect it through a USB 2.0 hub
+            or use ADB.
           NOTES
           gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
             --title "Otter $GITHUB_REF_NAME" --notes-file notes.md --generate-notes
