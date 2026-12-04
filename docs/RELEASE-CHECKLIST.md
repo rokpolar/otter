@@ -22,8 +22,8 @@ Otter는 **GitHub Releases로만 배포합니다.** Google Play 등 앱 스토�
 | applicationId | ✅ | `com.rokpolar.otter`. 이전 `com.rokpolar.myapp` 설치본과는 별개 앱입니다 |
 | versionCode / versionName | ✅ | 2 / 1.1.0. 설치본 위에 업데이트하려면 릴리스마다 versionCode를 올려야 합니다 |
 | 릴리스 키 서명 | ✅ | 키는 `android/secrets.properties`(git 제외)나 `OTTER_RELEASE_*` 환경변수로 줍니다. 없으면 미서명 APK가 나옵니다. `-PrequireReleaseSigning=true`이면 키가 없을 때 빌드가 실패합니다 |
-| CI 서명 APK | ⚠️ | `android` 워크플로를 수동 실행하며 `signed`를 켜면 서명하고 `apksigner`로 검증한 APK를 올립니다. 태그 릴리스는 항상 서명합니다. 저장소 Secrets 4개를 등록해야 합니다(아래) |
-| 키 보관 | ⚠️ | 스토어 없이 배포하므로 이 키가 앱의 **영구 서명 키**입니다. 키를 잃거나 바꾸면 사용자는 앱을 지우고 다시 설치해야 합니다. 키스토어와 비밀번호는 저장소 밖 두 곳 이상에 백업합니다 |
+| CI 서명 APK | ✅ | 저장소 Secrets 4개를 등록했습니다(2026-12-04). `signed` 수동 실행에서 `apksigner`가 릴리스 키 서명을 확인했습니다(인증서 `CN=Otter, O=rokpolar`, SHA-256 `a83dfcb7…fd592c7`). 태그 릴리스는 항상 서명합니다 |
+| 키 보관 | ⚠️ | 스토어 없이 배포하므로 이 키가 앱의 **영구 서명 키**입니다. 키를 잃거나 바꾸면 사용자는 앱을 지우고 다시 설치해야 합니다. 키스토어와 비밀번호는 저장소 밖 두 곳 이상에 백업합니다. 서명 인증서 SHA-256: `a8:3d:fc:b7:a6:6d:53:51:cd:0d:65:c7:ed:42:1a:88:8c:e9:72:3f:1d:80:4b:f9:d5:95:c3:46:4f:d5:92:c7`. 설치 파일을 받은 사용자는 이 값과 비교할 수 있습니다 |
 | 디버그 빌드와 공존 | ❓ | `installDebug`로 설치한 기기에는 릴리스 APK를 덮어 설치할 수 없습니다(서명 불일치). 개발 기기는 앱을 지운 뒤 설치합니다 |
 | 설치 안내 | ✅ | 사용자는 브라우저나 파일 앱에 "출처를 알 수 없는 앱 설치" 권한을 줘야 합니다. Samsung은 자동 차단도 꺼야 합니다. README 첫 화면에 적었고, 앱 홈 화면은 Samsung 기기에만 자동 차단 안내를 보여 줍니다 |
 | targetSdk / compileSdk | ✅ | 36 / 36, minSdk 29 |
