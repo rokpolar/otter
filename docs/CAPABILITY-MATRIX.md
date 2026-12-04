@@ -13,7 +13,7 @@
 | 화면 확장(가상 디스플레이) | 🟡 비공개 CGVirtualDisplay API(만들지 못하면 미러링으로 표시) | 🟡 사용자가 설치한 서명된 IDD 드라이버 필요(Virtual Display Driver 26.12.3로 실기 확인) | ✅ RecordVirtual | 🟡 미리 구성한 VIRTUAL/DUMMY 출력 필요 |
 | 배치(좌/우/위/아래) | ✅ 드래그 배치도 | ✅ | 🟡 단순 배치만 | 🟡 |
 | USB: ADB | ✅ (이번에 단일 기기 선택·`-s` 적용) | ✅ | ✅ | ✅ |
-| USB: AOA(USB 디버깅 불필요) | 🟡 IOKit. USB 2.0(High Speed) 연결에서 동작: Galaxy A17, TB710FU(USB 2.0 허브 경유, 56fps). USB 3(SuperSpeed) 직결에서는 TB710FU의 데이터가 오가지 않음(SIDECAR-TEST 2026-12-03·04) | ❌ 📋 | ❌ 📋 | ❌ 📋 |
+| USB: AOA(USB 디버깅 불필요) | 🟡 IOKit. USB 2.0(High Speed) 연결에서 동작: Galaxy A17, TB710FU(USB 2.0 허브 경유, 56fps, USB 디버깅을 끈 상태 포함). USB 3(SuperSpeed) 직결에서는 TB710FU의 데이터가 오가지 않음(SIDECAR-TEST 2026-12-03·04) | ❌ 📋 | ❌ 📋 | ❌ 📋 |
 | 하드웨어 인코딩 | ✅ VideoToolbox(실시간 모드) | ❌ libx264 📋 | ❌ x264enc 📋 | ❌ x264enc 📋 |
 | 해상도 협상 | ✅ 태블릿 기준/고정 3종 | ✅ | ✅ | ✅ |
 | 주사율 | ✅ 태블릿 기준/30/60 | ✅ | ✅ | ✅ |
