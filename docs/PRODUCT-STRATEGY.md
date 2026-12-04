@@ -51,8 +51,8 @@ Otter는 **Android 태블릿을 USB 보조 디스플레이(사이드카)로 쓰�
 
 배포 채널은 **GitHub Releases만** 쓰기로 정했습니다(2026-12-04). 앱 스토어(Google Play 등)에는 올리지 않으므로 스토어용 개인정보처리방침 URL은 필요 없고, 저장소의 [PRIVACY.md](PRIVACY.md)로 안내합니다.
 
-1. **라이선스.** 공개 오픈소스 배포 전 `LICENSE` 종류 결정이 필요합니다.
-2. **macOS 공증 배포.** Apple Developer ID 서명·공증 DMG 배포 여부 결정이 필요합니다.
+1. ~~라이선스~~ **결정됨(2026-12-04):** MIT(`LICENSE`).
+2. ~~macOS 공증 배포~~ **결정됨(2026-12-04):** 공증 없이 임시 서명 DMG를 배포하고 "그래도 열기" 안내를 붙입니다. Developer ID 가입은 하지 않습니다.
 3. **Windows 코드 서명.** 서명이 없으면 Smart App Control이 켜진 Windows 11에서 실행되지 않습니다(#63).
 
 ## 6. 우선순위 로드맵
@@ -69,10 +69,10 @@ v1.0은 **macOS + Android** 조합으로 먼저 검증해 GitHub Releases로 내
 | Android 릴리스 서명·Lint 경고 정리·Otter 이름 변경 | ✅ 완료 |
 | 세 구현 공유 프로토콜 테스트 벡터(`protocol/vectors/v1.json`) | ✅ 완료 |
 | 세로 모드(연결 시 방향 고정)·`configChanges` 보강 | 🔄 Mac+태블릿/폰 완료, 다중 창 실기 확인 남음 |
-| CI `signed` 릴리스 키 APK 1회 생성·`apksigner` 검증, 키 백업 | 🔄 Secrets 등록 대기 |
+| CI `signed` 릴리스 키 APK 1회 생성·`apksigner` 검증, 키 백업 | ✅ 서명 검증 완료(#73), 두 번째 백업은 소유자 |
 | v1.0 실기 검증(macOS AOA·영어 UI·CAPS·제스처·장시간 안정성·잠자기 복귀) | 🔄 진행 중 |
-| `LICENSE`·앱 내 오픈소스 고지 | ⬜ 사용자 결정 |
-| macOS Developer ID 서명·공증 DMG | ⬜ 사용자 결정 |
+| `LICENSE`·앱 내 오픈소스 고지 | ✅ MIT, 앱 내 고지(#51) |
+| macOS 배포 DMG | ✅ 공증 없이 배포, "그래도 열기" 안내 |
 
 ### P1 — 일관된 UX · 측정 기반 · v1.1 Multi-OS 준비
 

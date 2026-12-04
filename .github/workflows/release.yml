@@ -54,10 +54,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cat > notes.md <<'NOTES'
-          Before publishing:
-          - [ ] Replace the macOS DMG with one notarized by `apple/scripts/release.sh` (CI does not notarize it).
+          Before publishing (delete this list once done):
           - [ ] Check the Android APK carries the release key's signature (`apksigner verify --print-certs`).
           - [ ] Install each build on a clean machine.
+
+          ## Install
+          - **Android:** open the APK and allow installs from unknown sources. The signing certificate SHA-256 is
+            `a8:3d:fc:b7:a6:6d:53:51:cd:0d:65:c7:ed:42:1a:88:8c:e9:72:3f:1d:80:4b:f9:d5:95:c3:46:4f:d5:92:c7`.
+            On Samsung, turn off Auto Blocker first.
+          - **macOS 14+ (Apple Silicon):** the DMG is not notarized. Drag Otter to Applications, open it once and press
+            Done, then press **Open Anyway** in System Settings > Privacy & Security.
+          - Check downloads against `SHA256SUMS.txt`.
           NOTES
           gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
             --title "Otter $GITHUB_REF_NAME" --notes-file notes.md --generate-notes
