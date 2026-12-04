@@ -24,6 +24,7 @@ import android.widget.TextView
 import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import com.google.android.material.button.MaterialButton
 import com.rokpolar.otter.sidecar.input.SurfaceInput
 import com.rokpolar.otter.sidecar.protocol.HostCaps
@@ -140,6 +141,8 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         configText = findViewById(R.id.configText)
         statsText = findViewById(R.id.statsText)
         hostText = findViewById(R.id.hostText)
+        // Samsung's Auto Blocker (One UI 6+) blocks commands over the USB cable, so ADB never connects.
+        findViewById<View>(R.id.howtoSamsung).isVisible = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
         updateHostLabel()
         surfaceInput =
             SurfaceInput(this, surfaceView, inkOverlay, settings) { sessions.touchSender }
