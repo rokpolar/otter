@@ -1,0 +1,93 @@
+# GitHub 릴리스 체크리스트
+
+Otter는 **GitHub Releases로만 배포합니다.** Google Play 등 앱 스토어에는 올리지 않습니다(2026-12-04 결정).
+사용자는 릴리스 페이지에서 플랫폼별 파일을 내려받아 설치합니다.
+표기: ✅ 저장소에서 확인 · ⚠️ 조치 필요 · ❓ 확인 필요(코드만으로 판단 불가)
+
+## 릴리스 절차
+
+1. `main`의 CI가 모두 통과했는지 확인합니다.
+2. `v1.0.0` 같은 버전 태그를 올립니다.
+   `release` 워크플로가 macOS DMG, Ubuntu `.deb`, Windows x64 zip, Android APK, `SHA256SUMS.txt`를 모아 릴리스 **초안**을 만듭니다.
+3. 초안의 체크 항목을 확인합니다.
+   - macOS DMG를 공증한 DMG로 바꿉니다.
+   - Android APK의 서명을 `apksigner verify --print-certs`로 확인합니다.
+   - 깨끗한 환경에 각 파일을 설치해 봅니다.
+4. 확인이 끝나면 초안을 게시합니다.
+
+## Android APK
+
+| 항목 | 상태 | 내용 |
+| --- | --- | --- |
+| applicationId | ✅ | `com.rokpolar.otter`. 이전 `com.rokpolar.myapp` 설치본과는 별개 앱입니다 |
+| versionCode / versionName | ✅ | 2 / 1.1.0. 설치본 위에 업데이트하려면 릴리스마다 versionCode를 올려야 합니다 |
+| 릴리스 키 서명 | ✅ | 키는 `android/secrets.properties`(git 제외)나 `OTTER_RELEASE_*` 환경변수로 줍니다. 없으면 미서명 APK가 나옵니다. `-PrequireReleaseSigning=true`이면 키가 없을 때 빌드가 실패합니다 |
+| CI 서명 APK | ⚠️ | `android` 워크플로를 수동 실행하며 `signed`를 켜면 서명하고 `apksigner`로 검증한 APK를 올립니다. 태그 릴리스는 항상 서명합니다. 저장소 Secrets 4개를 등록해야 합니다(아래) |
+| 키 보관 | ⚠️ | 스토어 없이 배포하므로 이 키가 앱의 **영구 서명 키**입니다. 키를 잃거나 바꾸면 사용자는 앱을 지우고 다시 설치해야 합니다. 키스토어와 비밀번호는 저장소 밖 두 곳 이상에 백업합니다 |
+| 디버그 빌드와 공존 | ❓ | `installDebug`로 설치한 기기에는 릴리스 APK를 덮어 설치할 수 없습니다(서명 불일치). 개발 기기는 앱을 지운 뒤 설치합니다 |
+| 설치 안내 | ✅ | 사용자는 브라우저나 파일 앱에 "출처를 알 수 없는 앱 설치" 권한을 줘야 합니다. README 첫 화면에 적었습니다 |
+| targetSdk / compileSdk | ✅ | 36 / 36, minSdk 29 |
+| 코드 축소(R8) | ✅ | 꺼져 있습니다. 의존성이 적어 필수는 아닙니다 |
+| Lint | ✅ | 오류 0, 경고 0. 의도적으로 끈 항목은 `android/app/lint.xml`에 사유와 함께 기록했습니다 |
+
+`android/secrets.properties` 형식:
+
+```properties
+storeFile=/절대/경로/release.jks
+storePassword=...
+keyAlias=release
+keyPassword=...
+```
+
+CI 서명에 필요한 저장소 Secrets:
+
+| 이름 | 값 |
+| --- | --- |
+| `OTTER_RELEASE_STORE_BASE64` | 키스토어 파일의 base64(`base64 -i release.jks`) |
+| `OTTER_RELEASE_STORE_PASSWORD` | 키스토어 비밀번호 |
+| `OTTER_RELEASE_KEY_ALIAS` | 키 별칭 |
+| `OTTER_RELEASE_KEY_PASSWORD` | 키 비밀번호 |
+
+## 권한·컴포넌트
+
+| 항목 | 상태 | 내용 |
+| --- | --- | --- |
+| 권한 | ✅ | `INTERNET`만 씁니다. 용도는 ADB 포워딩을 위한 `127.0.0.1` 루프백 소켓이고, 외부 서버에 접속하는 코드는 없습니다 |
+| 내보낸 컴포넌트 | ✅ | `MainActivity`(런처·USB 액세서리 인텐트)만 exported. `SettingsActivity`는 비공개 |
+| 소켓 노출 | ✅ | `127.0.0.1`에만 바인드하고 루프백이 아닌 연결은 거부합니다 |
+| USB 사용자 동의 | ✅ | AOA는 Android 시스템 액세서리 대화상자, ADB는 USB 디버깅 승인 대화상자를 씁니다 |
+| AOA 식별 문자열 | ✅ | 설명 `Otter USB Display`, URI 없음 |
+| 백업 | ✅ | `allowBackup=false`(API 29–30)와 모든 항목을 제외한 `dataExtractionRules`(API 31+). 설정은 기기 밖으로 나가지 않습니다 |
+| 자격 증명 저장 | ✅ | 저장하는 자격 증명이 없습니다 |
+
+## 공개 저장소 정보
+
+| 항목 | 상태 | 내용 |
+| --- | --- | --- |
+| 개인정보 안내 | ✅ | [PRIVACY.md](PRIVACY.md). 수집·전송하는 개인 데이터가 없습니다(분석·광고·충돌 보고 SDK 없음). 스토어용 별도 URL은 필요 없습니다 |
+| 라이선스 | ⚠️ | 저장소에 LICENSE가 없습니다. AndroidX·Material(Apache-2.0) 고지 화면도 없습니다 |
+| 호스트 필요 안내 | ⚠️ | 데스크톱 호스트가 없으면 앱은 대기 화면만 보여 줍니다. 릴리스 노트와 README 첫 화면에 "컴퓨터용 Otter와 함께 쓰는 앱"임을 적습니다 |
+
+## 태블릿·대화면
+
+| 항목 | 상태 | 내용 |
+| --- | --- | --- |
+| 방향·세로 모드 | ✅ | 대기 중에는 자유 회전하고, 연결하면 그때 방향으로 고정합니다(`SCREEN_ORIENTATION_LOCKED`). Mac(TB710FU, Galaxy A17)과 Windows(TB710FU)에서 실기 확인 |
+| 다중 창·크기 변경 | ✅ | `configChanges`를 보강했습니다. Galaxy A17 자유 창, TB710FU 분할 화면 실기 확인 |
+| 스타일러스 | ✅ | 필압·기울기·호버·지우개 전송, 로컬 잉크 미리보기 |
+| 키보드·마우스 | ❓ | 태블릿에 연결한 외부 입력 장치 동작은 미확인 |
+
+## 안정성·진단
+
+| 항목 | 상태 | 내용 |
+| --- | --- | --- |
+| 충돌 보고 | ❓ | 외부 충돌 보고 SDK가 없습니다(로컬 우선 원칙). 스토어 통계도 없으므로 GitHub Issue와 진단 내보내기에 의존합니다 |
+| 진단 | ✅ | Android 설정 화면에서 최근 연결 기록(200줄)을 공유 시트로 내보내고, 데스크톱 호스트는 진단을 복사합니다. 외부로 자동 전송하지 않습니다 |
+
+## 데스크톱 호스트
+
+| 플랫폼 | 상태 | 내용 |
+| --- | --- | --- |
+| macOS | ⚠️ | CI DMG는 공증되지 않았습니다. 다른 Mac에서 경고 없이 열리려면 Developer ID 서명·공증 DMG가 필요합니다(사용자 결정). 비공개 CGVirtualDisplay API를 써서 Mac App Store에는 낼 수 없습니다 |
+| Windows | ⚠️ | Python·FFmpeg·adb를 따로 설치해야 합니다. 코드 서명이 없어 Smart App Control이 켜진 PC에서는 실행되지 않습니다(#63, 사용자 결정) |
+| Ubuntu | ✅ | `.deb` 패키지 생성(CI) |
