@@ -36,6 +36,8 @@ Windows PowerShell에서는 `.\gradlew.bat :app:installDebug`를 실행합니다
 확장 모드에서는 Mac 앱의 화면 배치도에서 태블릿을 드래그할 수 있습니다.
 PDF에 필기하려면 PDF 창을 태블릿으로 옮기고 해당 앱에서 펜 도구를 선택하세요.
 
+Mac의 AOA 연결(USB 디버깅 없이 연결)은 USB 2.0 속도에서 동작합니다. USB 3 단자 태블릿(예: Lenovo TB710FU)을 Mac에 직접 꽂으면 화면이 오지 않을 수 있으니, USB 2.0 허브를 거치거나 ADB 연결을 쓰세요.
+
 Windows와 Ubuntu의 확장 화면 드라이버, 캡처 도구와 설치 절차는 [플랫폼별 호스트 안내](docs/SIDECAR-HOSTS.md)를 참고하세요.
 
 ## Android 릴리스 빌드
