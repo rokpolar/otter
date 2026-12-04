@@ -1,20 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Otter silhouette from docs/logo.svg, centred in the 66dp adaptive-icon safe zone. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <group
-        android:scaleX="0.5"
-        android:scaleY="0.5"
-        android:translateX="27"
-        android:translateY="27">
+        android:scaleX="0.08"
+        android:scaleY="0.08"
+        android:translateX="12.56"
+        android:translateY="7.2">
+        <!-- The eye is a hole, so the monochrome (themed) icon keeps it. -->
         <path
-            android:fillColor="#4FD1C5"
-            android:pathData="M94.5,9H13.5C8.53,9 4.5,13.03 4.5,18v54c0,4.97 4.03,9 9,9h31.5v9H36v9h36v-9h-9v-9h31.5c4.97,0 9,-4.03 9,-9V18C103.5,13.03 99.47,9 94.5,9zM94.5,72H13.5V18h81V72z" />
+            android:fillColor="#1A8299"
+            android:fillType="evenOdd"
+            android:pathData="M150,688 C220,670 295,635 350,580 C410,470 470,425 540,425 C620,425 680,455 720,470 C760,440 820,430 860,460 C895,485 915,525 905,550 C895,580 860,595 820,600 C790,620 765,640 745,655 L752,712 Q754,735 730,735 L702,735 Q686,733 690,715 L688,668 C640,648 580,628 520,632 C470,636 432,656 412,680 L408,728 Q406,745 388,745 L358,745 Q342,743 346,728 L352,694 C290,708 220,722 160,720 C128,719 126,698 150,688 Z M834,505 a11,11 0 1,0 22,0 a11,11 0 1,0 -22,0 Z" />
         <path
-            android:fillColor="#4FD1C5"
-            android:fillAlpha="0.55"
-            android:pathData="M56.25,27L40.5,49.5h9.9l-3.15,15.75L65.25,42.75h-9.9L56.25,27z" />
+            android:fillColor="#1A8299"
+            android:pathData="M772,452 a20,20 0 1,0 40,0 a20,20 0 1,0 -40,0 Z" />
     </group>
 </vector>

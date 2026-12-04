@@ -2,7 +2,7 @@
 Name=Otter
 Comment=Use an Android tablet as a USB display
 Comment[ko]=Android 태블릿을 USB 보조 화면으로 사용합니다
-Icon=video-display
+Icon=com.rokpolar.otter
 Exec=otter
 Terminal=false
 Type=Application
