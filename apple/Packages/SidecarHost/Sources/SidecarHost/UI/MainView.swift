@@ -48,7 +48,7 @@ struct MainView: View {
                 "App": version,
                 "macOS": ProcessInfo.processInfo.operatingSystemVersionString,
                 "Connection": state.transportMode.rawValue,
-                "Settings": "\(state.preferences)",
+                "Settings": state.preferences.diagnosticsSummary,
                 "Screen recording": state.screenRecordingAllowed ? "allowed" : "not allowed",
                 "Input events": CGPreflightPostEventAccess() ? "allowed" : "not allowed",
                 "USB link": link,

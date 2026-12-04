@@ -167,6 +167,12 @@ struct StreamPreferences {
     var mode: DisplayMode = .extend
     var displayScale: DisplayScale = .standard
 
+    /// One line for the diagnostics report, in the raw values the settings store uses.
+    var diagnosticsSummary: String {
+        "mode=\(mode.rawValue) resolution=\(resolution.rawValue) fps=\(fps.rawValue) "
+            + "bitrate=\(bitrate.rawValue) scale=\(displayScale.rawValue)%"
+    }
+
     /// Scales both sides together, keeping the ratio and orientation, until the long side is
     /// at most 3840 and the short side 640...2400. Same rule as otter_sidecar/domain/model.py.
     static func fitToEncoder(_ width: Double, _ height: Double) -> (Int, Int) {
