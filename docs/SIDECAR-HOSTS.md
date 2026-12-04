@@ -45,6 +45,10 @@ Otter를 실행하고 Android 태블릿 한 대를 USB로 연결합니다.
 호스트가 각 세션에 할당한 localhost ADB 포트만 사용하며 기존 Mac의 고정 포트와 충돌하지 않습니다.
 
 WPF 빌드/게시 결과에 `SidecarRuntime`이 함께 있어야 합니다.
+
+Windows 배포본은 아직 코드 서명이 없습니다. Smart App Control이 켜진 Windows 11에서는 `Otter.exe`가 실행되지 않습니다
+(애플리케이션 제어 정책 차단, #63). 서명된 배포본이 나오기 전 개발·검증에는 아래 "개발 중 공통 호스트 실행"처럼 Python 호스트를 직접 실행합니다(JSON 명령으로 제어).
+확장 실기에는 [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) 26.12.3(SignPath Foundation 서명)을 썼습니다.
 시스템 설정은 `ms-settings:display`로 열립니다.
 UAC·로그인 등 보안 데스크톱과 더 높은 권한의 앱에 입력하는 것은 Windows 보안 정책에 따라 제한됩니다.
 
@@ -110,8 +114,8 @@ stdout에는 상태 이벤트만 내보냅니다. stdin이 닫혀도 캡처·입
 프로토콜 파서, 손상된 패킷, Annex-B 경계, 설정 검증, 입력 좌표, 세션 재시작·취소는 자동 테스트로 확인합니다.
 Ubuntu CI는 GStreamer 실제 테스트 패턴을 H.264로 인코딩해 패킷화하고 디코딩을 확인합니다.
 Windows WPF는 Windows CI에서 빌드하고 런타임 Python 파일이 포함되는지 검사합니다.
-이 Mac에서는 Windows·Ubuntu 그래픽 세션과 가상 드라이버를 실제 실행할 수 없으므로,
-해당 OS의 USB 확장·미러링·터치 실기 확인은 별도로 필요합니다.
+Windows 호스트의 미러링·확장·입력·재연결은 2026-12 실기에서 확인했습니다([SIDECAR-TEST](SIDECAR-TEST.md)). WPF 앱 화면은 아직입니다(#63).
+Ubuntu의 USB 확장·미러링·터치 실기 확인은 아직 별도로 필요합니다.
 
 ## 구현 근거
 
