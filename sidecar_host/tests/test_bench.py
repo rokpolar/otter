@@ -27,6 +27,15 @@ class BenchTests(unittest.TestCase):
         self.assertEqual(run["decoder_ms"], 44)
         self.assertEqual([w["over50"] for w in run["windows"]], [0, 2])
 
+    def test_runs_without_any_otter_line_are_silent(self):
+        # The Otter.* tag filter drops an older build's SubMonitor.* lines, leaving only headers.
+        filtered = "--------- beginning of main\n"
+        self.assertTrue(bench.silent([bench.parse(filtered), bench.parse("")]))
+        connected_only = bench.parse(
+            " 1764590001.000  1 1 I Otter.StreamServer: Computer connected over ADB\n"
+        )
+        self.assertFalse(bench.silent([bench.parse(""), connected_only]))
+
     def test_missing_events_are_blank_not_zero(self):
         run = bench.parse(
             " 1764590001.000  1 1 I Otter.StreamServer: Computer connected over ADB\n"
