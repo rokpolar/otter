@@ -32,6 +32,10 @@ configure_file(
 )
 
 install_data('data/otter.desktop', install_dir: get_option('datadir') / 'applications')
+install_data(
+  'data/com.rokpolar.otter.svg',
+  install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'apps',
+)
 
 
 # Shared Windows/Ubuntu USB host; macOS continues to use its native package.

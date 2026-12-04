@@ -9,5 +9,5 @@
     <color name="dot_waiting">#BBBCC5</color>
     <color name="dot_connected">#FFD27D</color>
     <color name="dot_streaming">#7AD58C</color>
-    <color name="launcher_bg">#0066CC</color>
+    <color name="launcher_bg">#FFFFFF</color>
 </resources>

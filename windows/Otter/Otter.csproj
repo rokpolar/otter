@@ -6,6 +6,7 @@
     <AssemblyName>Otter</AssemblyName>
     <RootNamespace>Otter</RootNamespace>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\Otter.ico</ApplicationIcon>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\Otter.Sidecar\Otter.Sidecar.csproj" />

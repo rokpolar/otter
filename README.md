@@ -1,3 +1,5 @@
+<img src="docs/logo.svg" alt="Otter 로고" width="96" align="right">
+
 # Otter
 
 Android 태블릿을 USB 케이블 하나로 컴퓨터의 보조 모니터이자 펜 입력 장치로 바꾸는 오픈소스 앱입니다.
