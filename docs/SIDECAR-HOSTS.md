@@ -20,6 +20,24 @@ Android의 준비 화면은 기존과 같이 실제 첫 프레임 표시 뒤 닫
 - 시스템의 공유 표시·보안 화면·권한을 우회하지 않습니다. 드라이버·커널 모듈 설치와 보안 설정 변경도 자동 수행하지 않습니다.
 - 연결이 안 될 때는 **진단 정보 복사**를 누릅니다. 앱·OS 버전, 설정, 최근 연결 기록 200줄이 클립보드에 복사됩니다. 어디로도 자동 전송하지 않습니다. 태블릿은 설정 화면의 **진단 정보 공유**를 씁니다.
 
+## 릴리스 파일로 설치
+
+개발 도구 없이 설치하려면 [GitHub Releases](https://github.com/rokpolar/otter/releases)에서 OS에 맞는 파일을 받습니다.
+같은 릴리스의 `SHA256SUMS.txt`로 내려받은 파일을 확인할 수 있습니다.
+
+| OS | 파일 | 설치 |
+| --- | --- | --- |
+| Ubuntu 24.04 | `Otter-<버전>-ubuntu-24.04.deb` | 아래 명령. apt가 adb·GTK·GStreamer 의존성을 함께 설치합니다. |
+| Windows 10/11 x64 | `Otter-<버전>-windows-x64.zip` | 압축을 풀고 `Otter.exe`를 실행합니다. .NET은 포함돼 있지만 Python·FFmpeg·adb는 아래 "필요한 구성"대로 따로 설치합니다. |
+
+```bash
+sha256sum -c SHA256SUMS.txt --ignore-missing
+sudo apt install ./Otter-<버전>-ubuntu-24.04.deb
+```
+
+Windows zip은 아직 코드 서명이 없어 Smart App Control이 켜진 PC에서는 실행되지 않습니다(#63).
+소스에서 빌드하는 방법은 각 OS 절에 있습니다.
+
 ## Windows 10/11
 
 ### 필요한 구성
