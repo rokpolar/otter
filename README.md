@@ -10,6 +10,9 @@ Android 태블릿을 USB로 연결해 컴퓨터의 화면을 확장하거나 미
 | Windows 10/11 | WPF 호스트. Windows에서 .NET 8로 빌드합니다. |
 | Ubuntu 24.04 | GTK 호스트. Meson으로 설치한 뒤 앱 목록에서 Otter를 엽니다. |
 
+설치 파일은 [GitHub Releases](https://github.com/rokpolar/otter/releases)에서 받습니다. 앱 스토어에는 올리지 않습니다.
+Android에서는 내려받은 APK를 열고, 처음 한 번 브라우저나 파일 앱에 "출처를 알 수 없는 앱 설치"를 허용합니다.
+
 ## Mac과 Android 연결
 
 Mac에 Swift 도구와 Android SDK Platform Tools를 설치합니다. 태블릿에서 USB 디버깅을 켠 뒤 데이터 전송을 지원하는 케이블로 연결하고 이 Mac을 허용합니다.
@@ -36,15 +39,17 @@ Windows와 Ubuntu의 확장 화면 드라이버, 캡처 도구와 설치 절차�
 
 ## Android 릴리스 빌드
 
+Otter는 앱 스토어 없이 [GitHub Releases](https://github.com/rokpolar/otter/releases)로만 배포합니다.
+
 ```bash
 cd android
-./gradlew :app:bundleRelease
+./gradlew :app:assembleRelease -PrequireReleaseSigning=true
 ```
 
-`android/secrets.properties`(git 제외) 또는 `OTTER_UPLOAD_STORE_FILE`·`OTTER_UPLOAD_STORE_PASSWORD`·`OTTER_UPLOAD_KEY_ALIAS`·`OTTER_UPLOAD_KEY_PASSWORD`
-환경변수가 있으면 업로드 키로 서명하고, 없으면 미서명 AAB를 만듭니다.
-배포용 빌드에는 `-PrequireReleaseSigning=true`를 붙이세요. 업로드 키가 없으면 미서명 파일 대신 빌드가 실패합니다.
-자세한 항목은 [Google Play 출시 준비 체크리스트](docs/PLAY-RELEASE-CHECKLIST.md)를 참고하세요.
+`android/secrets.properties`(git 제외)나 `OTTER_RELEASE_STORE_FILE`·`OTTER_RELEASE_STORE_PASSWORD`·`OTTER_RELEASE_KEY_ALIAS`·`OTTER_RELEASE_KEY_PASSWORD`
+환경변수가 있으면 릴리스 키로 서명합니다. 키가 없으면 `-PrequireReleaseSigning=true` 때문에 미서명 APK 대신 빌드가 실패합니다.
+이 키가 앱의 영구 서명 키입니다. 키가 바뀌면 사용자가 기존 앱을 지우고 다시 설치해야 하므로 저장소 밖에 백업하세요.
+자세한 항목은 [GitHub 릴리스 체크리스트](docs/RELEASE-CHECKLIST.md)를 참고하세요.
 
 ## Mac 배포용 DMG
 
@@ -67,8 +72,8 @@ OTTER_SIGNING_IDENTITY="Developer ID Application: <이름> (<팀 ID>)" OTTER_NOT
 
 ## 릴리스 만들기
 
-`v1.0.0` 같은 버전 태그를 올리면 `release` 워크플로가 macOS DMG, Ubuntu `.deb`, Windows x64 zip, Android APK·AAB와
-`SHA256SUMS.txt`를 모아 GitHub 릴리스 초안을 만듭니다. Android는 저장소 Secrets의 업로드 키로 서명하며, 키가 없으면 실패합니다.
+`v1.0.0` 같은 버전 태그를 올리면 `release` 워크플로가 macOS DMG, Ubuntu `.deb`, Windows x64 zip, Android APK와
+`SHA256SUMS.txt`를 모아 GitHub 릴리스 초안을 만듭니다. Android APK는 저장소 Secrets의 릴리스 키로 서명하고 `apksigner`로 검증하며, 키가 없으면 실패합니다.
 CI의 DMG는 공증되지 않으므로 게시 전에 `release.sh`로 공증한 DMG로 바꿉니다. 워크플로를 고치는 PR에서는 같은 빌드를 돌려 보되 릴리스는 만들지 않습니다.
 
 ## 문서
@@ -79,4 +84,4 @@ CI의 DMG는 공증되지 않으므로 게시 전에 `release.sh`로 공증한 D
 - [다국어 지원](docs/LOCALIZATION.md) — 문자열 위치, 언어 추가 방법
 - [제품 전략·목표 아키텍처·로드맵](docs/PRODUCT-STRATEGY.md)
 - [성능 벤치마크 보고서](docs/BENCHMARKS.md)
-- [Google Play 출시 준비 체크리스트](docs/PLAY-RELEASE-CHECKLIST.md)
+- [GitHub 릴리스 체크리스트](docs/RELEASE-CHECKLIST.md)

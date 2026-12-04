@@ -49,14 +49,16 @@ Otter는 **Android 태블릿을 USB 보조 디스플레이(사이드카)로 쓰�
 
 ## 5. 사용자 결정이 필요한 사항
 
+배포 채널은 **GitHub Releases만** 쓰기로 정했습니다(2026-12-04). 앱 스토어(Google Play 등)에는 올리지 않으므로 스토어용 개인정보처리방침 URL은 필요 없고, 저장소의 [PRIVACY.md](PRIVACY.md)로 안내합니다.
+
 1. **라이선스.** 공개 오픈소스 배포 전 `LICENSE` 종류 결정이 필요합니다.
-2. **개인정보처리방침 URL.** Play 등록을 위한 공개 안내 URL 호스팅 위치 결정이 필요합니다.
-3. **macOS 공증 배포.** Apple Developer ID 서명·공증 DMG 배포 여부 결정이 필요합니다.
+2. **macOS 공증 배포.** Apple Developer ID 서명·공증 DMG 배포 여부 결정이 필요합니다.
+3. **Windows 코드 서명.** 서명이 없으면 Smart App Control이 켜진 Windows 11에서 실행되지 않습니다(#63).
 
 ## 6. 우선순위 로드맵
 
 각 항목은 독립적으로 테스트·배포할 수 있는 단위입니다.
-v1.0은 **macOS + Android** 조합으로 먼저 검증·출시하고, Windows·Ubuntu 실기 검증과 배포 정리는 v1.1로 분리합니다.
+v1.0은 **macOS + Android** 조합으로 먼저 검증해 GitHub Releases로 내고, Windows·Ubuntu 실기 검증과 배포 정리는 v1.1로 분리합니다.
 
 ### P0 — v1.0(macOS + Android) 안정성·호환성·출시 기반
 
@@ -64,13 +66,13 @@ v1.0은 **macOS + Android** 조합으로 먼저 검증·출시하고, Windows·U
 | --- | --- |
 | macOS 미지원 패킷 스킵, 단일 USB 기기 선택·`-s`, 동적 ADB 포트, ADB 수신 앱 uid 이중 검증 | ✅ 완료 |
 | AOA 핸드셰이크의 제3자 URL 제거·Lenovo 대응 | ✅ 완료 |
-| Android 릴리스 서명·AAB·Lint 경고 정리·Otter 이름 변경 | ✅ 완료 |
+| Android 릴리스 서명·Lint 경고 정리·Otter 이름 변경 | ✅ 완료 |
 | 세 구현 공유 프로토콜 테스트 벡터(`protocol/vectors/v1.json`) | ✅ 완료 |
 | 세로 모드(연결 시 방향 고정)·`configChanges` 보강 | 🔄 Mac+태블릿/폰 완료, 다중 창 실기 확인 남음 |
-| CI `signed` 업로드 키 AAB 1회 생성·검증 | 🔄 Secrets 등록 대기 |
+| CI `signed` 릴리스 키 APK 1회 생성·`apksigner` 검증, 키 백업 | 🔄 Secrets 등록 대기 |
 | v1.0 실기 검증(macOS AOA·영어 UI·CAPS·제스처·장시간 안정성·잠자기 복귀) | 🔄 진행 중 |
-| `LICENSE`·개인정보처리방침 URL·앱 내 오픈소스 고지 | ⬜ 사용자 결정 |
-| macOS Developer ID 서명·공증 DMG·심사자 호스트 링크·시연 영상 | ⬜ 사용자 결정 |
+| `LICENSE`·앱 내 오픈소스 고지 | ⬜ 사용자 결정 |
+| macOS Developer ID 서명·공증 DMG | ⬜ 사용자 결정 |
 
 ### P1 — 일관된 UX · 측정 기반 · v1.1 Multi-OS 준비
 
@@ -81,7 +83,7 @@ v1.0은 **macOS + Android** 조합으로 먼저 검증·출시하고, Windows·U
 | 손가락 제스처(`0x11 GESTURE`: 탭·스크롤·관성·오른쪽 클릭) | ✅ 완료 |
 | 온보딩 안내(권한 설명·USB 디버깅) 및 로컬 진단 내보내기/복사 | ✅ 완료 |
 | 벤치마크 자동화(`scripts/bench/tablet.py`) 및 Mac·Android 실측·저지연 디코딩 | 🔄 Mac·Android 완료, 종단 간·Windows·Ubuntu 남음 |
-| v1.1 Multi-OS 실기 검증(Windows·Ubuntu) 및 데스크톱 호스트 릴리스 파이프라인 | ⬜ 대기 |
+| v1.1 Multi-OS 실기 검증(Windows·Ubuntu) 및 데스크톱 호스트 릴리스 파이프라인 | 🔄 릴리스 초안 워크플로·Windows 실기 완료(WPF 앱은 #63), Ubuntu 남음 |
 | macOS 가상 디스플레이(`CGVirtualDisplay`) 실패 시 미러링 폴백·안내 | ⬜ 대기 |
 | Windows 설치 간소화(런타임·FFmpeg·adb 안내/패키징) | ⬜ 대기 |
 | 태블릿별 설정 기억·복원 | ⏸ 보류(AOA 기기 식별 제약) |

@@ -6,15 +6,17 @@ plugins {
 }
 
 // Release signing is optional: without android/secrets.properties (git-ignored) or the
-// OTTER_UPLOAD_* environment variables, release APKs and AABs are built unsigned.
+// OTTER_RELEASE_* environment variables, the release APK is built unsigned. Otter ships the APK
+// through GitHub Releases, so this key is the app's permanent signing key: an APK signed with
+// any other key cannot update an installed copy.
 val releaseSigning =
     Properties().apply {
         rootProject.file("secrets.properties").takeIf { it.isFile }?.inputStream()?.use(::load)
         mapOf(
-                "storeFile" to "OTTER_UPLOAD_STORE_FILE",
-                "storePassword" to "OTTER_UPLOAD_STORE_PASSWORD",
-                "keyAlias" to "OTTER_UPLOAD_KEY_ALIAS",
-                "keyPassword" to "OTTER_UPLOAD_KEY_PASSWORD",
+                "storeFile" to "OTTER_RELEASE_STORE_FILE",
+                "storePassword" to "OTTER_RELEASE_STORE_PASSWORD",
+                "keyAlias" to "OTTER_RELEASE_KEY_ALIAS",
+                "keyPassword" to "OTTER_RELEASE_KEY_PASSWORD",
             )
             .forEach { (key, env) -> System.getenv(env)?.let { setProperty(key, it) } }
     }
@@ -23,12 +25,12 @@ val hasReleaseSigning =
         !releaseSigning.getProperty(it).isNullOrBlank()
     }
 
-// Release builds pass -PrequireReleaseSigning=true so a missing upload key fails the build
-// instead of silently producing an unsigned bundle.
+// Release builds pass -PrequireReleaseSigning=true so a missing release key fails the build
+// instead of silently producing an unsigned APK.
 if (providers.gradleProperty("requireReleaseSigning").orNull == "true" && !hasReleaseSigning) {
     throw GradleException(
-        "requireReleaseSigning=true but the upload key is not configured: set android/secrets.properties " +
-            "or OTTER_UPLOAD_STORE_FILE, OTTER_UPLOAD_STORE_PASSWORD, OTTER_UPLOAD_KEY_ALIAS, OTTER_UPLOAD_KEY_PASSWORD"
+        "requireReleaseSigning=true but the release key is not configured: set android/secrets.properties " +
+            "or OTTER_RELEASE_STORE_FILE, OTTER_RELEASE_STORE_PASSWORD, OTTER_RELEASE_KEY_ALIAS, OTTER_RELEASE_KEY_PASSWORD"
     )
 }
 
@@ -46,7 +48,7 @@ android {
 
     signingConfigs {
         if (hasReleaseSigning) {
-            create("upload") {
+            create("release") {
                 storeFile = rootProject.file(releaseSigning.getProperty("storeFile"))
                 storePassword = releaseSigning.getProperty("storePassword")
                 keyAlias = releaseSigning.getProperty("keyAlias")
@@ -57,7 +59,7 @@ android {
 
     buildTypes {
         release {
-            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("upload")
+            if (hasReleaseSigning) signingConfig = signingConfigs.getByName("release")
         }
     }
 

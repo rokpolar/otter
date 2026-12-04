@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       signed:
-        description: Sign the release AAB with the upload key from repository secrets
+        description: Sign the release APK with the release key from repository secrets
         type: boolean
         default: false
   workflow_call:
@@ -36,30 +36,28 @@ jobs:
           packages: 'platform-tools platforms;android-36 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: false
       - uses: gradle/actions/setup-gradle@v4
-      - name: Restore upload key
+      - name: Restore release key
         if: inputs.signed
         env:
-          OTTER_UPLOAD_STORE_BASE64: ${{ secrets.OTTER_UPLOAD_STORE_BASE64 }}
+          OTTER_RELEASE_STORE_BASE64: ${{ secrets.OTTER_RELEASE_STORE_BASE64 }}
         run: |
-          if [[ -n "$OTTER_UPLOAD_STORE_BASE64" ]]; then
-            printf '%s' "$OTTER_UPLOAD_STORE_BASE64" | base64 -d > "$RUNNER_TEMP/upload.jks"
-            echo "OTTER_UPLOAD_STORE_FILE=$RUNNER_TEMP/upload.jks" >> "$GITHUB_ENV"
+          if [[ -n "$OTTER_RELEASE_STORE_BASE64" ]]; then
+            printf '%s' "$OTTER_RELEASE_STORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            echo "OTTER_RELEASE_STORE_FILE=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
           fi
-      - run: ./gradlew :app:assembleDebug :app:assembleRelease :app:bundleRelease :app:testDebugUnitTest :app:lintDebug --no-daemon ${{ inputs.signed && '-PrequireReleaseSigning=true' || '' }}
+      - run: ./gradlew :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest :app:lintDebug --no-daemon ${{ inputs.signed && '-PrequireReleaseSigning=true' || '' }}
         working-directory: android
         env:
-          OTTER_UPLOAD_STORE_PASSWORD: ${{ inputs.signed && secrets.OTTER_UPLOAD_STORE_PASSWORD || '' }}
-          OTTER_UPLOAD_KEY_ALIAS: ${{ inputs.signed && secrets.OTTER_UPLOAD_KEY_ALIAS || '' }}
-          OTTER_UPLOAD_KEY_PASSWORD: ${{ inputs.signed && secrets.OTTER_UPLOAD_KEY_PASSWORD || '' }}
-      - name: Verify upload signature
+          OTTER_RELEASE_STORE_PASSWORD: ${{ inputs.signed && secrets.OTTER_RELEASE_STORE_PASSWORD || '' }}
+          OTTER_RELEASE_KEY_ALIAS: ${{ inputs.signed && secrets.OTTER_RELEASE_KEY_ALIAS || '' }}
+          OTTER_RELEASE_KEY_PASSWORD: ${{ inputs.signed && secrets.OTTER_RELEASE_KEY_PASSWORD || '' }}
+      - name: Verify release signature
         if: inputs.signed
-        # jarsigner exits 0 on an unsigned file too, so require its success line.
-        run: jarsigner -verify android/app/build/outputs/bundle/release/app-release.aab | tee /dev/stderr | grep -q '^jar verified\.'
+        # apksigner checks the v2+ signature that minSdk 29 uses (jarsigner sees only v1) and fails on an unsigned APK.
+        run: $ANDROID_HOME/build-tools/35.0.0/apksigner verify --print-certs android/app/build/outputs/apk/release/app-release.apk
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' || inputs.package
         with:
           name: ${{ inputs.signed && 'Otter-android-signed' || 'Otter-android-unsigned' }}
-          path: |
-            android/app/build/outputs/apk/release/*.apk
-            android/app/build/outputs/bundle/release/*.aab
+          path: android/app/build/outputs/apk/release/*.apk
           if-no-files-found: error
