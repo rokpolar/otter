@@ -1,104 +1,109 @@
 # Otter
 
-Android 태블릿을 USB로 연결해 컴퓨터의 화면을 확장하거나 미러링하는 앱입니다.
-컴퓨터에서 Otter를 열어 화면 모드와 해상도를 선택하고, 태블릿에서 터치나 펜으로 조작합니다.
+Android 태블릿을 USB 케이블 하나로 컴퓨터의 보조 모니터이자 펜 입력 장치로 바꾸는 오픈소스 앱입니다.
 
-| 플랫폼 | 역할과 실행 방법 |
-| --- | --- |
-| macOS 14 이상(Apple Silicon) | 화면 공유 호스트. DMG를 받거나 아래 명령으로 앱을 빌드해 엽니다. |
-| Android 10 이상 | 태블릿 수신기. APK를 설치하고 Otter를 엽니다. |
-| Windows 10/11 | WPF 호스트. Windows에서 .NET 8로 빌드합니다. |
-| Ubuntu 24.04 | GTK 호스트. Meson으로 설치한 뒤 앱 목록에서 Otter를 엽니다. |
+![Swift](https://img.shields.io/badge/Swift-5.9-F05138?logo=swift&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-Android_10+-7F52B0?logo=kotlin&logoColor=white)
+![C#](https://img.shields.io/badge/C%23-.NET_8_WPF-512BD4?logo=dotnet&logoColor=white)
+![Python](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)
+![GTK](https://img.shields.io/badge/GTK_4-libadwaita-4A86CF?logo=gtk&logoColor=white)
+![Meson](https://img.shields.io/badge/Meson-build-39207B?logo=mesonbuild&logoColor=white)
+![License](https://img.shields.io/badge/License-MIT-green)
 
-설치 파일은 [GitHub Releases](https://github.com/rokpolar/otter/releases)에서 받습니다. 앱 스토어에는 올리지 않습니다.
-Android에서는 내려받은 APK를 열고, 처음 한 번 브라우저나 파일 앱에 "출처를 알 수 없는 앱 설치"를 허용합니다.
-Samsung 기기(One UI 6 이상)는 **자동 차단**이 켜져 있으면 Galaxy Store 밖의 앱 설치와 USB 케이블 명령(ADB)을 막습니다. 설정 › 보안 및 개인정보 보호 › 자동 차단을 끈 뒤 설치하세요.
+[주요 기능](#주요-기능) · [시스템 구조](#시스템-구조) · [사용 방법](#사용-방법) · [기술 스택](#기술-스택) · [레포지토리 구조](#레포지토리-구조) · [기타](#기타)
 
-Mac DMG는 Apple 공증을 받지 않았습니다. Otter.app을 응용 프로그램 폴더로 옮긴 뒤 처음 한 번은 이렇게 엽니다.
+컴퓨터가 화면을 H.264로 인코딩해 USB로 보내면 태블릿이 하드웨어로 디코딩해 보여 주고, 태블릿의 터치와 펜 입력은 컴퓨터의 마우스·펜 입력으로 돌아옵니다.
+macOS, Windows, Ubuntu 호스트가 같은 바이트 형식의 프로토콜을 쓰므로 태블릿 앱 하나로 세 운영체제를 모두 지원합니다.
+Otter는 화면 표시와 입력 전달만 맡는 사이드카 전용 앱이며, 생산성 기능은 범위 밖입니다.
 
-1. Otter를 열면 Apple이 악성 코드 여부를 확인할 수 없다는 창이 뜹니다. **완료**를 누릅니다.
-2. 시스템 설정 › 개인정보 보호 및 보안 아래쪽의 **그래도 열기**를 누르고 암호로 확인합니다. macOS 14에서는 Finder에서 Otter를 우클릭 › **열기**로도 됩니다.
+## 주요 기능
 
-"손상되었다"는 창이 뜨면 터미널에서 `xattr -dr com.apple.quarantine /Applications/Otter.app`을 실행한 뒤 다시 엽니다.
+- **화면 확장과 미러링** — 태블릿을 컴퓨터의 두 번째 모니터로 쓰거나(확장), 같은 화면을 그대로 비춥니다(미러링). 확장 모드에서는 화면 배치도에서 태블릿을 왼쪽·오른쪽·위·아래로 드래그해 놓을 수 있습니다.
+- **터치와 펜으로 컴퓨터 조작** — 손가락과 펜 입력이 컴퓨터의 포인터가 됩니다. 두 손가락 스크롤(관성 포함)과 오른쪽 클릭 제스처, 펜 옆 버튼 우클릭을 지원하고, macOS에서는 펜 필압과 기울기도 전달됩니다. 터치 모드는 전체 / 펜만 / 끔 중에서 고릅니다.
+- **필기에 맞춘 저지연 표시** — 하드웨어 H.264 디코딩과 로컬 잉크 미리보기(모션 예측)로 펜 지연을 줄입니다. 해상도(태블릿 기준 또는 고정 3종), 주사율(30/60fps), 비트레이트(8/18/30Mbps)를 고를 수 있습니다.
+- **USB 디버깅 없이 연결** — macOS에서는 USB Accessory(AOA)로 USB 디버깅을 끈 채 연결할 수 있습니다. ADB 연결은 모든 호스트에서 쓸 수 있습니다.
+- **다양한 기기 형태** — 세로로 들면 세로 디스플레이를 만들고, 분할 화면이나 자유 창 크기에 맞춰 화면을 구성하며, 연결이 끊기면 자동으로 다시 연결합니다.
 
-임시 서명(ad-hoc)이라 새 버전으로 바꾸면 화면 기록·손쉬운 사용 권한을 다시 허용해야 할 수 있습니다.
+> 실제 실행 화면 사진은 아직 저장소에 없어서 싣지 않았습니다. 기능별 지원 현황은 [플랫폼 기능 매트릭스](docs/CAPABILITY-MATRIX.md)에서 볼 수 있습니다.
 
-## Mac과 Android 연결
+## 시스템 구조
 
-Mac에 Swift 도구와 Android SDK Platform Tools를 설치합니다. 태블릿에서 USB 디버깅을 켠 뒤 데이터 전송을 지원하는 케이블로 연결하고 이 Mac을 허용합니다.
+![Otter 시스템 구조](docs/architecture.svg)
 
-```bash
-bash apple/scripts/bundle.sh
-open apple/.build/Otter.app
-```
+호스트와 태블릿은 USB 위에서 길이 접두 바이너리 패킷(리틀 엔디언)으로 통신합니다. 세 호스트의 구현이 같은 계약을 지키며, 공용 테스트 벡터(`protocol/vectors/v1.json`)로 검증합니다.
 
-태블릿 앱을 소스에서 설치하려면 JDK 17과 Android SDK 36을 준비합니다.
+- **패킷**: 태블릿 → 호스트는 `HELLO`(창 크기·dpi), `TOUCH`, `GESTURE`, 호스트 → 태블릿은 `CAPS`, `CONFIG`(SPS/PPS), `FRAME`(H.264 NAL).
+- **ADB 전송**: 태블릿 앱이 `127.0.0.1:27183`에서 대기하고, 호스트가 `adb forward`로 접속합니다. 포워딩 전과 HELLO 직후 두 번, 포트를 연 소켓의 uid가 Otter 앱인지 확인해 다른 앱이 끼어드는 것을 막습니다.
+- **AOA 전송**: macOS가 IOKit으로 태블릿을 액세서리 모드로 전환하고 USB 스트림으로 같은 패킷을 주고받습니다.
+- **macOS 호스트**: Swift 패키지 `SidecarHost`가 ScreenCaptureKit으로 캡처하고 VideoToolbox로 인코딩하며, 비공개 CGVirtualDisplay API로 가상 디스플레이를 만듭니다.
+- **Windows·Ubuntu 호스트**: 공용 Python 사이드카(`sidecar_host`)가 캡처·인코딩·ADB·입력 주입을 맡고, WPF와 GTK 4 앱이 이를 실행하는 화면입니다.
 
-```bash
-cd android
-./gradlew :app:installDebug
-```
+자세한 규칙은 [USB 디스플레이 프로토콜 v1](docs/PROTOCOL.md)에 있습니다.
 
-Windows PowerShell에서는 `.\gradlew.bat :app:installDebug`를 실행합니다.
+## 사용 방법
 
-태블릿에서 Otter를 열고 Mac에서 화면 기록을 허용합니다. 터치와 펜 입력에는 손쉬운 사용 권한이 필요합니다.
-확장 모드에서는 Mac 앱의 화면 배치도에서 태블릿을 드래그할 수 있습니다.
-PDF에 필기하려면 PDF 창을 태블릿으로 옮기고 해당 앱에서 펜 도구를 선택하세요.
+설치 파일은 [GitHub Releases](https://github.com/rokpolar/otter/releases)에서 받습니다(macOS DMG, Ubuntu `.deb`, Windows zip, Android APK). 소스에서 빌드하는 방법은 아래와 같습니다.
 
-Mac의 AOA 연결(USB 디버깅 없이 연결)은 USB 2.0 속도에서 동작합니다. USB 3 단자 태블릿(예: Lenovo TB710FU)을 Mac에 직접 꽂으면 화면이 오지 않을 수 있으니, USB 2.0 허브를 거치거나 ADB 연결을 쓰세요.
-
-Windows와 Ubuntu의 확장 화면 드라이버, 캡처 도구와 설치 절차는 [플랫폼별 호스트 안내](docs/SIDECAR-HOSTS.md)를 참고하세요.
-
-## Android 릴리스 빌드
-
-Otter는 앱 스토어 없이 [GitHub Releases](https://github.com/rokpolar/otter/releases)로만 배포합니다.
+**1. 태블릿 앱 설치** (JDK 17, Android SDK 36)
 
 ```bash
 cd android
-./gradlew :app:assembleRelease -PrequireReleaseSigning=true
+./gradlew :app:installDebug   # Windows: .\gradlew.bat :app:installDebug
 ```
 
-`android/secrets.properties`(git 제외)나 `OTTER_RELEASE_STORE_FILE`·`OTTER_RELEASE_STORE_PASSWORD`·`OTTER_RELEASE_KEY_ALIAS`·`OTTER_RELEASE_KEY_PASSWORD`
-환경변수가 있으면 릴리스 키로 서명합니다. 키가 없으면 `-PrequireReleaseSigning=true` 때문에 미서명 APK 대신 빌드가 실패합니다.
-이 키가 앱의 영구 서명 키입니다. 키가 바뀌면 사용자가 기존 앱을 지우고 다시 설치해야 하므로 저장소 밖에 백업하세요.
-자세한 항목은 [GitHub 릴리스 체크리스트](docs/RELEASE-CHECKLIST.md)를 참고하세요.
-
-## Mac 배포용 DMG
+**2. 호스트 실행**
 
 ```bash
-bash apple/scripts/release.sh
+# macOS 14+ (Apple Silicon, Swift 도구 필요)
+bash apple/scripts/bundle.sh && open apple/.build/Otter.app
+
+# Ubuntu 24.04+ (의존 패키지는 docs/SIDECAR-HOSTS.md 참고)
+meson setup linux/build linux && meson install -C linux/build   # 이후 앱 목록에서 Otter 실행
 ```
 
-`apple/.build/Otter-<버전>.dmg`를 만듭니다. Otter는 공증하지 않은 DMG를 배포합니다(2026-12-04 결정). 사용자는 위의 "그래도 열기"로 처음 한 번 엽니다.
-앱은 항상 강화된 런타임(hardened runtime)으로 서명합니다.
-
-나중에 Apple Developer Program에 가입하면 같은 스크립트로 서명·공증·스테이플까지 할 수 있습니다.
-
-```bash
-xcrun notarytool store-credentials otter-notary --apple-id <Apple ID> --team-id <팀 ID>  # 앱 암호를 물어봅니다
-OTTER_SIGNING_IDENTITY="Developer ID Application: <이름> (<팀 ID>)" OTTER_NOTARY_PROFILE=otter-notary \
-  bash apple/scripts/release.sh
+```powershell
+# Windows 10/11 (.NET 8 SDK, Python 3.10+, adb, FFmpeg 필요)
+dotnet build windows/Otter.sln -c Release
 ```
 
-이때 DMG는 Gatekeeper 검사(`spctl`)를 통과해야 끝나고, 공증이 거부되면 원인 로그를 보여 주고 실패합니다.
-`OTTER_REQUIRE_NOTARIZATION=1`이면 공증 자격 증명이 없을 때 실패합니다.
+**3. 연결**
 
-## 릴리스 만들기
+1. 태블릿에서 USB 디버깅을 켭니다(macOS AOA 연결이면 생략). 데이터 전송 케이블로 컴퓨터와 연결하고 컴퓨터를 허용합니다.
+2. 태블릿에서 Otter를 열고, 호스트 앱에서 화면 모드(확장/미러링)와 해상도를 선택합니다.
+3. macOS는 **화면 기록**과 **손쉬운 사용** 권한을 허용합니다.
 
-`v1.0.0` 같은 버전 태그를 올리면 `release` 워크플로가 macOS DMG, Ubuntu `.deb`, Windows x64 zip, Android APK와
-`SHA256SUMS.txt`를 모아 GitHub 릴리스 초안을 만듭니다. Android APK는 저장소 Secrets의 릴리스 키로 서명하고 `apksigner`로 검증하며, 키가 없으면 실패합니다.
-CI의 DMG는 임시 서명이고 공증하지 않은 채 그대로 올립니다. 워크플로를 고치는 PR에서는 같은 빌드를 돌려 보되 릴리스는 만들지 않습니다.
+**참고**
 
-## 문서
+- Mac DMG는 공증하지 않았습니다. 처음 한 번 시스템 설정 › 개인정보 보호 및 보안에서 **그래도 열기**를 누르세요.
+- Samsung 기기는 **자동 차단**을 끄지 않으면 앱 설치와 ADB가 막힙니다.
+- Windows 확장 모드는 서명된 가상 디스플레이(IDD) 드라이버가 따로 필요합니다.
+- 호스트별 설치와 문제 해결은 [플랫폼별 호스트 안내](docs/SIDECAR-HOSTS.md), 배포 절차는 [릴리스 체크리스트](docs/RELEASE-CHECKLIST.md)를 참고하세요.
 
-- [저장소 감사 보고서](docs/AUDIT.md) — 현재 구현, 기준선, 발견 사항
-- [플랫폼 기능 매트릭스](docs/CAPABILITY-MATRIX.md)
-- [USB 디스플레이 프로토콜 v1](docs/PROTOCOL.md)
-- [다국어 지원](docs/LOCALIZATION.md) — 문자열 위치, 언어 추가 방법
-- [제품 전략·목표 아키텍처·로드맵](docs/PRODUCT-STRATEGY.md)
-- [성능 벤치마크 보고서](docs/BENCHMARKS.md)
-- [GitHub 릴리스 체크리스트](docs/RELEASE-CHECKLIST.md)
+## 기술 스택
 
-## 라이선스
+| 영역 | 기술 | 사용처 |
+| --- | --- | --- |
+| Android 앱 | Kotlin, Material, MediaCodec, `input-motionprediction` | H.264 디코딩, 터치·펜 입력, 잉크 미리보기 |
+| macOS 호스트 | Swift 5.9, ScreenCaptureKit, VideoToolbox, IOKit(C/Obj-C) | 캡처, 인코딩, AOA, 가상 디스플레이 |
+| Windows 호스트 | C# / .NET 8 WPF, Python, FFmpeg(gdigrab, libx264) | UI, 캡처·인코딩, 입력 주입 |
+| Ubuntu 호스트 | Python, GTK 4 / libadwaita, GStreamer, PipeWire, Meson | UI, 캡처·인코딩, 설치 |
+| 공용 사이드카 | Python 3.10+, ADB | Windows·Ubuntu의 프로토콜·전송·입력 |
+| CI/CD | GitHub Actions | 플랫폼별 빌드·테스트, 태그 릴리스 |
 
-[MIT](LICENSE). Android 앱에 포함된 오픈소스 고지는 앱의 설정 › 오픈소스 라이선스에서 볼 수 있습니다.
+## 레포지토리 구조
+
+- [`android/`](android) — 태블릿 수신 앱(Gradle, Kotlin)
+- [`apple/`](apple) — macOS 호스트 앱, `SidecarHost` Swift 패키지, 번들·DMG 스크립트
+- [`windows/`](windows) — WPF 앱과 사이드카 연동, 스모크 테스트
+- [`linux/`](linux) — GTK 4 앱과 Meson 설치 설정
+- [`sidecar_host/`](sidecar_host) — Windows·Ubuntu 공용 Python 호스트
+- [`protocol/`](protocol) — 세 구현이 공유하는 프로토콜 테스트 벡터
+- [`scripts/`](scripts) — 성능 벤치마크 도구
+- [`docs/`](docs) — 프로토콜, 기능 매트릭스, 벤치마크, 릴리스, 다국어, 개인정보 문서
+
+## 기타
+
+- 라이선스: [MIT](LICENSE). Android 앱의 오픈소스 고지는 앱 설정 › 오픈소스 라이선스에서 볼 수 있습니다.
+- 배포: [GitHub Releases](https://github.com/rokpolar/otter/releases)로만 배포하며 앱 스토어에는 올리지 않습니다.
+- Windows 확장 모드 검증에는 [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver)를 사용했습니다.
+- 개발: [rokpolar](https://github.com/rokpolar)
