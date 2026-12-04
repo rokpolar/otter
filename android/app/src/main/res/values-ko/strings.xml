@@ -46,6 +46,7 @@
     <string name="diagnostics_note">앱 버전, 태블릿 모델, 최근 연결 기록을 직접 고른 앱으로 공유합니다. 자동으로 전송되는 것은 없어요.</string>
     <string name="share_diagnostics">진단 정보 공유</string>
     <string name="howto_usb_debugging">Windows·Ubuntu와 Mac의 ADB 모드는 USB 디버깅이 필요해요. 설정 › 태블릿 정보에서 빌드 번호를 7번 누른 뒤 개발자 옵션 › USB 디버깅을 켜고 이 컴퓨터를 허용하세요. Mac의 AOA 모드는 필요 없어요. 태블릿이 USB 액세서리를 물으면 Otter를 허용하세요.</string>
+    <string name="howto_samsung_auto_blocker">Samsung 기기: 컴퓨터가 ADB로 연결하지 못하면 설정 › 보안 및 개인정보 보호 › 자동 차단을 끄세요. 자동 차단은 USB 케이블로 오는 명령을 막아요.</string>
     <string name="section_about">정보</string>
     <string name="privacy_note">Otter는 계정과 서버가 없어요. 화면과 터치는 이 태블릿과 컴퓨터를 잇는 USB 케이블로만 오가고, 인터넷으로 보내는 것은 없어요.</string>
     <string name="open_source_licenses">오픈소스 라이선스</string>

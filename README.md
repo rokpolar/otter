@@ -12,6 +12,7 @@ Android 태블릿을 USB로 연결해 컴퓨터의 화면을 확장하거나 미
 
 설치 파일은 [GitHub Releases](https://github.com/rokpolar/otter/releases)에서 받습니다. 앱 스토어에는 올리지 않습니다.
 Android에서는 내려받은 APK를 열고, 처음 한 번 브라우저나 파일 앱에 "출처를 알 수 없는 앱 설치"를 허용합니다.
+Samsung 기기(One UI 6 이상)는 **자동 차단**이 켜져 있으면 Galaxy Store 밖의 앱 설치와 USB 케이블 명령(ADB)을 막습니다. 설정 › 보안 및 개인정보 보호 › 자동 차단을 끈 뒤 설치하세요.
 
 ## Mac과 Android 연결
 

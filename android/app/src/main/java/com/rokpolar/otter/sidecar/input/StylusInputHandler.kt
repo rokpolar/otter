@@ -4,6 +4,8 @@ import android.view.MotionEvent
 import android.view.SurfaceView
 import android.view.View
 import androidx.input.motionprediction.MotionEventPredictor
+import com.rokpolar.otter.sidecar.protocol.GestureKind
+import com.rokpolar.otter.sidecar.protocol.GesturePhase
 import com.rokpolar.otter.sidecar.protocol.TouchAction
 import com.rokpolar.otter.sidecar.protocol.TouchTool
 import com.rokpolar.otter.sidecar.settings.AppSettings
@@ -33,6 +35,8 @@ internal class StylusInputHandler(
     private var lastPenY = 0f
     private var lastPenTool = TouchTool.STYLUS
     private var predictStroke = false
+    // This stroke started with the pen's side button held: it was sent as one right-click.
+    private var buttonStroke = false
 
     val ownsCurrentGesture: Boolean
         get() = stroke.ownsGesture
@@ -40,6 +44,7 @@ internal class StylusInputHandler(
     fun reset() {
         stroke.reset()
         heldSamples.clear()
+        buttonStroke = false
     }
 
     /** Returns null when the event does not belong to a stylus stroke. */
@@ -60,7 +65,7 @@ internal class StylusInputHandler(
         val index = event.findPointerIndex(id)
         if (index < 0) {
             // Android may synthesize CANCEL without the original pointer data.
-            if (penAction == TouchAction.UP && settings.touchMode != TouchMode.OFF) {
+            if (penAction == TouchAction.UP && !buttonStroke && settings.touchMode != TouchMode.OFF) {
                 touchSender()?.send(TouchAction.UP, lastPenTool, lastPenX, lastPenY, 0f)
                 inkOverlay.endStroke()
             }
@@ -88,6 +93,16 @@ internal class StylusInputHandler(
         lastPenTool = tool
         val pressure = event.getPressure(index)
         if (predictStroke) motionPredictor.record(event)
+
+        if (action == TouchAction.DOWN) {
+            buttonStroke =
+                isPenSecondaryClick(event.buttonState, event.getToolType(index), sender.hostGestures)
+            if (buttonStroke) {
+                sender.sendGesture(GestureKind.SECONDARY_CLICK, GesturePhase.BEGAN, nx, ny, 0f, 0f)
+            }
+        }
+        // The rest of a side-button stroke is the same right-click: no ink, no drag.
+        if (buttonStroke) return true
 
         when (action) {
             TouchAction.DOWN -> {
@@ -202,3 +217,13 @@ internal class StylusInputHandler(
         return (s * sin(orientation)) to (-s * cos(orientation))
     }
 }
+
+/**
+ * A pen that touches down with its side button held right-clicks, as a Wacom or S Pen barrel
+ * button does. It needs a host that takes GESTURE packets; older hosts get the plain pen stroke.
+ * Android reports the button as BUTTON_STYLUS_PRIMARY, and some pens as BUTTON_SECONDARY.
+ */
+internal fun isPenSecondaryClick(buttonState: Int, toolType: Int, hostGestures: Boolean): Boolean =
+    hostGestures &&
+        toolType == MotionEvent.TOOL_TYPE_STYLUS &&
+        (buttonState and (MotionEvent.BUTTON_STYLUS_PRIMARY or MotionEvent.BUTTON_SECONDARY)) != 0
