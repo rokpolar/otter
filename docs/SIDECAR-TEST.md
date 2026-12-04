@@ -3,6 +3,16 @@
 Otter의 호스트(macOS·Windows)와 Android 태블릿·스마트폰을 USB로 연결해 확인한 기록입니다.
 현재 빌드 및 설치 방법은 [Otter 안내](../README.md)를 참고하세요.
 
+## 2026-12-05 macOS 영어 화면·진단 복사(태블릿 없음)
+
+환경: MacBook Air(M2) macOS 15.7.7, `main` `309b1d6`을 `bundle.sh`로 임시 서명 빌드, `-AppleLanguages (en)`으로 실행.
+
+- **영어 화면:** 연결·권한 안내, 버튼(Allow Screen Recording…, Copy Diagnostics, Allow Touch and Pen Input…), 화면 모드·배율·배치 문구가 모두 영어로 나왔습니다. 잘린 문구와 한국어 혼재는 없었습니다.
+- **권한 재허용:** 임시 서명으로 다시 빌드한 앱은 화면 기록 권한이 "아직 활성화되지 않음"으로 나왔습니다. 릴리스 노트의 "업데이트 후 권한을 다시 허용해야 할 수 있음" 안내와 일치합니다.
+- **진단 복사:** 버튼을 누르면 앱 버전 1.1.0 (2), macOS 버전, 연결 방식, 설정, 권한 상태, USB 링크, 최근 기록이 클립보드에 복사됐습니다.
+  설정 줄이 Swift 타입 이름(`SidecarHost.ResolutionChoice.fit1920` 등)으로 나와서 `mode=extend resolution=fit1920 …` 형식으로 고쳤습니다(#79).
+- 태블릿이 USB 3로 직결돼 있고 USB 디버깅이 꺼져 있어 연결 확인은 하지 않았습니다.
+
 ## 2026-12-04 macOS 리팩토링 후 실기·AOA USB 2.0 허브(TB710FU)
 
 환경: MacBook Air(M2) macOS 15.7.7, Lenovo TB710FU(Android 16)를 USB 2.0 허브에 연결(High Speed 480Mb/s), `main` `2f453da`(PR #62 리팩토링·#71 이후) Mac 호스트와 같은 커밋의 Debug APK. 확장 1920×1200, 60fps, 18Mbps.

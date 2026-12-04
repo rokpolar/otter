@@ -16,4 +16,11 @@ final class DiagnosticsTests: XCTestCase {
         XCTAssertTrue(text.hasSuffix("Recent events (1):\n12:00:00.000 waiting: x | y\n"))
         XCTAssertTrue(DiagnosticsReport.build(facts: [:], events: []).hasSuffix("Recent events (0):\nnone\n"))
     }
+
+    func testSettingsReadAsRawValues() {
+        let preferences = StreamPreferences(resolution: .fit1920, fps: .followTablet, bitrate: .followTablet)
+        XCTAssertEqual(
+            preferences.diagnosticsSummary,
+            "mode=extend resolution=fit1920 fps=followTablet bitrate=followTablet scale=100%")
+    }
 }
