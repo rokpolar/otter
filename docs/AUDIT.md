@@ -48,7 +48,7 @@ Otter는 USB 사이드카(보조 디스플레이) 전용 앱입니다. 생산성
 | A4 | Android 릴리스 서명·AAB 구성 없음. CI는 미서명 APK만 생성 | `build.gradle.kts` | **수정**: `secrets.properties`/환경변수 기반 선택 서명, CI에 `bundleRelease` 추가 |
 | A5 | `targetSdk 36` + `screenOrientation="landscape"`. Android 16의 큰 화면(sw≥600dp)에서는 방향·크기 제한이 무시됨. HELLO는 항상 가로 해상도를 보내므로 세로 사용 시 레터박스·재연결 가능 | `AndroidManifest.xml`, `AppSettings.resolveResolution` | 수정됨 — 가로 고정 제거, 연결 시 방향 고정(#35), HELLO는 앱 창 크기. TB710FU·Galaxy A17 실기 확인 |
 | A6 | `applicationId`가 `com.rokpolar.myapp`이었음. 첫 Play 업로드 후 바꿀 수 없음 | `build.gradle.kts` | **변경**: `com.rokpolar.otter`(제품 이름 전체를 Otter로 변경) |
-| A7 | 저장소에 LICENSE 파일 없음 | 루트 | 사용자 결정 필요 |
+| A7 | 저장소에 LICENSE 파일 없음 | 루트 | 해결: MIT `LICENSE` 추가(2026-12-04) |
 | A8 | macOS 확장 디스플레이는 비공개 CGVirtualDisplay API 사용. Mac App Store 배포 불가, OS 업데이트로 깨질 수 있음 | `virtual_display.m`, `SIDECAR-TEST.md` | 완화: 가상 디스플레이를 만들지 못하면 그 연결은 미러링으로 표시(API 없음은 즉시, 생성 실패는 5초 후) |
 
 ### P1 — 일관성·통합

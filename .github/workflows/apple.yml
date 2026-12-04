@@ -23,7 +23,7 @@ jobs:
         run: swift build --package-path apple/Packages/SidecarHost -c release
       - name: Test SidecarHost protocol cancellation
         run: swift test --package-path apple/Packages/SidecarHost
-      - name: Build standalone macOS app and its DMG (not notarized here)
+      - name: Build standalone macOS app and its DMG (ad-hoc signed, not notarized)
         run: bash apple/scripts/release.sh
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' || inputs.package

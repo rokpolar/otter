@@ -3,7 +3,8 @@
 #
 # With OTTER_SIGNING_IDENTITY set to a "Developer ID Application" certificate and OTTER_NOTARY_PROFILE set to a
 # `xcrun notarytool store-credentials` profile, the DMG is signed, notarized and stapled, so Gatekeeper opens it
-# on any Mac. Without them the DMG is for local testing only; OTTER_REQUIRE_NOTARIZATION=1 makes that an error.
+# on any Mac. Without them the DMG is ad-hoc signed and not notarized, which is how Otter ships today: users open
+# it once through System Settings > Privacy & Security > Open Anyway. OTTER_REQUIRE_NOTARIZATION=1 makes that an error.
 set -euo pipefail
 
 OTTER_APPLE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
@@ -45,7 +46,7 @@ elif [[ "${OTTER_REQUIRE_NOTARIZATION:-0}" == 1 || -n "${OTTER_NOTARY_PROFILE:-}
   printf '%s\n' '배포용 DMG에는 Developer ID 인증서(OTTER_SIGNING_IDENTITY)와 공증 프로필(OTTER_NOTARY_PROFILE)이 필요합니다.' >&2
   exit 1
 else
-  printf '%s\n' '주의: 공증하지 않은 DMG입니다. 이 Mac에서 시험할 때만 쓰세요.' >&2
+  printf '%s\n' '주의: 공증하지 않은 DMG입니다. 다른 Mac에서는 개인정보 보호 및 보안 › 그래도 열기로 처음 한 번 엽니다.' >&2
 fi
 
 hdiutil verify -quiet "$OTTER_DMG"

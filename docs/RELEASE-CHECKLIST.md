@@ -10,10 +10,9 @@ Otter는 **GitHub Releases로만 배포합니다.** Google Play 등 앱 스토�
 2. `v1.0.0` 같은 버전 태그를 올립니다.
    `release` 워크플로가 macOS DMG, Ubuntu `.deb`, Windows x64 zip, Android APK, `SHA256SUMS.txt`를 모아 릴리스 **초안**을 만듭니다.
 3. 초안의 체크 항목을 확인합니다.
-   - macOS DMG를 공증한 DMG로 바꿉니다.
    - Android APK의 서명을 `apksigner verify --print-certs`로 확인합니다.
    - 깨끗한 환경에 각 파일을 설치해 봅니다.
-4. 확인이 끝나면 초안을 게시합니다.
+4. 확인이 끝나면 노트 맨 위의 확인 목록을 지우고 초안을 게시합니다. 노트의 설치 안내(APK 인증서 지문, Mac "그래도 열기")는 남깁니다.
 
 ## Android APK
 
@@ -65,7 +64,7 @@ CI 서명에 필요한 저장소 Secrets:
 | 항목 | 상태 | 내용 |
 | --- | --- | --- |
 | 개인정보 안내 | ✅ | [PRIVACY.md](PRIVACY.md). 수집·전송하는 개인 데이터가 없습니다(분석·광고·충돌 보고 SDK 없음). 스토어용 별도 URL은 필요 없습니다 |
-| 라이선스 | ⚠️ | 저장소에 LICENSE가 없습니다. AndroidX·Material(Apache-2.0) 고지 화면도 없습니다 |
+| 라이선스 | ✅ | 저장소는 [MIT](../LICENSE)(2026-12-04 결정). Android 앱은 설정 › 오픈소스 라이선스에서 AndroidX·Material 등 Apache-2.0 고지를 보여 줍니다 |
 | 호스트 필요 안내 | ⚠️ | 데스크톱 호스트가 없으면 앱은 대기 화면만 보여 줍니다. 릴리스 노트와 README 첫 화면에 "컴퓨터용 Otter와 함께 쓰는 앱"임을 적습니다 |
 
 ## 태블릿·대화면
@@ -88,6 +87,6 @@ CI 서명에 필요한 저장소 Secrets:
 
 | 플랫폼 | 상태 | 내용 |
 | --- | --- | --- |
-| macOS | ⚠️ | CI DMG는 공증되지 않았습니다. 다른 Mac에서 경고 없이 열리려면 Developer ID 서명·공증 DMG가 필요합니다(사용자 결정). 비공개 CGVirtualDisplay API를 써서 Mac App Store에는 낼 수 없습니다 |
+| macOS | ✅ | CI DMG(임시 서명, 공증 없음)를 그대로 올립니다(2026-12-04 결정). Apple Silicon 전용(arm64), macOS 14 이상. 사용자는 처음 한 번 개인정보 보호 및 보안 › 그래도 열기로 엽니다(README, 릴리스 노트). 임시 서명이라 업데이트 후 화면 기록·손쉬운 사용 권한을 다시 허용해야 할 수 있습니다. 비공개 CGVirtualDisplay API를 써서 Mac App Store에는 낼 수 없습니다 |
 | Windows | ⚠️ | Python·FFmpeg·adb를 따로 설치해야 합니다. 코드 서명이 없어 Smart App Control이 켜진 PC에서는 실행되지 않습니다(#63, 사용자 결정) |
 | Ubuntu | ✅ | `.deb` 패키지 생성(CI) |
