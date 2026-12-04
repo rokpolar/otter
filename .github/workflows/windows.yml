@@ -29,6 +29,8 @@ jobs:
         run: |
           if (!(Test-Path windows/Otter/bin/Release/net8.0-windows/SidecarRuntime/sidecar_launcher.py)) { throw "Sidecar runtime missing" }
           if (!(Test-Path windows/Otter/bin/Release/net8.0-windows/SidecarRuntime/otter_sidecar/backends/windows.py)) { throw "Windows capture backend missing" }
+      - name: Android Gradle wrapper starts from PowerShell
+        run: android\gradlew.bat --version
       - name: Native WPF Sidecar page smoke test
         run: dotnet run --project windows/tests/Otter.Sidecar.Smoke/Otter.Sidecar.Smoke.csproj -c Release
       - name: Package Windows x64

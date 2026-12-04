@@ -26,6 +26,8 @@ cd android
 ./gradlew :app:installDebug
 ```
 
+Windows PowerShell에서는 `.\gradlew.bat :app:installDebug`를 실행합니다.
+
 태블릿에서 Otter를 열고 Mac에서 화면 기록을 허용합니다. 터치와 펜 입력에는 손쉬운 사용 권한이 필요합니다.
 확장 모드에서는 Mac 앱의 화면 배치도에서 태블릿을 드래그할 수 있습니다.
 PDF에 필기하려면 PDF 창을 태블릿으로 옮기고 해당 앱에서 펜 도구를 선택하세요.
