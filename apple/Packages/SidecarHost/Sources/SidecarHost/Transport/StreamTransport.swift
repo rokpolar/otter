@@ -17,6 +17,19 @@ extension TransportMode {
         case .aoa: return AoaTransport()
         }
     }
+
+    /// How long to wait for HELLO once the USB link is open. Over AOA, Android starts Otter only
+    /// after the user answers the accessory prompt or the app chooser, which often takes longer
+    /// than a few seconds. Giving up then closed and reopened the accessory, and the reconnect took
+    /// 6.7 s after the user chose Otter (TB710FU replug, 2026-12-04). Over ADB the app is already
+    /// listening, so a silent peer means a stuck connection and a short wait is right. A cable
+    /// pulled during the wait still ends the attempt at once: the read sees end of stream.
+    var helloTimeout: TimeInterval {
+        switch self {
+        case .adb: return 6
+        case .aoa: return 60
+        }
+    }
 }
 
 enum TransportError: Error, LocalizedError {
