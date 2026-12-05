@@ -199,8 +199,13 @@ final class StreamSession {
         let (input, output) = try transport.connect(timeout: 60)
         guard !shouldStop else { throw CancellationError() }
 
-        emit(state: .connected, detail: L("Matching display settings with the tablet…"))
-        let hello = try readHello(from: input, timeout: 6, isStopped: { self.shouldStop })
+        emit(
+            state: .connected,
+            detail: transportMode == .aoa
+                ? L("Open Otter on the tablet. If it asks which app to use, choose Otter…")
+                : L("Matching display settings with the tablet…"))
+        let hello = try readHello(
+            from: input, timeout: transportMode.helloTimeout, isStopped: { self.shouldStop })
         guard !shouldStop else { throw CancellationError() }
         try transport.verifySession()
 

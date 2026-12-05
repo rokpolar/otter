@@ -87,10 +87,11 @@ private final class FdInputStream: InputStream {
         return status
     }
 
-    /// True when a read will not block, so readExact can check its deadline between reads.
+    /// True when a read will not block, so readExact can check its deadline between reads. A hang-up
+    /// also counts, so the next read sees the end of the stream. A failed poll does not.
     override var hasBytesAvailable: Bool {
         var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
-        return poll(&descriptor, 1, 0) != 0
+        return poll(&descriptor, 1, 0) > 0
     }
 
     override func open() {

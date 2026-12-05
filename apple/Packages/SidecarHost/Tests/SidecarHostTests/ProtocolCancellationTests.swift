@@ -75,14 +75,20 @@ final class HelloDeadlineTests: XCTestCase {
     func testSilentOrStalledTabletTimesOut() {
         // Nothing at all, then a partial length header, then a header with half a body.
         for prefix: [UInt8] in [[], [17, 0], [17, 0, 0, 0, 1, 1, 0]] {
-            XCTAssertThrowsError(try readHello(from: SilentInput(prefix), timeout: 0.05, isStopped: { false })) {
+            let timeout = HelloTimeout(firstByte: 0.05, rest: 0.05)
+            XCTAssertThrowsError(
+                try readHello(from: SilentInput(prefix), timeout: timeout, isStopped: { false })
+            ) {
                 XCTAssertEqual($0 as? ProtocolError, .helloTimedOut, "\(prefix)")
             }
         }
     }
 
     func testUserStopIsNotATimeout() {
-        XCTAssertThrowsError(try readHello(from: SilentInput([]), timeout: 5, isStopped: { true })) {
+        let timeout = HelloTimeout(firstByte: 5, rest: 5)
+        XCTAssertThrowsError(
+            try readHello(from: SilentInput([]), timeout: timeout, isStopped: { true })
+        ) {
             XCTAssertTrue($0 is CancellationError)
         }
     }
