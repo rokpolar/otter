@@ -22,12 +22,14 @@ extension TransportMode {
     /// after the user answers the accessory prompt or the app chooser, which often takes longer
     /// than a few seconds. Giving up then closed and reopened the accessory, and the reconnect took
     /// 6.7 s after the user chose Otter (TB710FU replug, 2026-12-04). Over ADB the app is already
-    /// listening, so a silent peer means a stuck connection and a short wait is right. A cable
-    /// pulled during the wait still ends the attempt at once: the read sees end of stream.
-    var helloTimeout: TimeInterval {
+    /// listening, so a silent peer means a stuck connection and a short wait is right. Once HELLO
+    /// has started, both give it 5 s to finish. A USB disconnect that the driver reports ends the
+    /// wait promptly; the AOA reader retries through read timeouts and empty reads, so a link that
+    /// goes silent without an error waits out the full time (sleep and wake are untested).
+    var helloTimeout: HelloTimeout {
         switch self {
-        case .adb: return 6
-        case .aoa: return 60
+        case .adb: return HelloTimeout(firstByte: 6, rest: 5)
+        case .aoa: return HelloTimeout(firstByte: 60, rest: 5)
         }
     }
 }

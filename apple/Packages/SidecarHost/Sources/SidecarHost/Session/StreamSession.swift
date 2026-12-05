@@ -202,7 +202,7 @@ final class StreamSession {
         emit(
             state: .connected,
             detail: transportMode == .aoa
-                ? L("If the tablet asks, choose Otter to allow the USB connection…")
+                ? L("Open Otter on the tablet. If it asks which app to use, choose Otter…")
                 : L("Matching display settings with the tablet…"))
         let hello = try readHello(
             from: input, timeout: transportMode.helloTimeout, isStopped: { self.shouldStop })

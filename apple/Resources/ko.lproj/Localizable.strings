@@ -47,7 +47,7 @@
 "Lost the connection to the tablet. Reconnecting." = "태블릿과의 연결이 끊겼어요. 다시 연결합니다.";
 "The tablet didn't send its connection settings. Reconnecting." = "태블릿이 연결 설정을 보내지 않았어요. 다시 연결합니다.";
 "Matching display settings with the tablet…" = "태블릿과 화면 설정을 맞추고 있어요…";
-"If the tablet asks, choose Otter to allow the USB connection…" = "태블릿에서 물어보면 Otter를 골라 USB 연결을 허용하세요…";
+"Open Otter on the tablet. If it asks which app to use, choose Otter…" = "태블릿에서 Otter를 여세요. 어떤 앱으로 열지 물으면 Otter를 고르세요…";
 "Mirror" = "화면 미러링";
 "More than one Android device is connected. Connect only the tablet you want to use." = "Android 기기가 여러 대 연결됐어요. 사용할 태블릿 한 대만 USB로 연결하세요.";
 "OK" = "확인";

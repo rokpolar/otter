@@ -209,13 +209,35 @@ func readPacket(from stream: InputStream, isCancelled: (() -> Bool)? = nil) thro
     }
 }
 
-/// Reads the tablet's first packet, which must be HELLO, within `timeout` seconds. A tablet that
-/// keeps the connection open but never answers, or stalls mid-packet, ends the attempt so the
-/// session can reconnect.
-func readHello(from stream: InputStream, timeout: TimeInterval, isStopped: @escaping () -> Bool) throws
-    -> HelloMessage
-{
-    let deadline = ProcessInfo.processInfo.systemUptime + timeout
+/// How long the host waits for the tablet's HELLO, in two parts: for the first byte, while the
+/// tablet may still be starting the app, then for the rest of the packet once it has begun. A
+/// HELLO is a few bytes, so a peer that stops partway through is stuck and is dropped quickly.
+struct HelloTimeout: Equatable {
+    var firstByte: TimeInterval
+    var rest: TimeInterval
+}
+
+/// Reads the tablet's first packet, which must be HELLO. A tablet that keeps the connection open
+/// but never answers, or stalls mid-packet, ends the attempt with `ProtocolError.helloTimedOut` so
+/// the session can reconnect. A stream that reports its end or an error ends it at once.
+func readHello(
+    from stream: InputStream, timeout: HelloTimeout, isStopped: @escaping () -> Bool
+) throws -> HelloMessage {
+    let firstByteDeadline = ProcessInfo.processInfo.systemUptime + timeout.firstByte
+    while !stream.hasBytesAvailable {
+        if isStopped() { throw CancellationError() }
+        switch stream.streamStatus {
+        case .closed, .atEnd, .error:
+            throw stream.streamError ?? ProtocolError.invalidPacket
+        default: break
+        }
+        if ProcessInfo.processInfo.systemUptime >= firstByteDeadline {
+            throw ProtocolError.helloTimedOut
+        }
+        Thread.sleep(forTimeInterval: 0.001)
+    }
+
+    let deadline = ProcessInfo.processInfo.systemUptime + timeout.rest
     let packet: (type: PacketType, body: Data)
     do {
         packet = try readPacket(
