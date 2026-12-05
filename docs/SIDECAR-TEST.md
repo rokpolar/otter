@@ -3,6 +3,62 @@
 Otter의 호스트(macOS·Windows)와 Android 태블릿·스마트폰을 USB로 연결해 확인한 기록입니다.
 현재 빌드 및 설치 방법은 [Otter 안내](../README.md)를 참고하세요.
 
+## 2026-12-05 Windows 배포 전 확인·공식 Android v1.1.1(TB710FU)
+
+환경: Windows 11 Home 25H2 x64(26200.9974), Smart App Control `On`, Python 3.12.10,
+ADB 37.0.3, FFmpeg 9.1(`gdigrab`, `libx264`), 기본 모니터 2496×1664·200%,
+서명된 Virtual Display Driver 26.12.3.103의 오른쪽 가상 모니터 1920×1080·100%,
+Lenovo TB710FU(Android 16, 2000×3200).
+결과와 남은 항목은 [#84](https://github.com/rokpolar/otter/issues/84)에 기록했습니다.
+
+### 배포본·실행 조건
+
+- `main` `d771c3f578bb90044517bb8fab90d888a9aea3f5`로 `windows.yml`을 수동 실행해
+  자체 포함 x64 ZIP을 생성했습니다. WPF 빌드·스모크와 패키징이 통과했고,
+  호스트 테스트는 로컬과 CI 모두 73개 중 67개 통과, 6개 환경 의존 건너뜀이었습니다.
+  ZIP SHA-256은 `92365bf298ca878d1e30773074b1bed6ea5543bc2bf2ff2d84650969d211bf1d`로
+  Actions artifact digest와 일치했습니다. [Actions 실행](https://github.com/rokpolar/otter/actions/runs/47525808461)
+- ZIP에 .NET 런타임과 `SidecarRuntime`이 포함됐고 Python·ADB·FFmpeg는 별도 설치가 필요했습니다.
+  패키지의 호스트로 ADB·FFmpeg 누락 안내, `OTTER_ADB`와 `OTTER_FFMPEG` 경로 처리를 확인했습니다.
+  WPF에서의 안내 표시와 `OTTER_PYTHON` 경로 지정은 미확인입니다.
+- `Otter.exe`, `Otter.dll`, `Otter.Sidecar.dll`의 Authenticode는 `NotSigned`였습니다.
+  일반 경로와 한글·공백 경로 모두 EXE 실행이 Win32 오류 4551로 차단됐습니다.
+  Code Integrity 이벤트 3077에 `VerifiedAndReputableDesktop`, `0xc0e90002`가 기록됐습니다.
+  사용할 개인 키가 있는 코드 서명 인증서와 구성된 Windows 서명 서비스를 확보하지 못했습니다.
+  실행 차단은 [#63](https://github.com/rokpolar/otter/issues/63)에서 추적합니다.
+
+### 공식 Android 설치와 연결
+
+기존 1.1.0 개발판의 APK·앱 데이터를 백업한 뒤 공식 v1.1.1을 설치했습니다.
+기기에 설치된 APK를 다시 받아 릴리스 파일과 SHA-256이 같은지 확인했습니다.
+버전은 `1.1.1`·`versionCode 3`, APK Signature Scheme v2 서명자는 `CN=Otter, O=rokpolar`이며,
+인증서 SHA-256은 `a83dfcb7a66d5351cd0d65c7ed421a888ce9723f1d804bf9d595c3464fd592c7`입니다.
+
+Windows ZIP의 `SidecarRuntime/sidecar_launcher.py`를 Python에서 직접 실행했습니다.
+설정은 `fit1920`·30 fps·8 Mbps·입력 끔이며, 각 회차에서 첫 호스트 전송 상태 이후 22초 동안 영상을 보냈습니다.
+각 모드의 두 번째 회차는 일시 정지 후 Android 앱을 강제 종료·재실행해 연결했습니다.
+다음 값은 Android logcat의 같은 연결 시도 안에서 측정한 시간입니다.
+
+| 모드·회차 | 실제 영상 | ADB 연결→첫 프레임 | 디코더 설정→첫 프레임 |
+| --- | --- | ---: | ---: |
+| 미러링 1 | 1800×1200 | 401ms | 21ms |
+| 미러링 2·앱 재실행 | 1800×1200 | 397ms | 16ms |
+| 오른쪽 확장 1 | 1920×1200 | 416ms | 23ms |
+| 오른쪽 확장 2·앱 재실행 | 1920×1200 | 502ms | 25ms |
+
+- 네 회차 모두 첫 연결 시도에서 첫 프레임이 표시됐습니다. 각 모드의 호스트에서 `error` 이벤트는 0개였습니다.
+- 연결 중 ADB 포워딩은 1개였고, 일시 정지 후 0개가 됐습니다.
+  확장 중 가상 모니터는 1920×1200@30Hz였고 일시 정지 후 1920×1080@60Hz의 기준 배치로 복원됐습니다.
+  시험 종료 후 Python 호스트·FFmpeg 프로세스와 포워딩은 0개였습니다.
+- `scripts/bench/tablet.py`의 파서로 회차마다 10초 창 2개씩 집계했습니다.
+  미러링의 창별 중앙값은 34.9~37.2ms, 확장은 32.6~33.3ms였습니다.
+  회차별 최악 창 p95는 50.2~53.0ms였고 최대 간격은 66.9ms였습니다.
+  50ms 초과 간격이 남아 있으며 이번 설정은 30 fps입니다.
+
+WPF 앱의 한·영 레이아웃·실제 클립보드 복사·설정 복원·연결·종료와 30분 스트리밍은
+실행 가능한 서명 배포본으로 추가 확인해야 합니다.
+새 PC 설치, 실제 USB 착탈 5회, 펜 옆 버튼, UAC·잠금·절전 복구도 후속 실기 항목입니다.
+
 ## 2026-12-05 macOS 영어 화면·진단 복사(태블릿 없음)
 
 환경: MacBook Air(M2) macOS 15.7.7, `main` `309b1d6`을 `bundle.sh`로 임시 서명 빌드, `-AppleLanguages (en)`으로 실행.

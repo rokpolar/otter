@@ -28,6 +28,9 @@ Windows·Ubuntu 호스트는 실기 검증을 마친 뒤 [GitHub Releases](https
 
 CI는 Ubuntu `.deb`(`linux/scripts/package-deb.sh`)와 Windows x64 게시본을 계속 빌드하며, 수동 실행한 워크플로의 산출물로 받을 수 있습니다.
 Windows 게시본은 아직 코드 서명이 없어 Smart App Control이 켜진 PC에서는 실행되지 않습니다(#63).
+2026-12-05에 수동 게시한 x64 ZIP에는 .NET 런타임과 `SidecarRuntime`이 포함됐습니다.
+Python·FFmpeg·ADB는 별도 설치가 필요합니다. Windows 배포 전 확인 항목과 진행 상황은
+[#84](https://github.com/rokpolar/otter/issues/84)에 기록합니다.
 
 ## Windows 10/11
 
@@ -124,6 +127,8 @@ stdout에는 상태 이벤트만 내보냅니다. stdin이 닫혀도 캡처·입
 Ubuntu CI는 GStreamer 실제 테스트 패턴을 H.264로 인코딩해 패킷화하고 디코딩을 확인합니다.
 Windows WPF는 Windows CI에서 빌드하고 런타임 Python 파일이 포함되는지 검사합니다.
 Windows 호스트의 미러링·확장·입력·재연결은 2026-12 실기에서 확인했습니다([SIDECAR-TEST](SIDECAR-TEST.md)). WPF 앱 화면은 아직입니다(#63).
+현재 Windows 실기 환경은 Windows 11 Home 25H2입니다. Windows 10 및 개발 도구가 없는 새 PC에서의 설치,
+WPF 앱의 한·영 레이아웃·클립보드 복사·30분 스트리밍은 #84의 후속 확인 항목입니다.
 Ubuntu의 USB 확장·미러링·터치 실기 확인은 아직 별도로 필요합니다.
 
 ## 구현 근거
