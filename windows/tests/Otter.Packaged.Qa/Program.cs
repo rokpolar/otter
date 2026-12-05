@@ -1,0 +1,241 @@
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+using System.Windows.Automation;
+using Clipboard = System.Windows.Clipboard;
+
+internal static class Program
+{
+    private static string Root = "";
+    private static string Output = "";
+    private static string Language = "";
+    private static string Python = "";
+    private static readonly List<object> Results = new();
+    private static Process? App;
+    private static AutomationElement? Window;
+
+    [DllImport("user32.dll")] private static extern bool PrintWindow(nint hwnd, nint dc, uint flags);
+    [DllImport("user32.dll")] private static extern bool GetWindowRect(nint hwnd, out RectangleEdges rect);
+    [DllImport("user32.dll")] private static extern nint SendMessage(nint hwnd, uint message, nint w, nint l);
+    [StructLayout(LayoutKind.Sequential)] private struct RectangleEdges { public int Left, Top, Right, Bottom; }
+
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        (Root, Output, Language, Python) = (args[0], Path.Combine(args[1], args[2]), args[2], args[3]);
+        Directory.CreateDirectory(Output);
+        try
+        {
+            Start();
+            Test("packaged-window", () => Require(Window!.Current.Name == "Otter", "Window title differs"));
+            Test("actual-clipboard-copy", () =>
+            {
+                var text = CopyReport();
+                Require(text.Contains("Language: " + Language), "Actual app UI language differs from requested language");
+                Require(!text.Contains("otter-qa-private-sentinel"), "Unrelated clipboard or environment data leaked");
+                File.WriteAllText(Path.Combine(Output, "diagnostics-initial.txt"), text);
+            });
+            Test("screenshots", () =>
+            {
+                foreach (var percentage in new[] { 0.0, 50.0, 100.0 })
+                {
+                    Scroll(percentage);
+                    Thread.Sleep(300);
+                    Screenshot("page-" + percentage);
+                }
+            });
+            Test("settings-through-controls", () =>
+            {
+                Select("Mode", 0);
+                Select("Position", 0);
+                Select("Resolution", 3);
+                Select("Fps", 2);
+                Select("Bitrate", 1);
+                var input = Find("InputEnabled");
+                if (((TogglePattern)input.GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState == ToggleState.On)
+                    ((TogglePattern)input.GetCurrentPattern(TogglePattern.Pattern)).Toggle();
+                Select("Mode", 1);
+                var saved = Wait(() => File.Exists(SettingsFile) ? File.ReadAllText(SettingsFile) : "", text =>
+                    text.Contains("\"mode\":\"mirror\"") && text.Contains("\"resolution\":\"1600x1000\""));
+                var options = JsonDocument.Parse(saved).RootElement;
+                Require(options.GetProperty("position").GetString() == "left", "Position was not saved");
+                Require(options.GetProperty("fps").GetInt32() == 30, "FPS was not saved");
+                Require(options.GetProperty("bitrate").GetInt32() == 8, "Bitrate was not saved");
+                Require(!options.GetProperty("input_enabled").GetBoolean(), "Input toggle was not saved");
+                File.WriteAllText(Path.Combine(Output, "sidecar-settings.json"), saved);
+            });
+            Close();
+            Start();
+            Test("settings-restored-after-full-restart", () =>
+            {
+                var text = CopyReport();
+                Require(text.Contains("\"mode\":\"mirror\"") && text.Contains("\"resolution\":\"1600x1000\""), "Settings did not survive process restart");
+                File.WriteAllText(Path.Combine(Output, "diagnostics-restored.txt"), text);
+            });
+            Test("window-icon-handle", () =>
+            {
+                var icon = SendMessage(App!.MainWindowHandle, 0x007F, 1, 0);
+                Require(icon != 0, "WM_GETICON did not return a window icon");
+                using var bitmap = Icon.FromHandle(icon).ToBitmap();
+                bitmap.Save(Path.Combine(Output, "window-icon.png"), ImageFormat.Png);
+            });
+            Close();
+            Start(missingPython: true);
+            Test("python-absent-ui-message", () =>
+            {
+                Invoke("ToggleButton");
+                var detail = Wait(() => Find("StatusDetail").Current.Name,
+                    text => text.Contains("Python") && text.Contains("3.10"));
+                File.WriteAllText(Path.Combine(Output, "python-absent.txt"), detail);
+                Require(CopyReport().Contains("Python"), "Error missing from copied diagnostics");
+            });
+            Close();
+            Start(missingAdb: true);
+            Test("python-override-and-adb-absent-ui", () =>
+            {
+                Invoke("ToggleButton");
+                var detail = Wait(() => Find("StatusDetail").Current.Name, text => text.Contains("adb"));
+                File.WriteAllText(Path.Combine(Output, "adb-absent.txt"), detail);
+                File.WriteAllText(Path.Combine(Output, "diagnostics-adb-absent.txt"), CopyReport());
+            });
+        }
+        catch (Exception error)
+        {
+            Results.Add(new { name = "driver", passed = false, error = error.ToString() });
+        }
+        finally
+        {
+            try { Close(); }
+            catch (Exception error) { Results.Add(new { name = "cleanup", passed = false, error = error.ToString() }); }
+            File.WriteAllText(Path.Combine(Output, "results.json"), JsonSerializer.Serialize(Results, new JsonSerializerOptions { WriteIndented = true }));
+        }
+        return Results.Any(item => JsonSerializer.Serialize(item).Contains("\"passed\":false")) ? 1 : 0;
+    }
+
+    private static string SettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Otter", "sidecar.json");
+
+    private static void Test(string name, Action check)
+    {
+        try { check(); Results.Add(new { name, passed = true }); Console.WriteLine(name + " passed"); }
+        catch (Exception error) { Results.Add(new { name, passed = false, error = error.ToString() }); Console.WriteLine(name + " FAILED: " + error.Message); }
+    }
+
+    private static void Require(bool condition, string message)
+    {
+        if (!condition) throw new InvalidOperationException(message);
+    }
+
+    private static T Wait<T>(Func<T> read, Func<T, bool> accepted, int seconds = 15)
+    {
+        var deadline = Stopwatch.StartNew();
+        Exception? last = null;
+        while (deadline.Elapsed.TotalSeconds < seconds)
+        {
+            try { var value = read(); if (accepted(value)) return value; }
+            catch (Exception error) { last = error; }
+            Thread.Sleep(150);
+        }
+        throw new TimeoutException("Test condition did not become true", last);
+    }
+
+    private static void Start(bool missingPython = false, bool missingAdb = false)
+    {
+        var info = new ProcessStartInfo(Path.Combine(Root, "Otter.exe")) { UseShellExecute = false, WorkingDirectory = Root };
+        info.Environment.Remove("OTTER_CONFIG_DIR");
+        info.Environment.Remove("OTTER_PYTHON");
+        info.Environment["OTTER_QA_SECRET"] = "otter-qa-private-sentinel";
+        if (missingPython || missingAdb)
+        {
+            info.Environment["PATH"] = Environment.GetFolderPath(Environment.SpecialFolder.System);
+            info.Environment.Remove("ANDROID_HOME");
+            info.Environment.Remove("ANDROID_SDK_ROOT");
+            info.Environment["USERPROFILE"] = Path.Combine(Output, "empty-home");
+        }
+        if (missingAdb) info.Environment["OTTER_PYTHON"] = Python;
+        App = Process.Start(info)!;
+        Wait(() => { App.Refresh(); return App.MainWindowHandle; }, handle => handle != 0);
+        Window = AutomationElement.FromHandle(App.MainWindowHandle);
+        Wait(() => Find("CopyDiagnosticsButton"), element => element.Current.IsEnabled);
+    }
+
+    private static void Close()
+    {
+        if (App is null) return;
+        if (!App.HasExited)
+        {
+            App.CloseMainWindow();
+            if (!App.WaitForExit(20000)) { App.Kill(true); throw new TimeoutException("Otter did not close normally"); }
+            Require(App.ExitCode == 0, "Otter exited with code " + App.ExitCode);
+        }
+        App.Dispose();
+        App = null;
+        Window = null;
+    }
+
+    private static AutomationElement Find(string id) => Window!.FindFirst(TreeScope.Descendants,
+        new PropertyCondition(AutomationElement.AutomationIdProperty, id)) ?? throw new InvalidOperationException("Control missing: " + id);
+
+    private static void Scroll(double percentage)
+    {
+        var elements = Window!.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>();
+        foreach (var element in elements)
+        {
+            if (element.TryGetCurrentPattern(ScrollPattern.Pattern, out var pattern) && ((ScrollPattern)pattern).Current.VerticallyScrollable)
+            {
+                ((ScrollPattern)pattern).SetScrollPercent(ScrollPattern.NoScroll, percentage);
+                return;
+            }
+        }
+    }
+
+    private static void MakeVisible(AutomationElement element)
+    {
+        foreach (var percentage in new[] { 0.0, 25.0, 50.0, 75.0, 100.0 })
+        {
+            if (!element.Current.IsOffscreen) return;
+            Scroll(percentage);
+            Thread.Sleep(100);
+        }
+    }
+
+    private static void Invoke(string id)
+    {
+        var element = Find(id);
+        MakeVisible(element);
+        ((InvokePattern)element.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+    }
+
+    private static void Select(string id, int index)
+    {
+        var box = Find(id);
+        MakeVisible(box);
+        var expand = (ExpandCollapsePattern)box.GetCurrentPattern(ExpandCollapsePattern.Pattern);
+        expand.Expand();
+        var items = box.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem));
+        Require(items.Count > index, "Combo choices missing: " + id);
+        ((SelectionItemPattern)items[index].GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+        expand.Collapse();
+        Thread.Sleep(100);
+    }
+
+    private static string CopyReport()
+    {
+        Clipboard.SetText("otter-qa-private-sentinel");
+        Invoke("CopyDiagnosticsButton");
+        return Wait(Clipboard.GetText, text => text.StartsWith("Otter host diagnostics"));
+    }
+
+    private static void Screenshot(string name)
+    {
+        GetWindowRect(App!.MainWindowHandle, out var rect);
+        using var bitmap = new Bitmap(rect.Right - rect.Left, rect.Bottom - rect.Top);
+        using var graphics = Graphics.FromImage(bitmap);
+        var dc = graphics.GetHdc();
+        try { Require(PrintWindow(App.MainWindowHandle, dc, 2), "PrintWindow failed"); }
+        finally { graphics.ReleaseHdc(dc); }
+        bitmap.Save(Path.Combine(Output, name + ".png"), ImageFormat.Png);
+    }
+}

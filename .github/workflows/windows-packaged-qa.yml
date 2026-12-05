@@ -1,0 +1,72 @@
+name: Windows packaged QA for issue 84
+on:
+  workflow_dispatch:
+  push:
+    branches: [codex/windows-84-ui-qa]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  packaged-ui:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Download the tested distribution
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          New-Item -ItemType Directory -Force evidence | Out-Null
+          gh api repos/rokpolar/otter/actions/artifacts/15935335570/zip > package.zip
+          if ($LASTEXITCODE -ne 0) { throw 'Artifact download failed' }
+          if ((Get-FileHash package.zip).Hash -ne '92365bf298ca878d1e30773074b1bed6ea5543bc2bf2ff2d84650969d211bf1d') { throw 'Artifact digest mismatch' }
+          Expand-Archive package.zip release
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,BuildNumber | ConvertTo-Json > evidence/os.json
+          Get-MpComputerStatus | Select-Object SmartAppControlState | ConvertTo-Json > evidence/sac.json
+          Get-AuthenticodeSignature release/Otter.exe | Select-Object Status | ConvertTo-Json > evidence/signature.json
+      - name: Build the separate UI test driver
+        run: dotnet build windows/tests/Otter.Packaged.Qa -c Release
+      - name: English packaged application
+        id: english
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Set-WinUILanguageOverride -Language en-US
+          $python = (Get-Command python.exe).Source
+          & windows/tests/Otter.Packaged.Qa/bin/Release/net8.0-windows/Otter.Packaged.Qa.exe (Resolve-Path release).Path (Resolve-Path evidence).Path en $python
+          exit $LASTEXITCODE
+      - name: Korean packaged application
+        id: korean
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Set-WinUILanguageOverride -Language ko-KR
+          Set-WinUserLanguageList -LanguageList ko-KR -Force
+          $python = (Get-Command python.exe).Source
+          & windows/tests/Otter.Packaged.Qa/bin/Release/net8.0-windows/Otter.Packaged.Qa.exe (Resolve-Path release).Path (Resolve-Path evidence).Path ko $python
+          exit $LASTEXITCODE
+      - name: Record process cleanup
+        if: always()
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'Otter.exe' -or $_.CommandLine -like '*SidecarRuntime*sidecar_launcher.py*' } | Select-Object Name,ProcessId,ParentProcessId | ConvertTo-Json > evidence/remaining-processes.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Otter-packaged-ui-evidence
+          path: evidence/
+      - name: Check the test outcomes
+        if: always()
+        shell: pwsh
+        env:
+          ENGLISH: ${{ steps.english.outcome }}
+          KOREAN: ${{ steps.korean.outcome }}
+        run: |
+          if ($env:ENGLISH -ne 'success' -or $env:KOREAN -ne 'success') { throw 'Some packaged UI checks failed. Inspect the evidence artifact.' }
