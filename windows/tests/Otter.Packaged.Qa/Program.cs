@@ -133,11 +133,7 @@ internal static class Program
         var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(root, "Otter.dll"));
         var app = (System.Windows.Application)Activator.CreateInstance(assembly.GetType("Otter.App")!)!;
         app.GetType().GetMethod("InitializeComponent")!.Invoke(app, null);
-        var window = (System.Windows.Window)Activator.CreateInstance(assembly.GetType("Otter.MainWindow")!)!;
-        window.Closed += (_, _) => System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvokeShutdown(System.Windows.Threading.DispatcherPriority.Background);
-        window.Show();
-        System.Windows.Threading.Dispatcher.Run();
-        return 0;
+        return app.Run();
     }
 
     private static void Test(string name, Action check)
