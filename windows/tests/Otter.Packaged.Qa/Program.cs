@@ -23,6 +23,7 @@ internal static class Program
     [DllImport("user32.dll")] private static extern bool PrintWindow(nint hwnd, nint dc, uint flags);
     [DllImport("user32.dll")] private static extern bool GetWindowRect(nint hwnd, out RectangleEdges rect);
     [DllImport("user32.dll")] private static extern nint SendMessage(nint hwnd, uint message, nint w, nint l);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern nint FindWindow(string className, string? name);
     [StructLayout(LayoutKind.Sequential)] private struct RectangleEdges { public int Left, Top, Right, Bottom; }
 
     [STAThread]
@@ -71,6 +72,27 @@ internal static class Program
                 Require(!options.GetProperty("input_enabled").GetBoolean(), "Input toggle was not saved");
                 File.WriteAllText(Path.Combine(Output, "sidecar-settings.json"), saved);
             });
+            Test("every-setting-option", () =>
+            {
+                Select("Mode", 0);
+                var choices = new Dictionary<string, string[]>
+                {
+                    ["Position"] = new[] { "left", "right", "above", "below" },
+                    ["Resolution"] = new[] { "fit1920", "followTablet", "1920x1200", "1600x1000", "1280x800" },
+                    ["Fps"] = new[] { "0", "60", "30" },
+                    ["Bitrate"] = new[] { "0", "8", "18", "30" },
+                };
+                foreach (var (control, values) in choices)
+                {
+                    for (var index = 0; index < values.Length; index++)
+                    {
+                        Select(control, index);
+                        var saved = JsonDocument.Parse(File.ReadAllText(SettingsFile)).RootElement;
+                        Require(saved.GetProperty(control.ToLowerInvariant()).ToString() == values[index], "Option did not save: " + control + " " + values[index]);
+                    }
+                }
+                Select("Position", 0); Select("Resolution", 3); Select("Fps", 2); Select("Bitrate", 1); Select("Mode", 1);
+            });
             Close();
             Start();
             Test("settings-restored-after-full-restart", () =>
@@ -85,7 +107,20 @@ internal static class Program
                 Require(icon != 0, "WM_GETICON did not return a window icon");
                 using var bitmap = Icon.FromHandle(icon).ToBitmap();
                 bitmap.Save(Path.Combine(Output, "window-icon.png"), ImageFormat.Png);
+                var taskbar = FindWindow("Shell_TrayWnd", null);
+                File.WriteAllText(Path.Combine(Output, "taskbar.json"), JsonSerializer.Serialize(new { available = taskbar != 0 }));
+                if (taskbar != 0) ScreenshotHandle(taskbar, "taskbar");
             });
+            if (Language == "en")
+            {
+                var link = Window!.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Open display settings"));
+                MakeVisible(link);
+                ((InvokePattern)link.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+                Thread.Sleep(2500);
+                var settings = Process.GetProcessesByName("SystemSettings");
+                File.WriteAllText(Path.Combine(Output, "display-settings-link.json"), JsonSerializer.Serialize(new { settingsProcesses = settings.Length, detail = Find("StatusDetail").Current.Name }));
+                foreach (var process in settings) { process.CloseMainWindow(); process.Dispose(); }
+            }
             Close();
             Start(missingPython: true);
             Test("python-absent-ui-message", () =>
@@ -267,11 +302,16 @@ internal static class Program
 
     private static void Screenshot(string name)
     {
-        GetWindowRect(App!.MainWindowHandle, out var rect);
+        ScreenshotHandle(App!.MainWindowHandle, name);
+    }
+
+    private static void ScreenshotHandle(nint handle, string name)
+    {
+        GetWindowRect(handle, out var rect);
         using var bitmap = new Bitmap(rect.Right - rect.Left, rect.Bottom - rect.Top);
         using var graphics = Graphics.FromImage(bitmap);
         var dc = graphics.GetHdc();
-        try { Require(PrintWindow(App.MainWindowHandle, dc, 2), "PrintWindow failed"); }
+        try { Require(PrintWindow(handle, dc, 2), "PrintWindow failed"); }
         finally { graphics.ReleaseHdc(dc); }
         bitmap.Save(Path.Combine(Output, name + ".png"), ImageFormat.Png);
     }
