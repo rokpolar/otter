@@ -3,6 +3,8 @@ using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
 using System.Globalization;
+using System.Net;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Runtime.Loader;
 using System.Runtime.InteropServices;
@@ -29,6 +31,8 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args[0] == "devices") { Console.WriteLine("List of devices attached\notter84QA device product:qa model:qa device:qa"); return 0; }
+        if (args[0] == "-s") return AdbFixture(args);
         if (args[0] == "--host-production-page") return HostProductionPage(args[1], args[2]);
         (Root, Output, Language, Python) = (args[0], Path.Combine(args[1], args[2]), args[2], args[3]);
         Directory.CreateDirectory(Output);
@@ -140,6 +144,41 @@ internal static class Program
                 File.WriteAllText(Path.Combine(Output, "adb-absent.txt"), detail);
                 File.WriteAllText(Path.Combine(Output, "diagnostics-adb-absent.txt"), CopyReport());
             });
+            Close();
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            var port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            using var stop = new CancellationTokenSource();
+            var receiver = Task.Run(async () =>
+            {
+                try
+                {
+                    using var client = await listener.AcceptTcpClientAsync(stop.Token);
+                    using var payload = new MemoryStream();
+                    using var writer = new BinaryWriter(payload);
+                    writer.Write(19); writer.Write((byte)1); writer.Write((ushort)1);
+                    writer.Write((uint)1920); writer.Write((uint)1200); writer.Write((uint)160);
+                    writer.Write((ushort)60); writer.Write((ushort)18);
+                    await client.GetStream().WriteAsync(payload.ToArray(), stop.Token);
+                    var buffer = new byte[256];
+                    while (await client.GetStream().ReadAsync(buffer, stop.Token) > 0) { }
+                }
+                catch (OperationCanceledException) { }
+                catch (IOException) { }
+            });
+            try
+            {
+                Start(missingFfmpegPort: port);
+                Test("ffmpeg-absent-ui-with-simulated-transport", () =>
+                {
+                    Invoke("ToggleButton");
+                    var detail = Wait(() => Find("StatusDetail").Current.Name, text => text.Contains("ffmpeg"));
+                    File.WriteAllText(Path.Combine(Output, "ffmpeg-absent.txt"), detail);
+                    File.WriteAllText(Path.Combine(Output, "diagnostics-ffmpeg-absent.txt"), CopyReport());
+                });
+                Close();
+            }
+            finally { stop.Cancel(); listener.Stop(); receiver.GetAwaiter().GetResult(); }
         }
         catch (Exception error)
         {
@@ -155,6 +194,18 @@ internal static class Program
     }
 
     private static string SettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Otter", "sidecar.json");
+
+    private static int AdbFixture(string[] args)
+    {
+        if (args.Contains("shell"))
+        {
+            Console.WriteLine("package:com.rokpolar.otter uid:10001");
+            foreach (var state in new[] { "0A", "01" })
+                Console.WriteLine("0: 0100007F:6A2F 00000000:0000 " + state + " 00000000:00000000 00:00000000 00000000 10001");
+        }
+        else if (args.Contains("tcp:0")) Console.WriteLine(Environment.GetEnvironmentVariable("OTTER_QA_STUB_PORT"));
+        return 0;
+    }
 
     private static int HostProductionPage(string root, string language)
     {
@@ -205,7 +256,7 @@ internal static class Program
         throw new TimeoutException("Test condition did not become true", last);
     }
 
-    private static void Start(bool missingPython = false, bool missingAdb = false)
+    private static void Start(bool missingPython = false, bool missingAdb = false, int missingFfmpegPort = 0)
     {
         var info = new ProcessStartInfo(Path.Combine(Root, "Otter.exe")) { UseShellExecute = false, WorkingDirectory = Root };
         if (Language == "ko")
@@ -218,7 +269,7 @@ internal static class Program
         info.Environment.Remove("OTTER_CONFIG_DIR");
         info.Environment.Remove("OTTER_PYTHON");
         info.Environment["OTTER_QA_SECRET"] = "otter-qa-private-sentinel";
-        if (missingPython || missingAdb)
+        if (missingPython || missingAdb || missingFfmpegPort > 0)
         {
             info.Environment["PATH"] = Environment.GetFolderPath(Environment.SpecialFolder.System);
             info.Environment.Remove("ANDROID_HOME");
@@ -227,6 +278,13 @@ internal static class Program
         }
         if (missingPython) info.Environment["OTTER_PYTHON"] = Path.Combine(Output, "missing-python.exe");
         if (missingAdb) info.Environment["OTTER_PYTHON"] = Python;
+        if (missingFfmpegPort > 0)
+        {
+            info.Environment["OTTER_PYTHON"] = Python;
+            info.Environment["OTTER_ADB"] = Environment.ProcessPath!;
+            info.Environment["OTTER_QA_STUB_PORT"] = missingFfmpegPort.ToString();
+            info.Environment.Remove("OTTER_FFMPEG");
+        }
         App = Process.Start(info)!;
         Wait(() => { App.Refresh(); return App.MainWindowHandle; }, handle => handle != 0);
         Window = AutomationElement.FromHandle(App.MainWindowHandle);
