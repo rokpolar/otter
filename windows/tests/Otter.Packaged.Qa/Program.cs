@@ -168,6 +168,8 @@ internal static class Program
                 File.WriteAllText(Path.Combine(Output, "diagnostics-adb-absent.txt"), CopyReport());
             });
             Close();
+            foreach (var missingDriver in new[] { false, true })
+            {
             var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
@@ -191,17 +193,22 @@ internal static class Program
             });
             try
             {
-                Start(missingFfmpegPort: port);
-                Test("ffmpeg-absent-ui-with-simulated-transport", () =>
+                Start(missingFfmpegPort: port, missingDriver: missingDriver);
+                var dependency = missingDriver ? "virtual-driver" : "ffmpeg";
+                Test(dependency + "-absent-ui-with-simulated-transport", () =>
                 {
+                    Select("Mode", 0);
                     Invoke("ToggleButton");
-                    var detail = Wait(() => Find("StatusDetail").Current.Name, text => text.Contains("ffmpeg"));
-                    File.WriteAllText(Path.Combine(Output, "ffmpeg-absent.txt"), detail);
-                    File.WriteAllText(Path.Combine(Output, "diagnostics-ffmpeg-absent.txt"), CopyReport());
+                    var detail = Wait(() => Find("StatusDetail").Current.Name, text => missingDriver
+                        ? text.Contains("virtual", StringComparison.OrdinalIgnoreCase) || text.Contains("가상")
+                        : text.Contains("ffmpeg"));
+                    File.WriteAllText(Path.Combine(Output, dependency + "-absent.txt"), detail);
+                    File.WriteAllText(Path.Combine(Output, "diagnostics-" + dependency + "-absent.txt"), CopyReport());
                 });
                 Close();
             }
             finally { stop.Cancel(); listener.Stop(); receiver.GetAwaiter().GetResult(); }
+            }
         }
         catch (Exception error)
         {
@@ -279,7 +286,7 @@ internal static class Program
         throw new TimeoutException("Test condition did not become true", last);
     }
 
-    private static void Start(bool missingPython = false, bool missingAdb = false, int missingFfmpegPort = 0)
+    private static void Start(bool missingPython = false, bool missingAdb = false, int missingFfmpegPort = 0, bool missingDriver = false)
     {
         var info = new ProcessStartInfo(Path.Combine(Root, "Otter.exe")) { UseShellExecute = false, WorkingDirectory = Root };
         if (Language == "ko")
@@ -315,6 +322,7 @@ internal static class Program
             info.Environment["OTTER_ADB"] = Environment.ProcessPath!;
             info.Environment["OTTER_QA_STUB_PORT"] = missingFfmpegPort.ToString();
             info.Environment.Remove("OTTER_FFMPEG");
+            if (missingDriver) info.Environment["OTTER_FFMPEG"] = Environment.ProcessPath!;
         }
         App = Process.Start(info)!;
         Wait(() => { App.Refresh(); return App.MainWindowHandle; }, handle => handle != 0);
