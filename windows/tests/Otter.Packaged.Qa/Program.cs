@@ -143,7 +143,17 @@ internal static class Program
     private static void Test(string name, Action check)
     {
         try { check(); Results.Add(new { name, passed = true }); Console.WriteLine(name + " passed"); }
-        catch (Exception error) { Results.Add(new { name, passed = false, error = error.ToString() }); Console.WriteLine(name + " FAILED: " + error.Message); }
+        catch (Exception error)
+        {
+            Results.Add(new { name, passed = false, error = error.ToString() });
+            Console.WriteLine(name + " FAILED: " + error.Message);
+            try
+            {
+                File.WriteAllText(Path.Combine(Output, name + "-status.txt"), Find("StatusDetail").Current.Name);
+                File.WriteAllText(Path.Combine(Output, name + "-diagnostics.txt"), CopyReport());
+            }
+            catch (Exception captureError) { Console.WriteLine("Failure capture: " + captureError.Message); }
+        }
     }
 
     private static void Require(bool condition, string message)

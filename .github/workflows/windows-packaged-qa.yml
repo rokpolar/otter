@@ -32,7 +32,11 @@ jobs:
           Get-MpComputerStatus | Select-Object SmartAppControlState | ConvertTo-Json > evidence/sac.json
           Get-AuthenticodeSignature release/Otter.exe | Select-Object Status | ConvertTo-Json > evidence/signature.json
       - name: Build the separate UI test driver
-        run: dotnet build windows/tests/Otter.Packaged.Qa -c Release
+        shell: pwsh
+        run: |
+          dotnet build windows/tests/Otter.Packaged.Qa -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -LiteralPath release/SidecarRuntime -Destination windows/tests/Otter.Packaged.Qa/bin/Release/net8.0-windows/SidecarRuntime -Recurse
       - name: English packaged application
         id: english
         continue-on-error: true
