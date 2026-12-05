@@ -1,4 +1,4 @@
-# 제품 차별화 전략 · 목표 아키텍처 · 로드맵
+# 제품 차별화 전략 · 목표 아키텍처 · 출시 단계
 
 이 문서의 내용은 **[제안]**입니다. 구현된 사실은 [AUDIT.md](AUDIT.md)와 [CAPABILITY-MATRIX.md](CAPABILITY-MATRIX.md)를 기준으로 합니다.
 
@@ -20,7 +20,7 @@ Otter는 **Android 태블릿을 USB 보조 디스플레이(사이드카)로 쓰�
 | OS 보안 정책을 우회하지 않는 설계 | ✅ | 드라이버·보안 설정을 자동으로 바꾸지 않음 |
 
 차별화의 중심은 **"어느 데스크톱 OS에서도 같은 품질로 동작하는 USB 사이드카"**입니다.
-따라서 플랫폼 간 격차(AOA, 필압, 하드웨어 인코딩, 설치 난이도)를 줄이는 것이 로드맵의 주축입니다.
+따라서 플랫폼 간 격차(AOA, 필압, 하드웨어 인코딩, 설치 난이도)를 줄이는 것이 개발의 주축입니다.
 
 ## 3. 원칙
 
@@ -55,48 +55,15 @@ Otter는 **Android 태블릿을 USB 보조 디스플레이(사이드카)로 쓰�
 2. ~~macOS 공증 배포~~ **결정됨(2026-12-04):** 공증 없이 임시 서명 DMG를 배포하고 "그래도 열기" 안내를 붙입니다. Developer ID 가입은 하지 않습니다.
 3. **Windows 코드 서명.** 서명이 없으면 Smart App Control이 켜진 Windows 11에서 실행되지 않습니다(#63).
 
-## 6. 우선순위 로드맵
+## 6. 출시 단계
 
-각 항목은 독립적으로 테스트·배포할 수 있는 단위입니다.
-v1.0은 **macOS + Android** 조합으로 먼저 검증해 GitHub Releases로 내고, Windows·Ubuntu 실기 검증과 배포 정리는 v1.1로 분리합니다.
+| 단계 | 사용자에게 제공할 결과 | 완료 기준 |
+| --- | --- | --- |
+| 첫 공개 릴리스 · macOS + Android | Apple Silicon Mac에서 Android를 USB 보조 화면으로 사용 | GitHub Releases에 올릴 DMG와 서명 APK로 설치·확장·미러링·입력·재연결을 실기 확인하고, 검증한 연결 조건과 설치 방법을 명시 |
+| Windows·Ubuntu 배포 | 배포 파일로 호스트 앱을 설치하고 지원 범위에서 화면·입력을 사용 | Windows WPF와 Ubuntu 배포 앱의 설치·연결을 실기 확인하고, OS·세션·드라이버 등 지원 조건과 함께 게시 |
+| 성능과 호환성 개선 | 실제 사용에서 확인된 지연·연결·입력 문제를 줄임 | 실기와 사용자 보고로 병목을 재현하고, 같은 조건의 전후 측정으로 개선을 확인 |
+| 선택 기능 | Wi-Fi, 여러 태블릿, 로컬 커서 등 추가 사용 사례 | 기존 USB 흐름의 안정성과 각 기능의 필요성을 확인한 뒤 검토 |
 
-### P0 — v1.0(macOS + Android) 안정성·호환성·출시 기반
+macOS 첫 공개 릴리스는 USB 디버깅 없는 AOA와 ADB 연결을 제공합니다. TB710FU의 AOA는 USB 2.0 허브를 경유한 조건에서 확인했습니다. Windows 실기 기록은 Python 호스트 경로로, WPF 앱의 실행 조건은 Windows 배포 단계에서 확인합니다. [실기 기록](SIDECAR-TEST.md)
 
-| 항목 | 상태 |
-| --- | --- |
-| macOS 미지원 패킷 스킵, 단일 USB 기기 선택·`-s`, 동적 ADB 포트, ADB 수신 앱 uid 이중 검증 | ✅ 완료 |
-| AOA 핸드셰이크의 제3자 URL 제거·Lenovo 대응 | ✅ 완료 |
-| Android 릴리스 서명·Lint 경고 정리·Otter 이름 변경 | ✅ 완료 |
-| 세 구현 공유 프로토콜 테스트 벡터(`protocol/vectors/v1.json`) | ✅ 완료 |
-| 세로 모드(연결 시 방향 고정)·`configChanges` 보강 | 🔄 Mac+태블릿/폰 완료, 다중 창 실기 확인 남음 |
-| CI `signed` 릴리스 키 APK 1회 생성·`apksigner` 검증, 키 백업 | ✅ 서명 검증 완료(#73), 두 번째 백업은 소유자 |
-| v1.0 실기 검증(macOS AOA·영어 UI·CAPS·제스처·장시간 안정성·잠자기 복귀) | 🔄 진행 중 |
-| `LICENSE`·앱 내 오픈소스 고지 | ✅ MIT, 앱 내 고지(#51) |
-| macOS 배포 DMG | ✅ 공증 없이 배포, "그래도 열기" 안내 |
-
-### P1 — 일관된 UX · 측정 기반 · v1.1 Multi-OS 준비
-
-| 항목 | 상태 |
-| --- | --- |
-| CAPS 패킷(호스트 주도) + 태블릿 지원 범위 표시 | ✅ 완료 |
-| 전 플랫폼 한국어·영어 다국어 및 오류 문구 리소스화 | ✅ 완료 |
-| 손가락 제스처(`0x11 GESTURE`: 탭·스크롤·관성·오른쪽 클릭) | ✅ 완료 |
-| 온보딩 안내(권한 설명·USB 디버깅) 및 로컬 진단 내보내기/복사 | ✅ 완료 |
-| 벤치마크 자동화(`scripts/bench/tablet.py`) 및 Mac·Android 실측·저지연 디코딩 | 🔄 Mac·Android 완료, 종단 간·Windows·Ubuntu 남음 |
-| v1.1 Multi-OS 실기 검증(Windows·Ubuntu) 및 데스크톱 호스트 릴리스 파이프라인 | 🔄 릴리스 초안 워크플로·Windows 실기 완료(WPF 앱은 #63), Ubuntu 남음 |
-| macOS 가상 디스플레이(`CGVirtualDisplay`) 실패 시 미러링 폴백·안내 | ⬜ 대기 |
-| Windows 설치 간소화(런타임·FFmpeg·adb 안내/패키징) | ⬜ 대기 |
-| 태블릿별 설정 기억·복원 | ⏸ 보류(AOA 기기 식별 제약) |
-
-### P2 — 성능·플랫폼 격차 해소
-
-1. Windows·Ubuntu 하드웨어 인코딩(DXGI+Media Foundation/NVENC/QSV/AMF, VA-API/NVENC via GStreamer) — CPU 30% 이상 절감·지연 증가 없음 확인 후 기본값 변경.
-2. Windows·Ubuntu AOA(libusb) — USB 디버깅 없는 연결.
-3. Windows·Ubuntu 펜 필압·기울기·터치 주입(Windows Pointer Injection API, Linux uinput 태블릿 장치) — 권한 요구사항 검토 후.
-4. 적응형 비트레이트(전송 대기 시간 기반).
-5. HEVC 타당성 검토(CAPS 코덱 협상).
-6. 비-Qualcomm Android 디코더 지연·호환성 개선(MediaTek·Exynos·Tensor 실측 기반).
-
-### P3 — 선택 기능
-
-Wi-Fi 전송, 여러 태블릿 동시 연결, 로컬 커서 렌더링.
+현재 기능과 OS별 차이는 [기능 매트릭스](CAPABILITY-MATRIX.md), 배포 준비 절차는 [릴리스 체크리스트](RELEASE-CHECKLIST.md), 성능 근거는 [벤치마크](BENCHMARKS.md)에 기록합니다.
