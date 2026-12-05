@@ -126,6 +126,29 @@ internal static class Program
                 foreach (var process in settings) { process.CloseMainWindow(); process.Dispose(); }
             }
             Close();
+            if (Language == "en") Test("download-and-korean-space-paths", () =>
+            {
+                var source = Root;
+                try
+                {
+                    foreach (var folder in new[] {
+                        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads", "Otter QA 84"),
+                        Path.Combine(Path.GetDirectoryName(Root)!, "한글 경로 Otter 84") })
+                    {
+                        foreach (var file in Directory.EnumerateFiles(source, "*", SearchOption.AllDirectories))
+                        {
+                            var destination = Path.Combine(folder, Path.GetRelativePath(source, file));
+                            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+                            File.Copy(file, destination, true);
+                        }
+                        Root = folder;
+                        Start();
+                        Require(CopyReport().StartsWith("Otter host diagnostics"), "Path-specific app startup failed");
+                        Close();
+                    }
+                }
+                finally { Root = source; }
+            });
             Start(missingPython: true);
             Test("python-absent-ui-message", () =>
             {
@@ -269,6 +292,14 @@ internal static class Program
         info.Environment.Remove("OTTER_CONFIG_DIR");
         info.Environment.Remove("OTTER_PYTHON");
         info.Environment["OTTER_QA_SECRET"] = "otter-qa-private-sentinel";
+        if (Language == "en" && !missingPython && !missingAdb && missingFfmpegPort == 0)
+        {
+            info.Environment["DOTNET_ROOT"] = Path.Combine(Output, "missing-dotnet");
+            info.Environment["DOTNET_ROOT_X64"] = Path.Combine(Output, "missing-dotnet");
+            info.Environment["DOTNET_MULTILEVEL_LOOKUP"] = "0";
+            info.Environment["COREHOST_TRACE"] = "1";
+            info.Environment["COREHOST_TRACEFILE"] = Path.Combine(Output, "native-host-trace.txt");
+        }
         if (missingPython || missingAdb || missingFfmpegPort > 0)
         {
             info.Environment["PATH"] = Environment.GetFolderPath(Environment.SpecialFolder.System);
