@@ -1,6 +1,6 @@
 # 플랫폼 기능 매트릭스
 
-기준: 2026-12-01 `main` 브랜치의 코드.
+기준: 2026-12-05 `main`(`d771c3f`)의 코드.
 상태는 **코드가 있는지**를 뜻하며, "실기" 열은 실제 기기에서 확인한 기록이 있는지를 뜻합니다.
 
 - ✅ 구현됨 · 🟡 부분 구현(조건·제약 있음) · ❌ 미지원 · 📋 계획(코드 없음)
@@ -25,7 +25,7 @@
 | 로컬 커서 렌더링 | ❌ 커서를 영상에 합성 | ❌ | ❌ | ❌ |
 | 추가 설치 없이 실행 | ✅ (adb는 ADB 모드에서만) | ❌ Python·FFmpeg·adb 필요. 서명되지 않은 앱은 Smart App Control이 켜진 PC에서 실행되지 않음(#63) | ❌ apt 패키지 필요 | ❌ |
 | CI 빌드·테스트 | ✅ macos-26 | ✅ windows-latest | ✅ 헤드리스 GNOME | ✅ Xvfb |
-| 실기 확인 기록 | ✅ 2026-10 (ADB, Lenovo TB710FU) | 🟡 2026-12 (ADB, TB710FU, Python 호스트로 확인. 12월 5일 공식 Android v1.1.1 설치·서명 대조. WPF 앱은 #63으로 미확인, 배포 전 검증은 #84) | ❌ | ❌ |
+| 실기 확인 기록 | ✅ 2026-10 (ADB, Lenovo TB710FU) | 🟡 2026-12 (ADB, TB710FU, Python 호스트로 확인. 12월 5일 공식 Android v1.1.1 설치·서명 대조. WPF 화면·설정·클립보드는 Windows Server CI에서 확인. Windows 11 Smart App Control On은 #63으로 차단, 실제 WPF+USB 검증은 #84) | ❌ | ❌ |
 
 ## 보조 디스플레이 — Android 클라이언트(Android 10+)
 
