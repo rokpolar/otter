@@ -7,7 +7,7 @@ Otter는 **GitHub Releases로만 배포합니다.** Google Play 등 앱 스토�
 ## 릴리스 절차
 
 1. `main`의 CI가 모두 통과했는지 확인합니다.
-2. 앱 표시 버전과 같은 버전 태그를 올립니다. 첫 공개 릴리스는 `v1.1.0`입니다(Android `versionName`·Mac `CFBundleShortVersionString` 1.1.0).
+2. 앱 표시 버전과 같은 버전 태그를 올립니다. 첫 공개 릴리스는 `v1.1.0`, 현재 버전은 `v1.1.1`입니다(Android `versionName`·Mac `CFBundleShortVersionString` 1.1.1).
    `release` 워크플로가 macOS DMG, Android APK, `SHA256SUMS.txt`를 모아 릴리스 **초안**을 만듭니다.
    Windows·Ubuntu 호스트는 실기 검증을 마친 뒤 릴리스에 추가합니다.
 3. 초안의 체크 항목을 확인합니다.
@@ -21,7 +21,7 @@ Otter는 **GitHub Releases로만 배포합니다.** Google Play 등 앱 스토�
 | 항목 | 상태 | 내용 |
 | --- | --- | --- |
 | applicationId | ✅ | `com.rokpolar.otter`. 이전 `com.rokpolar.myapp` 설치본과는 별개 앱입니다 |
-| versionCode / versionName | ✅ | 2 / 1.1.0. 설치본 위에 업데이트하려면 릴리스마다 versionCode를 올려야 합니다 |
+| versionCode / versionName | ✅ | 3 / 1.1.1. 설치본 위에 업데이트하려면 릴리스마다 versionCode를 올려야 합니다 |
 | 릴리스 키 서명 | ✅ | 키는 `android/secrets.properties`(git 제외)나 `OTTER_RELEASE_*` 환경변수로 줍니다. 없으면 미서명 APK가 나옵니다. `-PrequireReleaseSigning=true`이면 키가 없을 때 빌드가 실패합니다 |
 | CI 서명 APK | ✅ | 저장소 Secrets 4개를 등록했습니다(2026-12-04). `signed` 수동 실행에서 `apksigner`가 릴리스 키 서명을 확인했습니다(인증서 `CN=Otter, O=rokpolar`, SHA-256 `a83dfcb7…fd592c7`). 태그 릴리스는 항상 서명합니다 |
 | 키 보관 | ⚠️ | 스토어 없이 배포하므로 이 키가 앱의 **영구 서명 키**입니다. 키를 잃거나 바꾸면 사용자는 앱을 지우고 다시 설치해야 합니다. 키스토어와 비밀번호는 저장소 밖 두 곳 이상에 백업합니다. 서명 인증서 SHA-256: `a8:3d:fc:b7:a6:6d:53:51:cd:0d:65:c7:ed:42:1a:88:8c:e9:72:3f:1d:80:4b:f9:d5:95:c3:46:4f:d5:92:c7`. 설치 파일을 받은 사용자는 이 값과 비교할 수 있습니다 |
