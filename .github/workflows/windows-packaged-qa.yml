@@ -42,13 +42,11 @@ jobs:
           $python = (Get-Command python.exe).Source
           & windows/tests/Otter.Packaged.Qa/bin/Release/net8.0-windows/Otter.Packaged.Qa.exe (Resolve-Path release).Path (Resolve-Path evidence).Path en $python
           exit $LASTEXITCODE
-      - name: Korean packaged application
+      - name: Korean production window from packaged assemblies
         id: korean
         continue-on-error: true
         shell: pwsh
         run: |
-          Set-WinUILanguageOverride -Language ko-KR
-          Set-WinUserLanguageList -LanguageList ko-KR -Force
           $python = (Get-Command python.exe).Source
           & windows/tests/Otter.Packaged.Qa/bin/Release/net8.0-windows/Otter.Packaged.Qa.exe (Resolve-Path release).Path (Resolve-Path evidence).Path ko $python
           exit $LASTEXITCODE

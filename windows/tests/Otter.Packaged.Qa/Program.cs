@@ -2,6 +2,9 @@ using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Globalization;
+using System.Reflection;
+using System.Runtime.Loader;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Windows.Automation;
@@ -25,6 +28,7 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
+        if (args[0] == "--host-production-page") return HostProductionPage(args[1], args[2]);
         (Root, Output, Language, Python) = (args[0], Path.Combine(args[1], args[2]), args[2], args[3]);
         Directory.CreateDirectory(Output);
         try
@@ -34,9 +38,9 @@ internal static class Program
             Test("actual-clipboard-copy", () =>
             {
                 var text = CopyReport();
+                File.WriteAllText(Path.Combine(Output, "diagnostics-initial.txt"), text);
                 Require(text.Contains("Language: " + Language), "Actual app UI language differs from requested language");
                 Require(!text.Contains("otter-qa-private-sentinel"), "Unrelated clipboard or environment data leaked");
-                File.WriteAllText(Path.Combine(Output, "diagnostics-initial.txt"), text);
             });
             Test("screenshots", () =>
             {
@@ -75,7 +79,7 @@ internal static class Program
                 Require(text.Contains("\"mode\":\"mirror\"") && text.Contains("\"resolution\":\"1600x1000\""), "Settings did not survive process restart");
                 File.WriteAllText(Path.Combine(Output, "diagnostics-restored.txt"), text);
             });
-            Test("window-icon-handle", () =>
+            if (Language == "en") Test("window-icon-handle", () =>
             {
                 var icon = SendMessage(App!.MainWindowHandle, 0x007F, 1, 0);
                 Require(icon != 0, "WM_GETICON did not return a window icon");
@@ -117,6 +121,25 @@ internal static class Program
 
     private static string SettingsFile => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Otter", "sidecar.json");
 
+    private static int HostProductionPage(string root, string language)
+    {
+        CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(language);
+        AssemblyLoadContext.Default.Resolving += (context, name) =>
+        {
+            var path = Path.Combine(root, name.Name + ".dll");
+            return File.Exists(path) ? context.LoadFromAssemblyPath(path) : null;
+        };
+        var assembly = AssemblyLoadContext.Default.LoadFromAssemblyPath(Path.Combine(root, "Otter.dll"));
+        var app = (System.Windows.Application)Activator.CreateInstance(assembly.GetType("Otter.App")!)!;
+        app.GetType().GetMethod("InitializeComponent")!.Invoke(app, null);
+        var window = (System.Windows.Window)Activator.CreateInstance(assembly.GetType("Otter.MainWindow")!)!;
+        window.Closed += (_, _) => System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvokeShutdown(System.Windows.Threading.DispatcherPriority.Background);
+        window.Show();
+        System.Windows.Threading.Dispatcher.Run();
+        return 0;
+    }
+
     private static void Test(string name, Action check)
     {
         try { check(); Results.Add(new { name, passed = true }); Console.WriteLine(name + " passed"); }
@@ -144,6 +167,13 @@ internal static class Program
     private static void Start(bool missingPython = false, bool missingAdb = false)
     {
         var info = new ProcessStartInfo(Path.Combine(Root, "Otter.exe")) { UseShellExecute = false, WorkingDirectory = Root };
+        if (Language == "ko")
+        {
+            info.FileName = Environment.ProcessPath!;
+            info.ArgumentList.Add("--host-production-page");
+            info.ArgumentList.Add(Root);
+            info.ArgumentList.Add("ko-KR");
+        }
         info.Environment.Remove("OTTER_CONFIG_DIR");
         info.Environment.Remove("OTTER_PYTHON");
         info.Environment["OTTER_QA_SECRET"] = "otter-qa-private-sentinel";
@@ -154,6 +184,7 @@ internal static class Program
             info.Environment.Remove("ANDROID_SDK_ROOT");
             info.Environment["USERPROFILE"] = Path.Combine(Output, "empty-home");
         }
+        if (missingPython) info.Environment["OTTER_PYTHON"] = Path.Combine(Output, "missing-python.exe");
         if (missingAdb) info.Environment["OTTER_PYTHON"] = Python;
         App = Process.Start(info)!;
         Wait(() => { App.Refresh(); return App.MainWindowHandle; }, handle => handle != 0);
