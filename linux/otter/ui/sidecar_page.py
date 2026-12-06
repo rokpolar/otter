@@ -8,6 +8,7 @@ from otter_sidecar.application.controller import HostController
 from otter_sidecar.domain.model import Options
 from otter_sidecar.i18n import _
 
+from ..packages import INSTALL_COMMAND
 from ..settings import SidecarSettingsStore
 
 
@@ -156,7 +157,10 @@ class SidecarPage(Gtk.ScrolledWindow):
         expander.add_row(
             Adw.ActionRow(
                 title=_("1. Install the required packages"),
-                subtitle="adb, python3-gi, gir1.2-gstreamer-1.0, gstreamer1.0-pipewire, gstreamer1.0-plugins-base/good/bad/ugly, gstreamer1.0-x",
+                subtitle=_("The .deb installs these for you. From source, run:")
+                + "\n"
+                + INSTALL_COMMAND,
+                subtitle_selectable=True,
             )
         )
         expander.add_row(

@@ -95,6 +95,7 @@ KO = {
     "Sidecar": "사이드카",
     "Tablet position": "태블릿 배치",
     "The Ubuntu host uses ADB. Turn on USB debugging in the tablet's developer options.": "Ubuntu 호스트는 ADB를 사용합니다. 태블릿의 개발자 옵션에서 USB 디버깅을 켜 주세요.",
+    "The .deb installs these for you. From source, run:": ".deb로 설치하면 함께 설치됩니다. 소스에서 실행할 때는 아래 명령을 실행하세요:",
     "The X11 virtual output isn't active.": "X11 가상 출력이 활성화되지 않았어요.",
     "The connection closed. Reconnecting.": "연결이 종료됐어요. 다시 연결합니다.",
     "The encoded frame is too large.": "인코더 프레임이 너무 큽니다.",

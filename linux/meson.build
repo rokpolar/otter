@@ -6,6 +6,7 @@ python.install_sources(
     'otter/__init__.py',
     'otter/__main__.py',
     'otter/app.py',
+    'otter/packages.py',
     'otter/settings.py',
   ],
   pure: true,
