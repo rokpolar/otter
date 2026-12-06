@@ -22,15 +22,17 @@ Android의 준비 화면은 기존과 같이 실제 첫 프레임 표시 뒤 닫
 
 ## 설치 파일
 
-첫 공개 릴리스는 macOS 호스트와 Android 앱만 담습니다.
-Windows·Ubuntu 호스트는 실기 검증을 마친 뒤 [GitHub Releases](https://github.com/rokpolar/otter/releases)에 추가할 예정입니다.
-그때까지는 아래 각 OS 절의 방법으로 소스에서 빌드해 설치합니다.
+Windows 호스트는 [GitHub Releases](https://github.com/rokpolar/otter/releases)의 `Otter-<버전>-windows-x64.zip`으로 받습니다.
+같은 릴리스의 `SHA256SUMS.txt`로 내려받은 파일을 확인할 수 있습니다.
+압축을 풀고 `Otter.exe`를 실행합니다. ZIP에는 .NET 런타임과 `SidecarRuntime`이 들어 있고, Python·FFmpeg·adb는 아래 "필요한 구성"대로 따로 설치합니다.
 
-CI는 Ubuntu `.deb`(`linux/scripts/package-deb.sh`)와 Windows x64 게시본을 계속 빌드하며, 수동 실행한 워크플로의 산출물로 받을 수 있습니다.
-Windows 게시본은 아직 코드 서명이 없어 Smart App Control이 켜진 PC에서는 실행되지 않습니다(#63).
-2026-12-05에 수동 게시한 x64 ZIP에는 .NET 런타임과 `SidecarRuntime`이 포함됐습니다.
-Python·FFmpeg·ADB는 별도 설치가 필요합니다. Windows 배포 전 확인 항목과 진행 상황은
-[#84](https://github.com/rokpolar/otter/issues/84)에 기록합니다.
+Windows ZIP은 코드 서명 없이 배포합니다(2026-12-06 결정, #63).
+
+- **SmartScreen:** 처음 실행할 때 "Windows의 PC 보호" 경고가 뜨면 **추가 정보 → 실행**을 누릅니다.
+- **Smart App Control:** 켜진 Windows 11에서는 서명되지 않은 `Otter.exe`가 차단되며 지원하지 않습니다. 특정 앱만 허용하는 방법이 없어, 쓰려면 Windows 보안 › 앱 및 브라우저 컨트롤에서 Smart App Control을 꺼야 합니다.
+
+Ubuntu 호스트는 실기 검증을 마친 뒤 릴리스에 추가할 예정입니다. 그때까지는 아래 Ubuntu 절의 방법으로 소스에서 빌드해 설치합니다.
+CI는 Ubuntu `.deb`(`linux/scripts/package-deb.sh`)도 계속 빌드하며, 수동 실행한 워크플로의 산출물로 받을 수 있습니다.
 
 ## Windows 10/11
 
@@ -58,8 +60,8 @@ Otter를 실행하고 Android 태블릿 한 대를 USB로 연결합니다.
 
 WPF 빌드/게시 결과에 `SidecarRuntime`이 함께 있어야 합니다.
 
-Windows 배포본은 아직 코드 서명이 없습니다. Smart App Control이 켜진 Windows 11에서는 `Otter.exe`가 실행되지 않습니다
-(애플리케이션 제어 정책 차단, #63). 서명된 배포본이 나오기 전 개발·검증에는 아래 "개발 중 공통 호스트 실행"처럼 Python 호스트를 직접 실행합니다(JSON 명령으로 제어).
+Windows 배포본은 코드 서명이 없어 Smart App Control이 켜진 Windows 11에서는 `Otter.exe`가 실행되지 않습니다
+(애플리케이션 제어 정책 차단, #63, 미지원). 그런 PC에서 개발·검증할 때는 아래 "개발 중 공통 호스트 실행"처럼 Python 호스트를 직접 실행합니다(JSON 명령으로 제어).
 확장 실기에는 [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver) 26.12.3(SignPath Foundation 서명)을 썼습니다.
 시스템 설정은 `ms-settings:display`로 열립니다.
 UAC·로그인 등 보안 데스크톱과 더 높은 권한의 앱에 입력하는 것은 Windows 보안 정책에 따라 제한됩니다.
@@ -131,7 +133,7 @@ Windows Server 2025 CI(Smart App Control `Off`)에서는 배포 EXE의 영어 �
 같은 배포 DLL에서 문화권을 지정해 한국어 WPF 화면도 확인했습니다.
 현재 Windows 실기 환경은 Windows 11 Home 25H2입니다. Windows 10 및 개발 도구가 없는 새 PC에서의 설치,
 WPF 앱과 실제 USB 태블릿을 함께 사용하는 연결·입력·30분 스트리밍은 #84의 후속 확인 항목입니다.
-Windows 11의 Smart App Control `On` 상태에서 실행하려면 신뢰된 코드 서명 배포본이 필요합니다(#63).
+Windows 11의 Smart App Control `On` 상태는 지원하지 않습니다. 코드 서명 없이 배포하기로 했습니다(2026-12-06, #63).
 Ubuntu의 USB 확장·미러링·터치 실기 확인은 아직 별도로 필요합니다.
 
 ## 구현 근거

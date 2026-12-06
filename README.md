@@ -44,8 +44,10 @@ Otter는 화면 표시와 입력 전달만 맡는 사이드카 전용 앱이며,
 
 ## 사용 방법
 
-macOS DMG와 Android APK는 [GitHub Releases](https://github.com/rokpolar/otter/releases)에서 받습니다.
-Windows·Ubuntu 호스트는 실기 검증을 마친 뒤 릴리스에 추가할 예정이라, 지금은 아래처럼 소스에서 빌드합니다.
+macOS DMG, Windows x64 ZIP, Android APK는 [GitHub Releases](https://github.com/rokpolar/otter/releases)에서 받습니다.
+Windows ZIP은 코드 서명이 없습니다. SmartScreen 경고가 뜨면 **추가 정보 → 실행**을 누르고, Smart App Control이 켜진 Windows 11은 지원하지 않습니다.
+Windows에서는 Python·adb·FFmpeg를 따로 설치해야 합니다([Windows 호스트 안내](docs/SIDECAR-HOSTS.md#windows-1011)).
+Ubuntu 호스트는 실기 검증을 마친 뒤 릴리스에 추가할 예정이라, 지금은 아래처럼 소스에서 빌드합니다.
 
 **1. 태블릿 앱 설치** (JDK 17, Android SDK 36)
 

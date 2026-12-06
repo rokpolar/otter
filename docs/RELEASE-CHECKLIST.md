@@ -8,13 +8,13 @@ Otter는 **GitHub Releases로만 배포합니다.** Google Play 등 앱 스토�
 
 1. `main`의 CI가 모두 통과했는지 확인합니다.
 2. 앱 표시 버전과 같은 버전 태그를 올립니다. 첫 공개 릴리스는 `v1.1.0`, 현재 버전은 `v1.1.1`입니다(Android `versionName`·Mac `CFBundleShortVersionString` 1.1.1).
-   `release` 워크플로가 macOS DMG, Android APK, `SHA256SUMS.txt`를 모아 릴리스 **초안**을 만듭니다.
-   Windows·Ubuntu 호스트는 실기 검증을 마친 뒤 릴리스에 추가합니다.
+   `release` 워크플로가 macOS DMG, Windows x64 ZIP, Android APK, `SHA256SUMS.txt`를 모아 릴리스 **초안**을 만듭니다.
+   Ubuntu 호스트는 실기 검증을 마친 뒤 릴리스에 추가합니다.
 3. 초안의 체크 항목을 확인합니다.
    - Android APK의 서명을 `apksigner verify --print-certs`로 확인합니다.
    - 깨끗한 환경에 각 파일을 설치해 봅니다.
 4. 노트의 "Checked on"에 실제 확인한 기기·OS·연결 방식을 적습니다.
-5. 확인이 끝나면 노트 맨 위의 확인 목록을 지우고 초안을 게시합니다. 노트의 설치 안내(APK 인증서 지문, Mac "그래도 열기", AOA 연결 조건)는 남깁니다.
+5. 확인이 끝나면 노트 맨 위의 확인 목록을 지우고 초안을 게시합니다. 노트의 설치 안내(APK 인증서 지문, Mac "그래도 열기", Windows SmartScreen·Smart App Control 조건, AOA 연결 조건)는 남깁니다.
 
 ## Android APK
 
@@ -90,5 +90,5 @@ CI 서명에 필요한 저장소 Secrets:
 | 플랫폼 | 상태 | 내용 |
 | --- | --- | --- |
 | macOS | ✅ | CI DMG(임시 서명, 공증 없음)를 그대로 올립니다(2026-12-04 결정). Apple Silicon 전용(arm64), macOS 14 이상. 사용자는 처음 한 번 개인정보 보호 및 보안 › 그래도 열기로 엽니다(README, 릴리스 노트). 임시 서명이라 업데이트 후 화면 기록·손쉬운 사용 권한을 다시 허용해야 할 수 있습니다. 비공개 CGVirtualDisplay API를 써서 Mac App Store에는 낼 수 없습니다 |
-| Windows | ⚠️ | 첫 릴리스에 넣지 않습니다. Python·FFmpeg·adb를 따로 설치해야 하고, 코드 서명이 없어 Smart App Control이 켜진 PC에서는 실행되지 않습니다(#63, 사용자 결정) |
+| Windows | ✅ | CI x64 ZIP(자체 포함 .NET, `SidecarRuntime`)을 코드 서명 없이 올립니다(2026-12-06 결정, #63). SmartScreen 경고는 **추가 정보 → 실행**으로 넘깁니다(README, 릴리스 노트). Smart App Control이 켜진 Windows 11은 지원하지 않습니다. Python·FFmpeg·adb는 따로 설치해야 합니다. WPF 앱과 실제 USB 태블릿을 함께 쓴 실기는 아직 없습니다(#84) |
 | Ubuntu | ⚠️ | 첫 릴리스에 넣지 않습니다. `.deb`는 CI에서 만들지만 실기 검증 전입니다 |
