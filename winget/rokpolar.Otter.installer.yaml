@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.10.0.schema.json
+# Source manifest for rokpolar.Otter. The release workflow fills the version, tag, and hash.
+# The zip is a self-contained publish folder, so the whole directory must stay on PATH.
+
+PackageIdentifier: rokpolar.Otter
+PackageVersion: PACKAGE_VERSION
+InstallerType: zip
+NestedInstallerType: portable
+NestedInstallerFiles:
+  - RelativeFilePath: Otter.exe
+    PortableCommandAlias: Otter
+ArchiveBinariesDependOnPath: true
+Installers:
+  - Architecture: x64
+    MinimumOSVersion: 10.0.17763.0
+    InstallerUrl: https://github.com/rokpolar/otter/releases/download/VERSION_TAG/Otter-VERSION_TAG-windows-x64.zip
+    InstallerSha256: INSTALLER_SHA256
+ManifestType: installer
+ManifestVersion: 1.10.0

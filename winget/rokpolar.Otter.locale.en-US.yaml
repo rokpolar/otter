@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.10.0.schema.json
+# Source manifest for rokpolar.Otter. The release workflow fills the version and tag.
+
+PackageIdentifier: rokpolar.Otter
+PackageVersion: PACKAGE_VERSION
+PackageLocale: en-US
+Publisher: rokpolar
+PublisherUrl: https://github.com/rokpolar
+PublisherSupportUrl: https://github.com/rokpolar/otter/issues
+PrivacyUrl: https://github.com/rokpolar/otter/blob/VERSION_TAG/docs/PRIVACY.md
+Author: rokpolar
+PackageName: Otter
+PackageUrl: https://github.com/rokpolar/otter
+License: MIT
+LicenseUrl: https://github.com/rokpolar/otter/blob/VERSION_TAG/LICENSE
+Copyright: Copyright (c) 2026 rokpolar
+ShortDescription: Use an Android tablet as a USB display and pen for a Windows PC
+Description: >-
+  Otter turns an Android tablet into a second screen and pen for a Windows PC
+  over a USB cable. Python 3.10 or newer, adb, and FFmpeg with gdigrab and
+  libx264 must be installed separately and available on PATH.
+Tags:
+  - tablet
+  - display
+  - usb
+  - pen
+ReleaseNotesUrl: https://github.com/rokpolar/otter/releases/tag/VERSION_TAG
+InstallationNotes: >-
+  This build is not code-signed. If SmartScreen says Windows protected your PC,
+  choose More info, then Run anyway. Windows 11 with Smart App Control turned
+  on blocks the unsigned app. Extended display needs a signed virtual display
+  driver. Install Python 3.10 or newer, adb, and FFmpeg with gdigrab and
+  libx264, and put them on PATH.
+ManifestType: defaultLocale
+ManifestVersion: 1.10.0

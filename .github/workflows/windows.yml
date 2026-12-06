@@ -38,6 +38,10 @@ jobs:
         run: |
           dotnet publish windows/Otter/Otter.csproj -c Release -r win-x64 --self-contained true -o build/windows
           if (!(Test-Path build/windows/SidecarRuntime/sidecar_launcher.py)) { throw "Published sidecar runtime missing" }
+      # SignPath plug-in (not enabled). After this publish, upload build/windows,
+      # run signpath/github-action-submit-signing-request, and point the upload
+      # below at the signed folder. release.yml zips that artifact unchanged.
+      # How to apply is in docs/RELEASE-CHECKLIST.md.
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' || inputs.package
         with:

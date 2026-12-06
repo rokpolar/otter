@@ -1,0 +1,8 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.version.1.10.0.schema.json
+# Source manifest for rokpolar.Otter. The release workflow fills the version.
+
+PackageIdentifier: rokpolar.Otter
+PackageVersion: PACKAGE_VERSION
+DefaultLocale: en-US
+ManifestType: version
+ManifestVersion: 1.10.0

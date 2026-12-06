@@ -1,26 +1,34 @@
 name: release
 # A version tag (v1.1.0) builds the macOS host, the Windows host and the Android app and gathers
 # their installable files into a draft GitHub release for the owner to check and publish. The Windows
-# ZIP is not code-signed (decided 2026-12-06, #63). The Ubuntu package joins once that host is
-# verified on real machines (roadmap P1). Pull requests that touch the workflows run the same builds
+# ZIP is not code-signed (decided 2026-12-06, #63). The same job writes SHA256SUMS.txt, a winget
+# manifest zip, and GitHub artifact attestations. Publishing the draft runs the winget job, which
+# opens a microsoft/winget-pkgs pull request only when WINGET_TOKEN is set and rokpolar.Otter is
+# already in the catalog. The Ubuntu package joins once that host is verified on real machines
+# (roadmap P1). Pull requests that touch the workflows or the winget manifests run the same builds
 # without making a release, so the pipeline stays tested.
 on:
   push:
     tags: ['v*']
   pull_request:
-    paths: ['.github/workflows/**', 'apple/scripts/**']
+    paths: ['.github/workflows/**', 'apple/scripts/**', 'winget/**']
+  release:
+    types: [published]
 permissions:
   contents: write
 jobs:
   apple:
+    if: github.event_name != 'release'
     uses: ./.github/workflows/apple.yml
     with:
       package: true
   windows:
+    if: github.event_name != 'release'
     uses: ./.github/workflows/windows.yml
     with:
       package: true
   android:
+    if: github.event_name != 'release'
     uses: ./.github/workflows/android.yml
     with:
       package: true
@@ -28,13 +36,20 @@ jobs:
       signed: ${{ startsWith(github.ref, 'refs/tags/v') }}
     secrets: inherit
   draft:
+    if: github.event_name != 'release'
     needs: [apple, windows, android]
     runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           path: dist
       - name: Name the files after the version
+        id: bundle
         run: |
           version="${GITHUB_REF_NAME}"
           [[ "$GITHUB_REF" == refs/tags/v* ]] || version="pr-${GITHUB_SHA::7}"
@@ -43,8 +58,37 @@ jobs:
           (cd dist/Otter-win-x64 && zip -qr "../../out/Otter-${version}-windows-x64.zip" .)
           android="$(ls -d dist/Otter-android-*)"
           cp "$(find "$android" -name '*.apk' | head -n 1)" "out/Otter-${version}-android.apk"
-          (cd out && sha256sum -- * > SHA256SUMS.txt)
+          digest="$(sha256sum "out/Otter-${version}-windows-x64.zip" | awk '{print $1}' | tr '[:lower:]' '[:upper:]')"
+          pkg="${version#v}"
+          stage="winget-manifests/manifests/r/rokpolar/Otter/${pkg}"
+          mkdir -p "$stage"
+          for manifest in winget/rokpolar.Otter.yaml winget/rokpolar.Otter.installer.yaml winget/rokpolar.Otter.locale.en-US.yaml; do
+            sed -e "s|PACKAGE_VERSION|${pkg}|g" -e "s|VERSION_TAG|${version}|g" -e "s|INSTALLER_SHA256|${digest}|g" \
+              "$manifest" > "${stage}/$(basename "$manifest")"
+          done
+          if grep -R -E 'PACKAGE_VERSION|VERSION_TAG|INSTALLER_SHA256' "$stage"; then
+            echo "winget manifest still has placeholders" >&2
+            exit 1
+          fi
+          (cd winget-manifests && zip -qr "../out/Otter-${version}-winget-manifests.zip" .)
+          (
+            cd out
+            sha256sum -- \
+              "Otter-${version}-macos.dmg" \
+              "Otter-${version}-windows-x64.zip" \
+              "Otter-${version}-android.apk" \
+              > SHA256SUMS.txt
+          )
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
           ls -l out
+      - name: Attest the release files
+        if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: |
+            out/Otter-${{ steps.bundle.outputs.version }}-windows-x64.zip
+            out/Otter-${{ steps.bundle.outputs.version }}-macos.dmg
+            out/Otter-${{ steps.bundle.outputs.version }}-android.apk
       - name: Create the draft release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
@@ -54,7 +98,9 @@ jobs:
           Before publishing (delete this list once done):
           - [ ] Check the Android APK carries the release key's signature (`apksigner verify --print-certs`).
           - [ ] Install the DMG and APK on a clean Mac and tablet, then check the AOA and ADB connections.
+          - [ ] Install the Windows ZIP on a PC without Smart App Control and confirm Otter.exe starts.
           - [ ] Fill in the devices checked below.
+          - [ ] First winget submission only: unzip `Otter-*-winget-manifests.zip` into a pull request to microsoft/winget-pkgs. Later releases open that pull request after this draft is published, once WINGET_TOKEN is set.
 
           Otter turns an Android tablet into a USB display for a Mac or a Windows PC. This release has the
           macOS and Windows hosts and the Android app; the Ubuntu host builds from source for now.
@@ -68,12 +114,14 @@ jobs:
             On Samsung, turn off Auto Blocker first.
           - **macOS 14+ (Apple Silicon):** the DMG is not notarized. Drag Otter to Applications, open it once and press
             Done, then press **Open Anyway** in System Settings > Privacy & Security.
-          - **Windows 10/11 (x64):** the ZIP is not code-signed. Unzip it and run `Otter.exe`. If SmartScreen
-            says "Windows protected your PC", press **More info**, then **Run anyway**. Windows 11 PCs with
-            Smart App Control turned on block unsigned apps and are not supported. Install Python 3.10+, `adb`
-            and an FFmpeg build with `gdigrab` and `libx264`, and put them on PATH. Extended display also needs
-            a signed virtual display driver; see `docs/SIDECAR-HOSTS.md`.
-          - Check downloads against `SHA256SUMS.txt`.
+          - **Windows 10/11 (x64):** after `rokpolar.Otter` is in winget, run `winget install rokpolar.Otter`.
+            Until then, unzip `Otter-vX.Y.Z-windows-x64.zip` and run `Otter.exe`. The ZIP is not code-signed.
+            If SmartScreen says "Windows protected your PC", press **More info**, then **Run anyway**. Windows 11
+            PCs with Smart App Control turned on block unsigned apps and are not supported. Install Python 3.10+,
+            `adb` and an FFmpeg build with `gdigrab` and `libx264`, and put them on PATH. Extended display also
+            needs a signed virtual display driver; see `docs/SIDECAR-HOSTS.md`.
+          - Check downloads against `SHA256SUMS.txt`. Confirm a file was built by this workflow with
+            `gh attestation verify Otter-vX.Y.Z-windows-x64.zip --repo rokpolar/otter` (same command for the DMG and APK).
 
           ## Connecting
           - **ADB:** turn on USB debugging on the tablet and allow this computer. Windows connects over ADB only.
@@ -83,3 +131,34 @@ jobs:
           NOTES
           gh release create "$GITHUB_REF_NAME" out/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag \
             --title "Otter $GITHUB_REF_NAME" --notes-file notes.md --generate-notes
+  winget:
+    if: github.event_name == 'release' && github.event.action == 'published' && github.event.release.prerelease == false
+    runs-on: windows-latest
+    steps:
+      - name: Skip unless WINGET_TOKEN is set and the package is already listed
+        id: gate
+        env:
+          WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
+        shell: bash
+        run: |
+          if [ -z "$WINGET_TOKEN" ]; then
+            echo "::notice::WINGET_TOKEN is not set. Skipping the winget-pkgs pull request. Add a classic PAT with the public_repo scope after the first manual submission."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if gh api "repos/microsoft/winget-pkgs/contents/manifests/r/rokpolar/Otter" > /dev/null 2>gh-err.txt; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          elif grep -q "404" gh-err.txt; then
+            echo "::notice::rokpolar.Otter is not in winget-pkgs yet. Submit Otter-*-winget-manifests.zip from the release once. This step opens later pull requests."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          else
+            cat gh-err.txt
+            exit 1
+          fi
+      - name: Open a winget-pkgs pull request
+        if: steps.gate.outputs.present == 'true'
+        uses: vedantmgoyal9/winget-releaser@v2
+        with:
+          identifier: rokpolar.Otter
+          installers-regex: 'Otter-.+-windows-x64\.zip$'
+          token: ${{ secrets.WINGET_TOKEN }}
