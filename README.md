@@ -12,7 +12,7 @@ Android 태블릿을 USB 케이블 하나로 컴퓨터의 보조 모니터이자
 ![Meson](https://img.shields.io/badge/Meson-build-39207B?logo=mesonbuild&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-[주요 기능](#주요-기능) · [시스템 구조](#시스템-구조) · [사용 방법](#사용-방법) · [기술 스택](#기술-스택) · [레포지토리 구조](#레포지토리-구조) · [기타](#기타)
+[주요 기능](#주요-기능) · [시스템 구조](#시스템-구조) · [설치](#설치) · [사용 방법](#사용-방법) · [기술 스택](#기술-스택) · [레포지토리 구조](#레포지토리-구조) · [기타](#기타)
 
 컴퓨터가 화면을 H.264로 인코딩해 USB로 보내면 태블릿이 하드웨어로 디코딩해 보여 주고, 태블릿의 터치와 펜 입력은 컴퓨터의 마우스·펜 입력으로 돌아옵니다.
 macOS, Windows, Ubuntu 호스트가 같은 바이트 형식의 프로토콜을 쓰므로 태블릿 앱 하나로 세 운영체제를 모두 지원합니다.
@@ -42,11 +42,37 @@ Otter는 화면 표시와 입력 전달만 맡는 사이드카 전용 앱이며,
 
 자세한 규칙은 [USB 디스플레이 프로토콜 v1](docs/PROTOCOL.md)에 있습니다.
 
+## 설치
+
+Windows 10/11 (x64)에서는 아래 순서로 설치합니다. macOS DMG와 Android APK는 [GitHub Releases](https://github.com/rokpolar/otter/releases)에서 받습니다.
+
+**winget** (패키지가 게시된 뒤부터 동작합니다)
+
+```powershell
+winget install rokpolar.Otter
+```
+
+**직접 받기.** 같은 릴리스 페이지에서 `Otter-vX.Y.Z-windows-x64.zip`을 받아 풀고 `Otter.exe`를 실행합니다. ZIP에는 .NET 런타임이 들어 있습니다. Python 3.10+, `adb`, `gdigrab`과 `libx264`가 있는 FFmpeg는 PATH에 따로 둡니다. 호스트별 안내는 [Windows 호스트](docs/SIDECAR-HOSTS.md#windows-1011)에 있습니다.
+
+서명이 없는 빌드는 SmartScreen이 "Windows의 PC 보호"라고 경고할 수 있습니다. **추가 정보**를 누른 다음 **실행**을 고릅니다. Smart App Control이 켜진 Windows 11은 서명되지 않은 앱을 막으므로 지원하지 않습니다.
+
+**파일 확인.** 같은 릴리스의 `SHA256SUMS.txt`와 비교합니다. PowerShell의 해시는 대문자이고 목록은 소문자입니다.
+
+```powershell
+(Get-FileHash .\Otter-vX.Y.Z-windows-x64.zip -Algorithm SHA256).Hash
+```
+
+GitHub CLI로 이 저장소의 `release` 워크플로가 그 파일을 만들었는지 확인합니다. DMG와 APK도 같은 명령으로 확인합니다.
+
+```powershell
+gh attestation verify .\Otter-vX.Y.Z-windows-x64.zip --repo rokpolar/otter
+```
+
+`vX.Y.Z`는 내려받은 파일 이름의 버전으로 바꿉니다.
+
 ## 사용 방법
 
-macOS DMG, Windows x64 ZIP, Android APK는 [GitHub Releases](https://github.com/rokpolar/otter/releases)에서 받습니다.
-Windows ZIP은 코드 서명이 없습니다. SmartScreen 경고가 뜨면 **추가 정보 → 실행**을 누르고, Smart App Control이 켜진 Windows 11은 지원하지 않습니다.
-Windows에서는 Python·adb·FFmpeg를 따로 설치해야 합니다([Windows 호스트 안내](docs/SIDECAR-HOSTS.md#windows-1011)).
+설치 파일은 [설치](#설치)를 따릅니다.
 Ubuntu 호스트는 실기 검증을 마친 뒤 릴리스에 추가할 예정이라, 지금은 아래처럼 소스에서 빌드합니다.
 
 **1. 태블릿 앱 설치** (JDK 17, Android SDK 36)
@@ -109,6 +135,6 @@ dotnet build windows/Otter.sln -c Release
 ## 기타
 
 - 라이선스: [MIT](LICENSE). Android 앱의 오픈소스 고지는 앱 설정 › 오픈소스 라이선스에서 볼 수 있습니다.
-- 배포: [GitHub Releases](https://github.com/rokpolar/otter/releases)로만 배포하며 앱 스토어에는 올리지 않습니다.
+- 배포: [GitHub Releases](https://github.com/rokpolar/otter/releases)로 배포하며 앱 스토어에는 올리지 않습니다. Windows는 패키지가 게시된 뒤 `winget install rokpolar.Otter`로 같은 ZIP을 설치할 수 있습니다.
 - Windows 확장 모드 검증에는 [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver)를 사용했습니다.
 - 개발: [rokpolar](https://github.com/rokpolar)

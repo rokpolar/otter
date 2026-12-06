@@ -22,9 +22,10 @@ Android의 준비 화면은 기존과 같이 실제 첫 프레임 표시 뒤 닫
 
 ## 설치 파일
 
-Windows 호스트는 [GitHub Releases](https://github.com/rokpolar/otter/releases)의 `Otter-<버전>-windows-x64.zip`으로 받습니다.
-같은 릴리스의 `SHA256SUMS.txt`로 내려받은 파일을 확인할 수 있습니다.
-압축을 풀고 `Otter.exe`를 실행합니다. ZIP에는 .NET 런타임과 `SidecarRuntime`이 들어 있고, Python·FFmpeg·adb는 아래 "필요한 구성"대로 따로 설치합니다.
+Windows 호스트는 패키지가 게시된 뒤 `winget install rokpolar.Otter`로 설치합니다.
+그 전에는 [GitHub Releases](https://github.com/rokpolar/otter/releases)의 `Otter-<버전>-windows-x64.zip`을 받아 풀고 `Otter.exe`를 실행합니다.
+ZIP에는 .NET 런타임과 `SidecarRuntime`이 들어 있고, Python·FFmpeg·adb는 아래 "필요한 구성"대로 따로 설치합니다.
+같은 릴리스의 `SHA256SUMS.txt`로 해시를 확인합니다. 이 저장소의 `release` 워크플로가 만든 파일인지는 `gh attestation verify Otter-<버전>-windows-x64.zip --repo rokpolar/otter`로 확인합니다.
 
 Windows ZIP은 코드 서명 없이 배포합니다(2026-12-06 결정, #63).
 
