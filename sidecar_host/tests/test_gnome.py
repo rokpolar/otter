@@ -2,8 +2,37 @@ import os
 import threading
 import time
 import unittest
+from unittest.mock import Mock, patch
 
+from otter_sidecar import protocol as p
 from otter_sidecar.domain.model import Options, Video
+
+
+class GnomeInputTests(unittest.TestCase):
+    def test_absolute_input_uses_capture_pixels_instead_of_logical_size(self):
+        from otter_sidecar.backends.gnome import GnomeBackend
+
+        with patch("otter_sidecar.backends.gnome.GStreamerCapture"):
+            capture = GnomeBackend(
+                Options(mode="mirror"), Video(1280, 720, 30, 8), threading.Event(), Mock()
+            )
+        capture.bus = Mock()
+        capture.bus.property.return_value = {"size": (960, 540)}
+        capture.stream = "/stream"
+        capture.remote_session = "/remote"
+        capture._on_first_sample((1920, 1080))
+
+        with patch.object(capture, "_call") as notify:
+            capture.touch(p.Touch(p.TouchAction.MOVE, p.TouchTool.FINGER, 65535, 65535, 0))
+            capture.gesture(p.Gesture(p.SCROLL, p.CHANGED, 65535, 65535, 0, 16384))
+        motions = [
+            call.args[-1]
+            for call in notify.call_args_list
+            if call.args[3] == "NotifyPointerMotionAbsolute"
+        ]
+        self.assertEqual(motions, [("/stream", 1919, 1079), ("/stream", 1919, 1079)])
+        self.assertEqual(notify.call_args.args[3], "NotifyPointerAxis")
+        self.assertAlmostEqual(notify.call_args.args[-1][1], -540 * 16384 / 65535)
 
 
 @unittest.skipUnless(os.environ.get("OTTER_TEST_GNOME") == "1", "Headless GNOME integration")

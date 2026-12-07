@@ -52,6 +52,7 @@ class GnomeBackend(DisplayBackend):
         self.initial_state = None
         self.initial_connectors: set[str] = set()
         self.stream_size = (self.video.width, self.video.height)
+        self.scroll_size = self.stream_size
         self.node: int | None = None
         self.down = False
 
@@ -194,12 +195,13 @@ class GnomeBackend(DisplayBackend):
             (state[0], 1, layout, properties),
         )  # Temporary; never write monitors.xml.
 
-    def _on_first_sample(self) -> None:
+    def _on_first_sample(self, size: tuple[int, int]) -> None:
         assert self.bus is not None and self.stream is not None
         if self.options.mode == "extend":
             self._arrange_virtual_monitor()
         params = self.bus.property(self.SCREEN, self.stream, self.SCREEN + ".Stream", "Parameters")
-        self.stream_size = params.get("size", (self.video.width, self.video.height))
+        self.scroll_size = params.get("size", (self.video.width, self.video.height))
+        self.stream_size = size
 
     def _arrange_virtual_monitor(self) -> None:
         state = self._state()
@@ -291,6 +293,7 @@ class GnomeBackend(DisplayBackend):
         )
         if gesture.phase in (GesturePhase.ENDED, GesturePhase.MOMENTUM_END):
             flags |= AXIS_FINISH
+        width, height = self.scroll_size
         self._call(
             *session,
             "NotifyPointerAxis",

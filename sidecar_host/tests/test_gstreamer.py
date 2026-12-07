@@ -12,6 +12,26 @@ class GStreamerTests(unittest.TestCase):
     @unittest.skipUnless(
         __import__("sys").platform.startswith("linux"), "GStreamer integration runs on Ubuntu"
     )
+    def test_first_sample_reports_the_size_before_video_scaling(self):
+        from otter_sidecar.backends.gstreamer import GStreamerCapture
+
+        capture = GStreamerCapture(threading.Event())
+        sizes = []
+        try:
+            frames = capture.stream(
+                "videotestsrc name=capture_source num-buffers=3 ! video/x-raw,width=640,height=400",
+                Video(320, 200, 30, 8),
+                on_first_sample=sizes.append,
+            )
+            next(frames)
+            next(frames)
+            self.assertEqual(sizes, [(640, 400)])
+        finally:
+            capture.interrupt()
+
+    @unittest.skipUnless(
+        __import__("sys").platform.startswith("linux"), "GStreamer integration runs on Ubuntu"
+    )
     def test_encoded_frames_follow_their_clock_instead_of_bursting(self):
         from otter_sidecar.backends.gstreamer import GStreamerCapture
 

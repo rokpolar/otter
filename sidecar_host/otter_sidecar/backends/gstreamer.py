@@ -45,8 +45,9 @@ class GStreamerCapture:
         self,
         source: str,
         video: Video,
-        on_first_sample: Callable[[], None] | None = None,
+        on_first_sample: Callable[[tuple[int, int]], None] | None = None,
     ) -> Iterator[list[bytes]]:
+        """Report the negotiated size of the named capture source before resizing the video."""
         Gst = self.Gst
         pipeline_desc = (
             source + " ! queue max-size-buffers=2 max-size-bytes=0 max-size-time=0 leaky=downstream"
@@ -100,7 +101,9 @@ class GStreamerCapture:
             if first:
                 first = False
                 if on_first_sample:
-                    on_first_sample()
+                    caps = capture_source.get_static_pad("src").get_current_caps()
+                    size = caps.get_structure(0)
+                    on_first_sample((size.get_value("width"), size.get_value("height")))
             buffer = sample.get_buffer()
             # alignment=au: every sample contains exactly one complete access unit.
             data = buffer.extract_dup(0, buffer.get_size())
