@@ -35,6 +35,70 @@ class GnomeInputTests(unittest.TestCase):
         self.assertAlmostEqual(notify.call_args.args[-1][1], -540 * 16384 / 65535)
 
 
+@unittest.skipUnless(
+    os.environ.get("OTTER_TEST_NATIVE_GNOME_CURSOR") == "1",
+    "Requires native GNOME 50.1 Wayland with one physical display and a hardware cursor",
+)
+class GnomeCursorTests(unittest.TestCase):
+    def test_motion_without_click_erases_old_cursor_from_decoded_video(self):
+        from otter_sidecar.backends.gnome import GnomeBackend
+
+        video = Video(640, 400, 30, 8)
+        capture = GnomeBackend(Options(mode="extend"), video, threading.Event(), Mock())
+        gst = capture.gst.Gst
+        decoder = gst.parse_launch(
+            "appsrc name=encoded is-live=true format=time "
+            "caps=video/x-h264,stream-format=byte-stream,alignment=au"
+            " ! avdec_h264 max-threads=1 ! videoconvert ! video/x-raw,format=GRAY8"
+            " ! appsink name=decoded sync=false"
+        )
+        source = decoder.get_by_name("encoded")
+        sink = decoder.get_by_name("decoded")
+
+        def snapshot():
+            latest = None
+            deadline = time.monotonic() + 0.7
+            while time.monotonic() < deadline:
+                access_unit = b"".join(b"\x00\x00\x00\x01" + nal for nal in next(frames))
+                buffer = gst.Buffer.new_wrapped(access_unit)
+                self.assertEqual(source.emit("push-buffer", buffer), gst.FlowReturn.OK)
+                sample = sink.emit("try-pull-sample", 30 * gst.MSECOND)
+                if sample is not None:
+                    decoded = sample.get_buffer()
+                    latest = decoded.extract_dup(0, decoded.get_size())
+            self.assertIsNotNone(latest)
+            return latest
+
+        def changed_pixels(before, after, x, y):
+            return sum(
+                abs(before[index] - after[index]) > 48
+                for row in range(y - 8, y + 30)
+                for index in range(row * video.width + x - 8, row * video.width + x + 30)
+            )
+
+        def move(x, y):
+            nx = round(x * 65535 / (video.width - 1))
+            ny = round(y * 65535 / (video.height - 1))
+            capture.touch(p.Touch(p.TouchAction.MOVE, p.TouchTool.FINGER, nx, ny, 0))
+
+        try:
+            decoder.set_state(gst.State.PLAYING)
+            capture.prepare()
+            frames = capture.frames()
+            background = snapshot()
+            move(160, 100)
+            left = snapshot()
+            move(480, 280)
+            right = snapshot()
+            self.assertGreaterEqual(changed_pixels(background, left, 160, 100), 8)
+            self.assertGreaterEqual(changed_pixels(background, right, 480, 280), 8)
+            self.assertLess(changed_pixels(background, right, 160, 100), 8)
+            self.assertLess(changed_pixels(background, left, 480, 280), 8)
+        finally:
+            capture.close()
+            decoder.set_state(gst.State.NULL)
+
+
 @unittest.skipUnless(os.environ.get("OTTER_TEST_GNOME") == "1", "Headless GNOME integration")
 class GnomeTests(unittest.TestCase):
     def test_idle_virtual_display_keeps_frame_cadence(self):

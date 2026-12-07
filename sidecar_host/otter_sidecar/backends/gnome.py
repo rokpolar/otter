@@ -1,5 +1,6 @@
 """GNOME Wayland screen-sharing session, virtual monitor arrangement, and pointer input."""
 
+import logging
 import threading
 import time
 from collections.abc import Iterator
@@ -17,6 +18,7 @@ BTN_RIGHT = 273
 AXIS_FINISH = 1
 AXIS_SOURCE_FINGER = 4
 AXIS_SOURCE_CONTINUOUS = 8
+LOG = logging.getLogger(__name__)
 
 
 def oriented(width: int, height: int, transform: int) -> tuple[int, int]:
@@ -45,6 +47,8 @@ class GnomeBackend(DisplayBackend):
         self.bus: SessionBus | None = None
         self.screen_session: str | None = None
         self.remote_session: str | None = None
+        self.cursor_session: str | None = None
+        self.cursor_pipeline = None
         self.stream: str | None = None
         self.connector: str | None = None
         self.restore = None
@@ -199,9 +203,81 @@ class GnomeBackend(DisplayBackend):
         assert self.bus is not None and self.stream is not None
         if self.options.mode == "extend":
             self._arrange_virtual_monitor()
+            self._start_cursor_refresh(size)
         params = self.bus.property(self.SCREEN, self.stream, self.SCREEN + ".Stream", "Parameters")
         self.scroll_size = params.get("size", (self.video.width, self.video.height))
         self.stream_size = size
+
+    def _start_cursor_refresh(self, size: tuple[int, int]) -> None:
+        assert self.bus is not None and self.applied is not None
+        shell = "org.gnome.Shell"
+        try:
+            version = self.bus.property(shell, "/org/gnome/Shell", shell, "ShellVersion")
+        except self.bus.GLib.Error:
+            return
+        if version != "50.1" or self.stop.is_set():
+            return
+
+        # Mutter 50.1 can stop repainting the virtual display on cursor motion.
+        # An embedded RecordArea stream inhibits hardware cursors inside that area.
+        iface = self.SCREEN + ".Session"
+        virtual = next(row for row in self.applied if row[5][0][0] == self.connector)
+        x, y = virtual[:2]
+        ready = threading.Event()
+        nodes = []
+
+        def on_stream_added(values):
+            nodes.append(values[0])
+            ready.set()
+
+        try:
+            self.cursor_session = self._call(
+                self.SCREEN, self.SCREEN_PATH, self.SCREEN, "CreateSession", "(a{sv})", ({},)
+            )[0]
+            props = {"cursor-mode": self.bus.GLib.Variant("u", 1)}
+            stream = self._call(
+                self.SCREEN,
+                self.cursor_session,
+                iface,
+                "RecordArea",
+                "(iiiia{sv})",
+                (x, y, *size, props),
+            )[0]
+            self.bus.subscribe(
+                self.SCREEN, stream, self.SCREEN + ".Stream", "PipeWireStreamAdded", on_stream_added
+            )
+            self._call(self.SCREEN, self.cursor_session, iface, "Start")
+            deadline = time.monotonic() + 5
+            while not ready.wait(0.1):
+                if self.stop.is_set() or self.closed.is_set():
+                    self._stop_cursor_refresh()
+                    return
+                if time.monotonic() >= deadline:
+                    raise TimeoutError("GNOME did not provide a cursor refresh stream")
+
+            gst = self.gst.Gst
+            self.cursor_pipeline = gst.parse_launch(
+                f"pipewiresrc path={nodes[0]} ! video/x-raw,max-framerate=1/1"
+                " ! fakesink sync=false enable-last-sample=false"
+            )
+            self.cursor_pipeline.set_state(gst.State.PLAYING)
+            if self.cursor_pipeline.get_state(gst.SECOND)[0] == gst.StateChangeReturn.FAILURE:
+                raise RuntimeError("Could not consume the GNOME cursor refresh stream")
+        except (self.bus.GLib.Error, TimeoutError, RuntimeError) as error:
+            LOG.warning("Could not start GNOME cursor refresh: %s", error)
+            self._stop_cursor_refresh()
+
+    def _stop_cursor_refresh(self) -> None:
+        if self.cursor_pipeline is not None:
+            self.cursor_pipeline.set_state(self.gst.Gst.State.NULL)
+            self.cursor_pipeline = None
+        if self.cursor_session is not None:
+            assert self.bus is not None
+            try:
+                self._call(self.SCREEN, self.cursor_session, self.SCREEN + ".Session", "Stop")
+            except self.bus.GLib.Error:
+                pass
+            self.cursor_session = None
 
     def _arrange_virtual_monitor(self) -> None:
         state = self._state()
@@ -328,6 +404,7 @@ class GnomeBackend(DisplayBackend):
         self.cancel_input()
         if not self.bus:
             return
+        self._stop_cursor_refresh()
         # Restore a temporary arrangement only while it is still ours.
         if self.applied:
             try:
