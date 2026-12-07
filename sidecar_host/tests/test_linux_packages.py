@@ -1,3 +1,4 @@
+import os
 import re
 import runpy
 import subprocess
@@ -18,6 +19,7 @@ class LinuxPackagesTest(unittest.TestCase):
             # Debian package names: no slashes or commas, so apt takes each one as written.
             self.assertRegex(name, r"^[a-z0-9][a-z0-9.+-]+$")
 
+    @unittest.skipIf(os.name == "nt", "package-deb.sh runs under a POSIX shell")
     def test_deb_depends_come_from_the_same_list(self):
         script = (ROOT / "linux/scripts/package-deb.sh").read_text()
         self.assertIn("Depends: $depends", script)
