@@ -10,6 +10,17 @@ from unittest.mock import patch
     sys.platform.startswith("linux") and os.environ.get("DISPLAY"), "GTK/Xvfb smoke test"
 )
 class GtkTests(unittest.TestCase):
+    def test_desktop_entry_matches_application_id(self):
+        from otter import app
+
+        with patch.object(app.SidecarApplication, "run", autospec=True) as run:
+            app.main()
+
+        application = run.call_args.args[0]
+        desktop_name = f"{application.get_application_id()}.desktop"
+        linux = Path(app.__file__).resolve().parents[1]
+        self.assertTrue((linux / "data" / desktop_name).is_file(), desktop_name)
+
     def test_native_sidecar_page_constructs_and_switches_mode(self):
         # Mode switches save settings at once; keep them out of the developer's real config.
         real = (
