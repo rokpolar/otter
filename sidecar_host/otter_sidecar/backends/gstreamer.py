@@ -50,17 +50,22 @@ class GStreamerCapture:
         Gst = self.Gst
         pipeline_desc = (
             source + " ! queue max-size-buffers=2 max-size-bytes=0 max-size-time=0 leaky=downstream"
-            " ! videoconvert ! videoscale ! videorate"
+            " ! videoconvert ! videoscale ! videorate drop-only=true"
             f" ! video/x-raw,format=I420,width={video.width},height={video.height},framerate={video.fps}/1"
             f" ! x264enc tune=zerolatency speed-preset=ultrafast bitrate={video.bitrate * 1000}"
             f" key-int-max={video.fps * 4} bframes=0 byte-stream=true aud=true"
             " ! h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au"
-            " ! appsink name=video sync=false max-buffers=2 drop=false"
+            " ! appsink name=video sync=true max-buffers=2 drop=false"
         )
         self.pipeline = Gst.parse_launch(pipeline_desc)
         capture_source = self.pipeline.get_by_name("capture_source")
         if capture_source and capture_source.find_property("keepalive-time"):
-            capture_source.set_property("keepalive-time", 1000)
+            # Keep idle input ticking faster than the output cadence, so
+            # videorate can select frames without duplicating a delayed batch.
+            capture_source.set_property("keepalive-time", max(1, 500 // video.fps))
+            if capture_source.find_property("provide-clock"):
+                # Keep output pacing independent of an idle PipeWire stream.
+                capture_source.set_property("provide-clock", False)
         if self.pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
             raise RuntimeError(_("Couldn't start screen capture."))
 

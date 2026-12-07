@@ -68,6 +68,28 @@ UAC·로그인 등 보안 데스크톱과 더 높은 권한의 앱에 입력하�
 
 ## Ubuntu 24.04 이상
 
+현재 실기 기록은 **Ubuntu 26.04 GNOME/Mutter 50.1**과 별도 **26.04.1 Openbox/Xorg VM**입니다.
+24.04 설치·연결은 미확인이고 Ubuntu 릴리스 첨부는 아직 재개하지 않았습니다.
+기본 연결은 확인했지만 배율·아이콘·X11 오류와 미확인 하드웨어 항목이 남아 있습니다.
+페이싱 수정 후보를 설치한 뒤에도 공유 중 잠금에서 GNOME Shell 세션이 종료됐습니다. 잠금 복구 실패로 릴리스 준비 완료는 아닙니다.
+구체적인 범위와 실패는 [실기 기록](SIDECAR-TEST.md#2026-12-06-ubuntu-2604-배포-전-확인공식-android-v111)과
+[#87](https://github.com/rokpolar/otter/issues/87)을 참고하세요.
+
+개발 도구가 없는 시험 데스크톱에서는 빌드한 `.deb`만 복사해 설치할 수 있습니다.
+26.04.1 GNOME VM에서 아래 한 번으로 런타임 의존성까지 설치했고 Version 1.0.0을 확인했습니다.
+
+```bash
+sudo apt install ./otter_1.0.0_all.deb
+apt show otter
+adb devices -l
+```
+
+ADB 목록에 USB 기기가 `device`로 나와야 합니다. 시험한 GDM 로그인 사용자는 기기 ACL로 접근했고
+추가 udev 규칙이 필요하지 않았습니다. `no permissions`이면 해당 기기의 udev/활성 사용자 권한부터
+확인해야 합니다. VM의 USB 패스스루는 호스트의 MTP 마운트와 충돌할 수 있으며 일반 USB 직결 조건과 다릅니다.
+
+소스에서 빌드하는 경우:
+
 ```bash
 sudo apt-get install adb python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 \
   gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0 \
@@ -99,6 +121,29 @@ Mutter의 D-Bus API는 버전 간 호환성이 보장되지 않는 내부 인터
 GPU 드라이버가 해당 가상 출력과 선택한 해상도를 제공해야 합니다.
 앱이 Xorg 설정 파일·커널 모듈·물리 모니터 모드를 자동 변경하지는 않습니다.
 가능하면 GNOME Wayland의 가상 모니터 기능을 사용하세요.
+
+26.04 기본 GNOME 설치에는 Xorg 로그인 항목이 없어, 시험 VM에 `openbox`를 추가했습니다.
+실제 Xorg 세션을 고른 뒤 `XDG_SESSION_TYPE=x11`인지 확인했습니다.
+시험 VM의 `/etc/gdm3/custom.conf`는 `WaylandEnable=false`, `DefaultSession=openbox`였고,
+AccountsService의 세션과 세션 종류도 `openbox`/`x11`로 지정했습니다.
+시험용 자동 로그인 설정은 일반 설치에 필요한 조건이 아닙니다.
+
+QEMU `virtio-vga,max_outputs=2`가 기본 `Virtual-1`과 추가 `Virtual-2`를 제공했으며
+이 드라이버에서는 별도 Xorg 설정 파일이 필요하지 않았습니다. 다음 모드를 Virtual-2에 미리 추가했습니다.
+
+```bash
+xrandr --addmode Virtual-2 1920x1200
+xrandr --newmode 1200x1920 154.0 1200 1248 1280 1360 1920 1923 1929 1960 +hsync -vsync
+xrandr --addmode Virtual-2 1200x1920
+```
+
+이 시험은 Otter에서 고정 `1920×1200`을 선택했습니다. 기본 `fit1920`은 기기 비율을 따르므로
+Galaxy A17처럼 다른 비율이면 `1920×886`/`886×1920` 등 그 기기에 맞는 모드가 따로 필요합니다.
+
+오른쪽 확장 전에는 `Virtual-1 1280x800+0+0`, 추가 출력은 꺼진 상태였고,
+확장 중에는 화면 전체 3200×1200과 `Virtual-2 1920x1200+1280+0`이 관찰됐습니다.
+종료 뒤에는 원래 배치로 복원됐습니다. 이 virtio 시험 방법은 네이티브 AMD GPU에서 가상 출력을
+만드는 방법을 검증한 것이 아닙니다. 선택한 해상도가 없으면 재시도와 원시 xrandr 오류가 남는 결함이 있습니다.
 
 ## 설정과 실행 파일
 
@@ -134,7 +179,9 @@ Windows Server 2025 CI(Smart App Control `Off`)에서는 배포 EXE의 영어 �
 현재 Windows 실기 환경은 Windows 11 Home 25H2입니다. Windows 10 및 개발 도구가 없는 새 PC에서의 설치,
 WPF 앱과 실제 USB 태블릿을 함께 사용하는 연결·입력·30분 스트리밍은 #84의 후속 확인 항목입니다.
 Windows 11의 Smart App Control `On` 상태는 지원하지 않습니다. 코드 서명 없이 배포하기로 했습니다(2026-12-06, #63).
-Ubuntu의 USB 확장·미러링·터치 실기 확인은 아직 별도로 필요합니다.
+Ubuntu 26.04의 설치 GTK와 공식 Android v1.1.1로 USB 확장·미러링을 확인했고,
+26.04.1 VM의 실제 Xorg/USB에서도 화면과 합성 탭을 확인했습니다.
+펜·높은 배율의 입력·두 기기·잠금/절전 등 남은 범위와 페이싱 수정 후보는 #87에서 추적합니다.
 
 ## 구현 근거
 

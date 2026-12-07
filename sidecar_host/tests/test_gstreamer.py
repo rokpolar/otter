@@ -1,6 +1,7 @@
 """Real encoder/decoder check in Ubuntu CI; no desktop or screen permissions."""
 
 import threading
+import time
 import unittest
 
 from otter_sidecar import protocol
@@ -8,6 +9,28 @@ from otter_sidecar.domain.model import Video
 
 
 class GStreamerTests(unittest.TestCase):
+    @unittest.skipUnless(
+        __import__("sys").platform.startswith("linux"), "GStreamer integration runs on Ubuntu"
+    )
+    def test_encoded_frames_follow_their_clock_instead_of_bursting(self):
+        from otter_sidecar.backends.gstreamer import GStreamerCapture
+
+        capture = GStreamerCapture(threading.Event())
+        arrived = []
+        try:
+            frames = capture.stream(
+                "videotestsrc num-buffers=12 is-live=false pattern=ball",
+                Video(320, 200, 30, 8),
+            )
+            for _ in range(3):
+                next(frames)
+                arrived.append(time.monotonic())
+        finally:
+            capture.interrupt()
+        # Fast producers must not turn correctly timestamped video into a burst
+        # of frames delivered to the tablet as quickly as encoding permits.
+        self.assertGreaterEqual(arrived[-1] - arrived[0], 0.05)
+
     @unittest.skipUnless(
         __import__("sys").platform.startswith("linux"), "GStreamer integration runs on Ubuntu"
     )

@@ -1,0 +1,368 @@
+{
+  "issue": "https://github.com/rokpolar/otter/issues/87",
+  "baseline_commit": "b1177d300e38484b2391a690f5d4341d460b4c9e",
+  "package_version": "1.0.0",
+  "candidate_deb_sha256": "4d0c6e9f4d43814fe5ffe670b477a9699fc17478afc33a8670b5116723b637f0",
+  "candidate_installed_module_sha256": "a511417c5184c0f4d79dcaa3296bc1246764593ad34274576abafa3a33a7c315",
+  "stopped_by_user": true,
+  "user_cursor_feedback": "Clearly smoother",
+  "validation": {
+    "distinct_passed": 74,
+    "windows_abi_skipped": 1,
+    "ruff_0_17_1_lint": "passed",
+    "ruff_format": "45 files already formatted"
+  },
+  "endurance": {
+    "started_at": "2026-12-06T18:16:59.401959+09:00",
+    "duration_s": 1800.086,
+    "samples": 121,
+    "settings": "extend/right/1920x1200/60fps/18Mbps/input on; animated test target",
+    "rss_start_kib": 222744,
+    "rss_end_kib": 237736,
+    "rss_max_kib": 245968,
+    "cpu_average_one_core_percent": 83.04,
+    "tablet_battery_start_c": 24.7,
+    "tablet_battery_end_c": 25.3,
+    "bad_samples": [],
+    "host_errors": [],
+    "continuous_state_pass": true,
+    "instrumentation_restarted": true,
+    "max_sample_gap_s": 34.514
+  },
+  "frame_intervals_endurance": {
+    "windows": 178,
+    "decoded_frames_in_windows": 107542,
+    "median_of_window_medians_ms": 3.4,
+    "worst_window_p95_ms": 154.9,
+    "max_gap_ms": 913.8,
+    "gaps_over_50ms": 7692,
+    "rss_start_mib": 217.52,
+    "rss_end_mib": 232.16,
+    "rss_peak_mib": 240.2,
+    "cpu_total_16_thread_percent": 5.19
+  },
+  "native_cursor_comparison": {
+    "settings": "portrait extension 886x1920/60fps/18Mbps; static wallpaper; official Galaxy v1.1.1",
+    "baseline": [
+      {
+        "median_ms": 3.7,
+        "worst_window_p95_ms": 7.8,
+        "max_ms": 981.4,
+        "gaps_over_50ms": 22
+      }
+    ],
+    "candidate_source": [
+      {
+        "median_ms": 19.4,
+        "worst_window_p95_ms": 24.8,
+        "max_ms": 62.3,
+        "gaps_over_50ms": 1
+      },
+      {
+        "median_ms": 16.4,
+        "worst_window_p95_ms": 26.5,
+        "max_ms": 470.7,
+        "gaps_over_50ms": 1
+      }
+    ]
+  },
+  "native_lock": {
+    "result": "failed",
+    "desktop_session_ended": true,
+    "gnome_shell_signal": 11,
+    "otter_process_survived": false,
+    "repeat_test": false
+  },
+  "suspend": "not run; user stopped testing first",
+  "cable_tests": {
+    "extend_video_recoveries": 5,
+    "extend_input_fixture_limit": "physical target presses observed only for last two cycles",
+    "mirror_video_recoveries": 3,
+    "mirror_user_limit": 3
+  },
+  "live_x11": {
+    "mirror_plus_extension_rendered_cases": 17,
+    "extension_layout_restoration_cases": 16,
+    "extra_output_0_and_2_refused_and_stopped": true,
+    "actual_android_synthetic_tap_errors_px": [
+      0,
+      1.414,
+      1.414
+    ],
+    "missing_mode": "three raw xrandr errors in eight seconds; UI remained active"
+  },
+  "assessment": [
+    "Cursor pacing is materially better and user confirmed it, but a rare 470.7ms decoder gap remains.",
+    "Ubuntu release readiness is blocked by the native lock/session crash, existing high-DPI input/scale failures, generic dock icon and X11 missing-mode retry behavior.",
+    "GNOME Shell crash root cause is not isolated to Otter; a similar baseline VM failure preceded the candidate.",
+    "Do not merge or publish an Ubuntu release as fully verified from these results.",
+    "No more tests will run after the user stop request."
+  ],
+  "checklist_counts": {
+    "blocked": 2,
+    "failure": 3,
+    "follow-up": 3,
+    "not-retested": 1,
+    "not-tested-at-stop": 1,
+    "partial": 8,
+    "prepared": 1,
+    "satisfied": 32
+  },
+  "checklist": [
+    {
+      "id": 1,
+      "status": "satisfied",
+      "observation": "Built package 1.0.0 on Ubuntu 26.04; recorded b1177d3."
+    },
+    {
+      "id": 2,
+      "status": "satisfied",
+      "observation": "Separate fresh Ubuntu 26.04.1 desktop VM; no build tools before installation."
+    },
+    {
+      "id": 3,
+      "status": "satisfied",
+      "observation": "Lenovo used checksum-verified official signed v1.1.1; Galaxy remains existing debug 1.1.0."
+    },
+    {
+      "id": 4,
+      "status": "satisfied",
+      "observation": "Host, session, GPU, display, tablet, Android and ADB versions recorded."
+    },
+    {
+      "id": 5,
+      "status": "satisfied",
+      "observation": "Native GNOME has no Xorg session; genuine Openbox/Xorg login prepared in Ubuntu VM."
+    },
+    {
+      "id": 6,
+      "status": "satisfied",
+      "observation": "Exact .deb installed in fresh VM with one apt install and automatic runtime dependencies."
+    },
+    {
+      "id": 7,
+      "status": "satisfied",
+      "observation": "Fresh VM apt show Version=1.0.0."
+    },
+    {
+      "id": 8,
+      "status": "satisfied",
+      "observation": "Real GNOME application-menu and terminal launches worked in fresh VM."
+    },
+    {
+      "id": 9,
+      "status": "failure",
+      "observation": "Both launch methods show generic dock/Alt-Tab icon; search result has correct logo; one Otter entry observed."
+    },
+    {
+      "id": 10,
+      "status": "satisfied",
+      "observation": "Fresh Ubuntu 26.04.1 active GDM/Openbox user had USB ACL access; official Galaxy authorized in guest with existing test key; no added udev rule or plugdev membership."
+    },
+    {
+      "id": 11,
+      "status": "not-retested",
+      "observation": "Already checked upstream at b9eff5c; installed b1177d3 predates this fix."
+    },
+    {
+      "id": 12,
+      "status": "satisfied",
+      "observation": "VM apt remove removed launcher/desktop file, retained exact config checksum and dependencies; reinstall retained settings."
+    },
+    {
+      "id": 13,
+      "status": "partial",
+      "observation": "Real en/ko login sessions and eight visual variants examined. English selected resolution value is ellipsized at default width."
+    },
+    {
+      "id": 14,
+      "status": "satisfied",
+      "observation": "Settings retained across app close/reopen and VM remove/reinstall/new language login."
+    },
+    {
+      "id": 15,
+      "status": "satisfied",
+      "observation": "Actual diagnostics click copied to separate foreground app with Otter open; no secrets/serials observed."
+    },
+    {
+      "id": 16,
+      "status": "satisfied",
+      "observation": "Eight en/ko, light/dark, 100%/200% window-scale renders inspected; scrolling works. See resolution-value ellipsis observation."
+    },
+    {
+      "id": 17,
+      "status": "satisfied",
+      "observation": "No consent action was needed for tested direct-Mutter flows; native GNOME sharing indicator observed."
+    },
+    {
+      "id": 18,
+      "status": "satisfied",
+      "observation": "Actual GNOME Stop Sharing ended connection, showed error, cleaned virtual monitor/forward and resumed once."
+    },
+    {
+      "id": 19,
+      "status": "satisfied",
+      "observation": "Landscape and portrait tablet mirroring reached first frames."
+    },
+    {
+      "id": 20,
+      "status": "satisfied",
+      "observation": "Real tablet extension: both orientations, all four sides, multiple resolutions."
+    },
+    {
+      "id": 21,
+      "status": "satisfied",
+      "observation": "Real tablet reconnections at 30/60 fps and 8/18/30 Mbps."
+    },
+    {
+      "id": 22,
+      "status": "partial",
+      "observation": "Native 100% and 200% backend adjacency worked. 150% native/VM selection reverted on virtual creation; no 150% pass."
+    },
+    {
+      "id": 23,
+      "status": "satisfied",
+      "observation": "White embedded host cursor visible in signed-release Galaxy extension capture; frequency is a separate candidate objective."
+    },
+    {
+      "id": 24,
+      "status": "partial",
+      "observation": "VM rotated mirror at 100% maps synthetic taps within 0.017px. VM 150%/200% mapping fails; native 200% first-frame timeout. Physical tablet check blocked."
+    },
+    {
+      "id": 25,
+      "status": "satisfied",
+      "observation": "Normal installed app pause/close removed virtual monitor and restored primary layout."
+    },
+    {
+      "id": 26,
+      "status": "partial",
+      "observation": "Native installed controller rejects extension with a second real Mutter virtual monitor, cleans attempted extra, mirror captures primary. Synthetic transport; no second physical monitor."
+    },
+    {
+      "id": 27,
+      "status": "satisfied",
+      "observation": "Exact Linux/extension, Linux/mirror, and display-only/input-off strings verified in BOTH actual home and scrolled Settings UI."
+    },
+    {
+      "id": 28,
+      "status": "satisfied",
+      "observation": "Real installed GTK/USB Mirror ximagesrc capture; real receiver/XTest extension taps plus independent X11 Mirror polkit input probe. Scope recorded separately."
+    },
+    {
+      "id": 29,
+      "status": "satisfied",
+      "observation": "Tested virtio/Openbox setup draft and local SIDECAR-HOSTS edits include packages, configuration paths, output names/modes and observed RandR geometry. Native AMD virtual-output recipe not claimed."
+    },
+    {
+      "id": 30,
+      "status": "satisfied",
+      "observation": "Actual installed GTK + signed release APK direct guest USB: all 16 extension combinations streamed/rendered; real 0/2 extra-output attempts stopped."
+    },
+    {
+      "id": 31,
+      "status": "failure",
+      "observation": "Installed controller + real Xorg with synthetic HELLO: absent 1600x1000 mode repeats raw exit-status-1 error, remains enabled; 3 errors in 8s."
+    },
+    {
+      "id": 32,
+      "status": "satisfied",
+      "observation": "Read-only parse of raw after-pause RandR logs confirms mode, rotation, original primary position and disabled extra output for all 16 real GTK/USB cases."
+    },
+    {
+      "id": 33,
+      "status": "partial",
+      "observation": "User physical taps/drag recorded earlier; synthetic 100% tablet mapping within 1.215px. Physical pen/200% accuracy not certified."
+    },
+    {
+      "id": 34,
+      "status": "partial",
+      "observation": "Physical scroll events recorded earlier, but direction/feel/overscroll criterion not explicitly confirmed. Final physical scroll direction/runaway assessment was not completed before user stop."
+    },
+    {
+      "id": 35,
+      "status": "not-tested-at-stop",
+      "observation": "Physical long-press and local pinch gesture test was prepared but not executed before the user ended testing."
+    },
+    {
+      "id": 36,
+      "status": "blocked",
+      "observation": "Compatible pen confirmed by user; side button still needs connected Lenovo and physical action."
+    },
+    {
+      "id": 37,
+      "status": "satisfied",
+      "observation": "CAPS wording in both phone screens now verified; earlier signed-release input-off synthetic taps produced zero host presses."
+    },
+    {
+      "id": 38,
+      "status": "partial",
+      "observation": "Real backend polkit probes: Wayland could not activate Cancel, X11 XTest could. VM screen lock caused GNOME Shell SIGSEGV; no complete native lock test."
+    },
+    {
+      "id": 39,
+      "status": "partial",
+      "observation": "Five electrically observed extension video recoveries, last two physical target press evidence; first three had a target fixture issue. Mirror limited to THREE rounds by explicit user instruction; no more rounds authorized."
+    },
+    {
+      "id": 40,
+      "status": "satisfied",
+      "observation": "Real Lenovo force-stop/reopen resumed without another host Resume; one virtual monitor."
+    },
+    {
+      "id": 41,
+      "status": "satisfied",
+      "observation": "Normal installed app reopened paused, retained settings, then connected with one Resume."
+    },
+    {
+      "id": 42,
+      "status": "satisfied",
+      "observation": "Normal close removed process, virtual monitor, sharing indication and tcp:27183 forwarding."
+    },
+    {
+      "id": 43,
+      "status": "satisfied",
+      "observation": "Live native kill -9: virtual monitor removed within 0.179s, forward persisted; next launch Paused; one Resume cleaned stale forward and restored one virtual."
+    },
+    {
+      "id": 44,
+      "status": "blocked",
+      "observation": "Only one authorized USB device (Galaxy) enumerates; Lenovo absent from lsusb as well. Two-device fixture not established."
+    },
+    {
+      "id": 45,
+      "status": "failure",
+      "observation": "Native installed candidate: Lock timed out, GNOME Shell SIGSEGV 11 ended graphical session and killed Otter. New login/session observed. Suspend not run because user ended testing before it began."
+    },
+    {
+      "id": 46,
+      "status": "satisfied",
+      "observation": "1800.086s real Lenovo stream; process RSS/CPU and tablet temperatures recorded. Resource sampler restarted with 34.514s gap; host stream continuous."
+    },
+    {
+      "id": 47,
+      "status": "satisfied",
+      "observation": "Separate unchanged tablet.py 5x25s benchmark already run; Windows p95 comparison added to continuation report; lag remains a failure."
+    },
+    {
+      "id": 48,
+      "status": "prepared",
+      "observation": "Local SIDECAR-TEST.md, SIDECAR-HOSTS.md and CAPABILITY-MATRIX.md updated with results/conditions/limits; uncommitted reviewable changes, release workflow untouched."
+    },
+    {
+      "id": 49,
+      "status": "follow-up",
+      "observation": "Release workflow/download changes and draft-release checksum validation held; failed/blocked tests prevent a release-ready conclusion."
+    },
+    {
+      "id": 50,
+      "status": "follow-up",
+      "observation": "Defects described under issue #87; no separate execution/install blocker issue created in this test-only continuation."
+    },
+    {
+      "id": 51,
+      "status": "follow-up",
+      "observation": "Issue explicitly schedules Ubuntu 24.04 later. Connector found no workflow_dispatch run for baseline b1177d3 or b9eff5c to supply the requested CI artifact. No 24.04 test claimed."
+    }
+  ]
+}

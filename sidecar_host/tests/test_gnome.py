@@ -8,6 +8,41 @@ from otter_sidecar.domain.model import Options, Video
 
 @unittest.skipUnless(os.environ.get("OTTER_TEST_GNOME") == "1", "Headless GNOME integration")
 class GnomeTests(unittest.TestCase):
+    def test_idle_virtual_display_keeps_frame_cadence(self):
+        from otter_sidecar.backends.gnome import GnomeBackend
+
+        for fps in (30, 60):
+            with self.subTest(fps=fps):
+                capture = GnomeBackend(
+                    Options(mode="extend", input_enabled=False),
+                    Video(640, 400, fps, 8),
+                    threading.Event(),
+                    lambda *_args: None,
+                )
+                gaps = []
+                try:
+                    capture.prepare()
+                    frames = capture.frames()
+                    next(frames)
+                    started = previous = time.monotonic()
+                    # Idle video must arrive regularly, not in delayed batches.
+                    while time.monotonic() - started < 3:
+                        next(frames)
+                        now = time.monotonic()
+                        if now - started >= 0.5:
+                            gaps.append(now - previous)
+                        previous = now
+                    self.assertGreater(len(gaps), fps)
+                    self.assertLess(max(gaps), 0.15, f"Idle frame gaps: {gaps}")
+                    self.assertLess(
+                        sum(gap < 0.5 / fps for gap in gaps),
+                        len(gaps) * 0.1,
+                        f"Idle frames arrived in bursts: {gaps}",
+                    )
+                finally:
+                    capture.close()
+                    time.sleep(0.3)
+
     def test_wayland_virtual_display_capture_input_and_removal(self):
         from otter_sidecar.backends.dbus import SessionBus
         from otter_sidecar.backends.gnome import GnomeBackend
