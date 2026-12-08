@@ -1,14 +1,13 @@
 name: release
-# A version tag (v1.1.0) builds the macOS host, the Windows host and the Android app and gathers
-# their installable files into a draft GitHub release for the owner to check and publish. The Windows
-# ZIP is not code-signed (decided 2026-12-06, #63). The Ubuntu package joins once that host is
-# verified on real machines (roadmap P1). Pull requests that touch the workflows run the same builds
-# without making a release, so the pipeline stays tested.
+# A version tag builds the macOS, Windows and Ubuntu hosts and the Android app, then gathers
+# their installable files into a draft GitHub release. The Windows ZIP is unsigned (#63).
+# Pull requests that touch release workflows or packaging scripts run the builds and collect
+# the files without creating a release.
 on:
   push:
     tags: ['v*']
   pull_request:
-    paths: ['.github/workflows/**', 'apple/scripts/**']
+    paths: ['.github/workflows/**', 'apple/scripts/**', 'linux/scripts/**']
 permissions:
   contents: write
 jobs:
@@ -20,6 +19,10 @@ jobs:
     uses: ./.github/workflows/windows.yml
     with:
       package: true
+  ubuntu:
+    uses: ./.github/workflows/ubuntu.yml
+    with:
+      package: true
   android:
     uses: ./.github/workflows/android.yml
     with:
@@ -28,19 +31,20 @@ jobs:
       signed: ${{ startsWith(github.ref, 'refs/tags/v') }}
     secrets: inherit
   draft:
-    needs: [apple, windows, android]
+    needs: [apple, windows, ubuntu, android]
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/download-artifact@v4
         with:
           path: dist
-      - name: Name the files after the version
+      - name: Collect release files and checksums
         run: |
           version="${GITHUB_REF_NAME}"
           [[ "$GITHUB_REF" == refs/tags/v* ]] || version="pr-${GITHUB_SHA::7}"
           mkdir out
           cp dist/Otter-macos/*.dmg "out/Otter-${version}-macos.dmg"
           (cd dist/Otter-win-x64 && zip -qr "../../out/Otter-${version}-windows-x64.zip" .)
+          cp dist/Otter-ubuntu-24.04/*.deb out/
           android="$(ls -d dist/Otter-android-*)"
           cp "$(find "$android" -name '*.apk' | head -n 1)" "out/Otter-${version}-android.apk"
           (cd out && sha256sum -- * > SHA256SUMS.txt)
@@ -54,10 +58,10 @@ jobs:
           Before publishing (delete this list once done):
           - [ ] Check the Android APK carries the release key's signature (`apksigner verify --print-certs`).
           - [ ] Install the DMG and APK on a clean Mac and tablet, then check the AOA and ADB connections.
+          - [ ] Check the Ubuntu `.deb` and its entry in `SHA256SUMS.txt`.
           - [ ] Fill in the devices checked below.
 
-          Otter turns an Android tablet into a USB display for a Mac or a Windows PC. This release has the
-          macOS and Windows hosts and the Android app; the Ubuntu host builds from source for now.
+          Otter turns an Android tablet into a USB display for a macOS, Windows, or Ubuntu computer.
 
           ## Checked on
           - (device, Android version, host, connection)
@@ -73,10 +77,13 @@ jobs:
             Smart App Control turned on block unsigned apps and are not supported. Install Python 3.10+, `adb`
             and an FFmpeg build with `gdigrab` and `libx264`, and put them on PATH. Extended display also needs
             a signed virtual display driver; see `docs/SIDECAR-HOSTS.md`.
+          - **Ubuntu:** install the downloaded `.deb` with `sudo apt install ./otter_<package-version>_all.deb`,
+            substituting its filename. The USB connection was checked on Ubuntu 26.04 GNOME Wayland.
+            See `docs/SIDECAR-HOSTS.md` for known issues.
           - Check downloads against `SHA256SUMS.txt`.
 
           ## Connecting
-          - **ADB:** turn on USB debugging on the tablet and allow this computer. Windows connects over ADB only.
+          - **ADB:** turn on USB debugging on the tablet and allow this computer. Windows and Ubuntu use ADB.
           - **AOA (no USB debugging, Mac only):** works at USB 2.0 speed. A tablet with a USB 3 port (for example
             Lenovo TB710FU) plugged straight into the Mac may show no picture; connect it through a USB 2.0 hub
             or use ADB.

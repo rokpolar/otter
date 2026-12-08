@@ -31,8 +31,8 @@ Windows ZIP은 코드 서명 없이 배포합니다(2026-12-06 결정, #63).
 - **SmartScreen:** 처음 실행할 때 "Windows의 PC 보호" 경고가 뜨면 **추가 정보 → 실행**을 누릅니다.
 - **Smart App Control:** 켜진 Windows 11에서는 서명되지 않은 `Otter.exe`가 차단되며 지원하지 않습니다. 특정 앱만 허용하는 방법이 없어, 쓰려면 Windows 보안 › 앱 및 브라우저 컨트롤에서 Smart App Control을 꺼야 합니다.
 
-Ubuntu 호스트는 실기 검증을 마친 뒤 릴리스에 추가할 예정입니다. 그때까지는 아래 Ubuntu 절의 방법으로 소스에서 빌드해 설치합니다.
-CI는 Ubuntu `.deb`(`linux/scripts/package-deb.sh`)도 계속 빌드하며, 수동 실행한 워크플로의 산출물로 받을 수 있습니다.
+Ubuntu 호스트는 [GitHub Releases](https://github.com/rokpolar/otter/releases)의 `otter_<패키지 버전>_all.deb`로 받습니다.
+`.deb` 버전은 앱 릴리스 태그와 별도로 관리합니다. 같은 릴리스의 `SHA256SUMS.txt`로 파일을 확인할 수 있습니다.
 
 ## Windows 10/11
 
@@ -68,12 +68,8 @@ UAC·로그인 등 보안 데스크톱과 더 높은 권한의 앱에 입력하�
 
 ## Ubuntu 24.04 이상
 
-현재 실기 기록은 **Ubuntu 26.04 GNOME/Mutter 50.1**과 별도 **26.04.1 Openbox/Xorg VM**입니다.
-24.04 설치·연결은 미확인이고 Ubuntu 릴리스 첨부는 아직 재개하지 않았습니다.
-기본 연결은 확인했지만 배율·아이콘·X11 오류와 미확인 하드웨어 항목이 남아 있습니다.
-페이싱 수정 후보를 설치한 뒤에도 공유 중 잠금에서 GNOME Shell 세션이 종료됐습니다. 잠금 복구 실패로 릴리스 준비 완료는 아닙니다.
-구체적인 범위와 실패는 [실기 기록](SIDECAR-TEST.md#2026-12-06-ubuntu-2604-배포-전-확인공식-android-v111)과
-[#87](https://github.com/rokpolar/otter/issues/87)을 참고하세요.
+배포 전 기본 연결은 **Ubuntu 26.04 GNOME Wayland** 실기에서 확인했습니다. Ubuntu 24.04 실기 설치·연결은 미확인입니다.
+미러링, 오른쪽 확장, USB 재연결 결과는 [실기 기록](SIDECAR-TEST.md#2026-12-09-ubuntu-2604-배포-전-연결-확인)을 참고하세요.
 
 개발 도구가 없는 시험 데스크톱에서는 빌드한 `.deb`만 복사해 설치할 수 있습니다.
 26.04.1 GNOME VM에서 아래 한 번으로 런타임 의존성까지 설치했고 Version 1.0.0을 확인했습니다.
@@ -108,6 +104,11 @@ GNOME Mutter의 ScreenCast·RemoteDesktop 세션과 PipeWire를 사용합니다.
 캡처는 GStreamer의 pipewiresrc → x264enc → h264parse로 처리합니다.
 터치는 같은 세션의 포인터 API로 해당 스트림 안에 매핑합니다.
 시스템에서 공유를 종료하면 세션도 종료합니다.
+
+**알려진 문제**
+
+- 공유 중 화면을 잠그면 GNOME 세션이 끝날 수 있습니다. GNOME Shell이 SIGSEGV로 종료된 기록이 있으며 원인은 확인되지 않았습니다. 화면을 잠그기 전에 공유를 멈추세요.
+- 기본 모니터 배율이 150%일 때 확장하면 공유 중에 100%로 바뀝니다. 공유를 끝내면 150%로 돌아옵니다.
 
 일반적인 기본 모니터 한 대와 새 가상 모니터의 배치를 임시 적용합니다.
 이미 여러 모니터를 복잡하게 배치한 환경의 자동 재배치는 지원하지 않으며 명확한 오류를 표시합니다.
