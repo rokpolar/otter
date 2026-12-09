@@ -1,13 +1,18 @@
+import os
 import socket
 import struct
 import threading
 import time
 import unittest
+from subprocess import CalledProcessError, CompletedProcess
+from unittest.mock import patch
 
 from otter_sidecar.application.controller import HostController
+from otter_sidecar.backends import x11
 from otter_sidecar.domain.errors import SetupRequired
-from otter_sidecar.domain.model import Options
+from otter_sidecar.domain.model import Options, Video
 from otter_sidecar.domain.ports import DisplayBackend, TransportConnection
+from otter_sidecar.i18n import _
 from otter_sidecar.protocol import CAPS, CONFIG, FRAME, GESTURE, HELLO, TOUCH, packet, read_packet
 
 
@@ -162,6 +167,48 @@ class SessionTests(unittest.TestCase):
         self.assertEqual(len(self.clients), count)
         self.assertFalse(self.controller.enabled)
         self.assertIn("connection-close", self.operations)
+
+    def test_x11_missing_mode_disables_controller(self):
+        self.controller.close()
+        options = Options(mode="extend", resolution="1600x1000")
+        message = _(
+            "The X11 output {output} has no {mode} mode. Add the mode as described in the Ubuntu setup guide, or choose another resolution."
+        ).format(output="Virtual-2", mode="1600x1000")
+        mode_attempts = []
+
+        def xrandr(args):
+            if args == ["xrandr", "--query"]:
+                return CompletedProcess(
+                    args, 0, "Virtual-1 connected primary 1920x1080+0+0\nVirtual-2 disconnected\n"
+                )
+            mode_attempts.append(args)
+            raise CalledProcessError(1, args)
+
+        with (
+            patch.dict(os.environ, {"DISPLAY": ":0"}),
+            patch.object(x11, "executable", return_value="xrandr"),
+            patch.object(x11, "GStreamerCapture") as capture,
+            patch.object(x11, "run_command", side_effect=xrandr),
+        ):
+            backend = x11.X11Backend(options, Video(1600, 1000, 30, 8), threading.Event(), None)
+            with self.assertRaises(SetupRequired) as error:
+                backend.prepare()
+            self.assertEqual(str(error.exception), message)
+            self.assertIsInstance(error.exception.__cause__, CalledProcessError)
+            mode_attempts.clear()
+
+            self.controller = HostController(self.events.append, self.Connection, x11.X11Backend)
+            self.controller.start(options)
+            self.wait(lambda: any(e["state"] == "error" for e in self.events))
+            self.assertFalse(self.controller.enabled)
+            self.assertEqual(
+                mode_attempts,
+                ["xrandr --output Virtual-2 --mode 1600x1000 --right-of Virtual-1".split()],
+            )
+            self.assertEqual(len(self.clients), 1)
+            self.assertIn("connection-close", self.operations)
+            self.assertNotIn(CONFIG, self.packets)
+            capture.return_value.stream.assert_not_called()
 
     def test_foreign_receiver_gets_no_screen_or_input(self):
         self.controller.close()

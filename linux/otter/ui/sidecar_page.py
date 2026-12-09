@@ -3,7 +3,7 @@
 import subprocess
 import threading
 
-from gi.repository import Adw, GLib, Gtk
+from gi.repository import Adw, GLib, Gtk, Pango
 from otter_sidecar.application.controller import HostController
 from otter_sidecar.domain.model import Options
 from otter_sidecar.i18n import _
@@ -123,6 +123,17 @@ class SidecarPage(Gtk.ScrolledWindow):
             ],
             ["fit1920", "followTablet", "1920x1200", "1600x1000", "1280x800"],
         )
+        # Keep the built-in dropdown rows when changing the selected value's layout.
+        self.resolution.set_list_factory(self.resolution.get_factory())
+        value_factory = Gtk.SignalListItemFactory()
+        value_factory.connect(
+            "setup",
+            lambda _factory, item: item.set_child(Gtk.Label(ellipsize=Pango.EllipsizeMode.END)),
+        )
+        value_factory.connect(
+            "bind", lambda _factory, item: item.get_child().set_text(item.get_item().get_string())
+        )
+        self.resolution.set_factory(value_factory)
         self.fps = self._combo(
             group, _("Frame rate"), [_("Follow tablet"), "60 fps", "30 fps"], [0, 60, 30]
         )

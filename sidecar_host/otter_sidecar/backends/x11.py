@@ -7,6 +7,7 @@ import re
 import sys
 import threading
 from collections.abc import Iterator
+from subprocess import CalledProcessError
 from typing import NamedTuple
 
 from ..domain.errors import SetupRequired
@@ -167,17 +168,17 @@ class X11Backend(DisplayBackend):
             )
         self.target, self.original = targets[0].name, targets[0].rect
         relation = POSITION_FLAGS[self.options.position]
-        run_command(
-            [
-                self.xrandr,
-                "--output",
-                self.target,
-                "--mode",
-                f"{self.video.width}x{self.video.height}",
-                relation,
-                primary.name,
-            ]
-        )
+        mode = f"{self.video.width}x{self.video.height}"
+        try:
+            run_command(
+                [self.xrandr, "--output", self.target, "--mode", mode, relation, primary.name]
+            )
+        except CalledProcessError as error:
+            raise SetupRequired(
+                _(
+                    "The X11 output {output} has no {mode} mode. Add the mode as described in the Ubuntu setup guide, or choose another resolution."
+                ).format(output=self.target, mode=mode)
+            ) from error
         self.layout_applied = parse_xrandr_outputs(run_command([self.xrandr, "--query"]).stdout)
         self.rect = next((row.rect for row in self.layout_applied if row.name == self.target), None)
         if not self.rect:

@@ -44,10 +44,10 @@ Otter는 화면 표시와 입력 전달만 맡는 사이드카 전용 앱이며,
 
 ## 사용 방법
 
-macOS DMG, Windows x64 ZIP, Android APK는 [GitHub Releases](https://github.com/rokpolar/otter/releases)에서 받습니다.
+macOS DMG, Windows x64 ZIP, Ubuntu `.deb`, Android APK는 [GitHub Releases](https://github.com/rokpolar/otter/releases)에서 받습니다.
 Windows ZIP은 코드 서명이 없습니다. SmartScreen 경고가 뜨면 **추가 정보 → 실행**을 누르고, Smart App Control이 켜진 Windows 11은 지원하지 않습니다.
 Windows에서는 Python·adb·FFmpeg를 따로 설치해야 합니다([Windows 호스트 안내](docs/SIDECAR-HOSTS.md#windows-1011)).
-Ubuntu 호스트는 실기 검증을 마친 뒤 릴리스에 추가할 예정이라, 지금은 아래처럼 소스에서 빌드합니다.
+Ubuntu에서는 내려받은 `.deb` 파일을 `sudo apt install ./otter_1.0.0_all.deb`처럼 설치합니다. 파일 이름은 내려받은 패키지에 맞춰 바꿉니다. 실기 연결은 Ubuntu 26.04 GNOME Wayland에서 확인했습니다.
 
 **1. 태블릿 앱 설치** (JDK 17, Android SDK 36)
 
@@ -82,6 +82,8 @@ dotnet build windows/Otter.sln -c Release
 - Mac DMG는 공증하지 않았습니다. 처음 한 번 시스템 설정 › 개인정보 보호 및 보안에서 **그래도 열기**를 누르세요.
 - Samsung 기기는 **자동 차단**을 끄지 않으면 앱 설치와 ADB가 막힙니다.
 - Windows 확장 모드는 서명된 가상 디스플레이(IDD) 드라이버가 따로 필요합니다.
+- Ubuntu GNOME에서 화면 공유 중 화면을 잠그면 세션이 끝날 수 있습니다. 화면을 잠그기 전에 공유를 멈추세요.
+- Ubuntu GNOME에서 기본 모니터 배율이 150%일 때 확장하면 공유 중에 100%로 바뀝니다. 공유를 끝내면 150%로 돌아옵니다.
 - 호스트별 설치와 문제 해결은 [플랫폼별 호스트 안내](docs/SIDECAR-HOSTS.md), 배포 절차는 [릴리스 체크리스트](docs/RELEASE-CHECKLIST.md)를 참고하세요.
 
 ## 기술 스택
