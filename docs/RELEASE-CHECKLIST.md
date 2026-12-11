@@ -6,15 +6,17 @@ Otter는 **GitHub Releases로만 배포합니다.** Google Play 등 앱 스토�
 
 ## 릴리스 절차
 
+배포 전 실기는 설치·연결(미러링·확장)·화면·입력·케이블 재연결만, 기기 1대로 1번씩 합니다(2026-12-08 결정). 반복·장시간 시험과 원인 조사는 배포를 막지 않으며, 사용자 보고가 오면 다룹니다.
+
 1. `main`의 CI가 모두 통과했는지 확인합니다.
 2. 앱 표시 버전과 같은 버전 태그를 올립니다. 첫 공개 릴리스는 `v1.1.0`, 현재 빌드 버전은 `v1.2.0`입니다(Android `versionName`·Mac `CFBundleShortVersionString` 1.2.0).
    `release` 워크플로가 macOS DMG, Windows x64 ZIP, Ubuntu `.deb`, Android APK와 `SHA256SUMS.txt`를 모아 릴리스 **초안**을 만듭니다.
+   Windows ZIP과 Ubuntu `.deb`가 함께 붙는 태그 실행은 `v1.2.0`이 처음입니다.
    Ubuntu `.deb` 버전은 앱 태그와 별도로 관리합니다.
 3. 초안의 체크 항목을 확인합니다.
    - Android APK의 서명을 `apksigner verify --print-certs`로 확인합니다.
    - 초안에서 Ubuntu `.deb`를 내려받아 `SHA256SUMS.txt`의 해시와 대조합니다.
-   - 깨끗한 환경에 각 파일을 설치해 봅니다.
-4. 노트의 "Checked on"에 실제 확인한 기기·OS·연결 방식을 적습니다.
+4. 노트의 "Checked on"에 실제 확인한 기기·OS·연결 방식만 적습니다. 확인하지 않은 항목은 "확인하지 않음"에, 알려진 문제는 따로 적습니다.
 5. 확인이 끝나면 노트 맨 위의 확인 목록을 지우고 초안을 게시합니다. 노트의 설치 안내(APK 인증서 지문, Mac "그래도 열기", Windows SmartScreen·Smart App Control 조건, AOA 연결 조건)는 남깁니다.
 
 ## Android APK
@@ -91,5 +93,5 @@ CI 서명에 필요한 저장소 Secrets:
 | 플랫폼 | 상태 | 내용 |
 | --- | --- | --- |
 | macOS | ✅ | CI DMG(임시 서명, 공증 없음)를 그대로 올립니다(2026-12-04 결정). Apple Silicon 전용(arm64), macOS 14 이상. 사용자는 처음 한 번 개인정보 보호 및 보안 › 그래도 열기로 엽니다(README, 릴리스 노트). 임시 서명이라 업데이트 후 화면 기록·손쉬운 사용 권한을 다시 허용해야 할 수 있습니다. 비공개 CGVirtualDisplay API를 써서 Mac App Store에는 낼 수 없습니다 |
-| Windows | ✅ | CI x64 ZIP(자체 포함 .NET, `SidecarRuntime`)을 코드 서명 없이 올립니다(2026-12-06 결정, #63). SmartScreen 경고는 **추가 정보 → 실행**으로 넘깁니다(README, 릴리스 노트). Smart App Control이 켜진 Windows 11은 지원하지 않습니다. Python·FFmpeg·adb는 따로 설치해야 합니다. WPF 앱과 실제 USB 태블릿을 함께 쓴 실기는 아직 없습니다(#84) |
-| Ubuntu | ✅ | `.deb`를 첨부합니다. Ubuntu 26.04 GNOME Wayland에서 USB 미러링, 오른쪽 확장, 케이블 재연결을 확인했습니다. Ubuntu 24.04 실기 확인은 남아 있습니다 |
+| Windows | ✅ | CI x64 ZIP(자체 포함 .NET, `SidecarRuntime`)을 코드 서명 없이 올립니다(2026-12-06 결정, #63). SmartScreen 경고는 **추가 정보 → 실행**으로 넘깁니다(README, 릴리스 노트). Smart App Control이 켜진 Windows 11은 지원하지 않습니다. Python·FFmpeg·adb는 따로 설치해야 합니다. WPF 앱과 실제 USB 태블릿을 함께 쓴 실기는 하지 않고 배포합니다(2026-12-08 결정). 같은 엔진은 Python 호스트로 TB710FU에서 실기 확인했고, WPF 화면은 CI에서 확인했습니다 |
+| Ubuntu | ✅ | `.deb`를 첨부합니다. Ubuntu 26.04 GNOME Wayland 실제 PC에서 USB 미러링, 오른쪽 확장, 탭, 케이블 재연결을 확인했습니다(2026-12-09). Ubuntu 24.04는 확인하지 않았습니다. 알려진 문제 2개(공유 중 화면 잠금, 배율 150% 확장)는 릴리스 노트에 적습니다 |

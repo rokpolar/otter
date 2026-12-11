@@ -1,6 +1,6 @@
 # 플랫폼 기능 매트릭스
 
-기준: 2026-12-05 `main`(`d771c3f`)의 코드. Ubuntu 실기 범위는 2026-12-06 #87 결과를 덧붙였습니다.
+기준: 2026-12-09 `main`(`0f57c25`, PR #88 병합)의 코드와 실기 기록.
 상태는 **코드가 있는지**를 뜻하며, "실기" 열은 실제 기기에서 확인한 기록이 있는지를 뜻합니다.
 
 - ✅ 구현됨 · 🟡 부분 구현(조건·제약 있음) · ❌ 미지원 · 📋 계획(코드 없음)
@@ -23,17 +23,14 @@
 | 자동 재연결 | ✅ 1초 재시도 | ✅ 1초 재시도 | ✅ | ✅ |
 | 적응형 비트레이트 | ❌ 📋 | ❌ 📋 | ❌ 📋 | ❌ 📋 |
 | 로컬 커서 렌더링 | ❌ 커서를 영상에 합성 | ❌ | ❌ | ❌ |
-
-Ubuntu는 26.04 GNOME Wayland의 설치 GTK/공식 APK USB, 별도 26.04.1 Openbox/Xorg VM의
-직접 USB로 화면을 확인했습니다. X11에는 모드를 갖춘 추가 VIRTUAL/DUMMY 출력 한 개가 필요합니다.
-세로·네 방향·회전 복구는 확인했지만 150/200% 미러 입력 좌표, 150% 확장 유지, 없는 X11 모드의
-재시도와 아이콘 문제가 남아 있습니다. 페이싱 수정은 후보 단계이며 릴리스 준비 완료를 뜻하지 않습니다.
-네이티브 잠금은 GNOME Shell 세션 종료로 실패했고 절전은 시험 종료 지시로 수행하지 않았습니다.
-실물 펜과 두 기기 및 24.04의 범위는 [실기 기록](SIDECAR-TEST.md)과
-[#87](https://github.com/rokpolar/otter/issues/87)을 참고하세요.
-| 추가 설치 없이 실행 | ✅ (adb는 ADB 모드에서만) | ❌ Python·FFmpeg·adb 필요. 서명 없이 배포하며 Smart App Control이 켜진 PC는 미지원(#63) | ❌ apt 패키지 필요 | ❌ |
+| 추가 설치 없이 실행 | ✅ (adb는 ADB 모드에서만) | ❌ Python·FFmpeg·adb 필요. 서명 없이 배포하며 Smart App Control이 켜진 PC는 미지원(#63) | 🟡 `.deb`를 `apt install`하면 의존 패키지도 설치 | 🟡 `.deb` + 미리 구성한 가상 출력 |
 | CI 빌드·테스트 | ✅ macos-26 | ✅ windows-latest | ✅ 헤드리스 GNOME | ✅ Xvfb |
-| 실기 확인 기록 | ✅ 2026-10 (ADB, Lenovo TB710FU) | 🟡 2026-12 (ADB, TB710FU, Python 호스트로 확인. 12월 5일 공식 Android v1.1.1 설치·서명 대조. WPF 화면·설정·클립보드는 Windows Server CI에서 확인. Windows 11 Smart App Control On은 #63으로 차단, 실제 WPF+USB 검증은 #84) | ❌ | ❌ |
+| 실기 확인 기록 | ✅ 2026-10 (ADB, Lenovo TB710FU) | 🟡 2026-12 (ADB, TB710FU, Python 호스트로 확인. 12월 5일 공식 Android v1.1.1 설치·서명 대조. WPF 화면·설정·클립보드는 Windows Server CI에서 확인. Smart App Control On은 미지원(#63). WPF+USB 실기는 하지 않음(2026-12-08)) | ✅ 2026-12 (ADB, TB710FU·Galaxy A17, 26.04 실제 PC. 설치 `.deb`로 미러링·확장·탭·재연결) | 🟡 2026-12 (26.04.1 VM의 Xorg, 실제 USB) |
+
+Ubuntu는 26.04 GNOME Wayland 실제 PC와 26.04.1 Openbox/Xorg VM에서 USB로 화면을 확인했습니다. X11 확장에는 모드를 갖춘 VIRTUAL/DUMMY 출력 한 개가 필요합니다.
+2026-12-06 시험(#87)에서 나온 X11 없는 모드 재시도, 배율 150·200% 미러링 입력 좌표, 독 아이콘, 영어 해상도 문구 잘림, 확장 커서 갱신은 PR #88에서 고쳤습니다. 1초 단위 프레임 몰림도 줄였지만 긴 간격이 가끔 남습니다.
+GNOME Wayland의 알려진 문제는 두 가지입니다. 공유 중 화면을 잠그면 GNOME Shell이 종료될 수 있고, 배율 150%에서 확장하면 공유 중 기본 모니터가 100%로 바뀝니다.
+Ubuntu 24.04, 실물 펜, 두 기기 동시 연결, 절전은 확인하지 않았습니다. 자세한 내용은 [실기 기록](SIDECAR-TEST.md)과 [호스트 안내](SIDECAR-HOSTS.md#gnome-wayland)를 참고하세요.
 
 ## 보조 디스플레이 — Android 클라이언트(Android 10+)
 

@@ -49,6 +49,10 @@ Windows ZIP은 코드 서명이 없습니다. SmartScreen 경고가 뜨면 **추
 Windows에서는 Python·adb·FFmpeg를 따로 설치해야 합니다([Windows 호스트 안내](docs/SIDECAR-HOSTS.md#windows-1011)).
 Ubuntu에서는 내려받은 `.deb` 파일을 `sudo apt install ./otter_1.0.0_all.deb`처럼 설치합니다. 파일 이름은 내려받은 패키지에 맞춰 바꿉니다. 실기 연결은 Ubuntu 26.04 GNOME Wayland에서 확인했습니다.
 
+**소스에서 빌드하기**
+
+릴리스 파일 대신 직접 빌드하려면 아래 순서를 따릅니다.
+
 **1. 태블릿 앱 설치** (JDK 17, Android SDK 36)
 
 ```bash
