@@ -527,7 +527,7 @@ enum WifiContract {
 
     /// PING and PONG share one body; PONG echoes the PING's first 12 bytes.
     static func parsePing(_ body: Data) -> Ping? {
-        var r = ByteReader(body)
+        var r = BodyCursor(body)
         guard let seq: UInt32 = r.le(), let time: UInt64 = r.le() else { return nil }
         return Ping(seq: seq, timeMicros: time)
     }
@@ -540,7 +540,7 @@ enum WifiContract {
     }
 
     static func parseRecvReport(_ body: Data) -> RecvReport? {
-        var r = ByteReader(body)
+        var r = BodyCursor(body)
         guard let pts: UInt64 = r.le(), let received: UInt32 = r.le(), let decoded: UInt32 = r.le(),
               let bytes: UInt32 = r.le(), let backlog: UInt16 = r.le(), let interval: UInt16 = r.le()
         else { return nil }
@@ -549,7 +549,7 @@ enum WifiContract {
     }
 
     static func parseWifiOffer(_ body: Data) -> String? {
-        var r = ByteReader(body)
+        var r = BodyCursor(body)
         guard r.le() as UInt16? == 1 else { return nil }
         return r.label()
     }
@@ -562,7 +562,7 @@ enum WifiContract {
     }
 
     static func parseWifiProvision(_ body: Data) -> Provision? {
-        var r = ByteReader(body)
+        var r = BodyCursor(body)
         guard r.le() as UInt16? == 1, let pin = r.take(32), let peer = r.take(16),
               let secret = r.take(32), let label = r.label(), let count = r.take(1)?.first,
               (1...UInt8(maxEndpoints)).contains(count)
@@ -596,7 +596,7 @@ enum WifiContract {
     }
 
     static func parseWifiProvisionResult(_ body: Data) -> ProvisionResult? {
-        var r = ByteReader(body)
+        var r = BodyCursor(body)
         guard r.le() as UInt16? == 1, let peer = r.take(16), let raw = r.take(1)?.first,
               let status = ProvisionResult.Status(rawValue: raw)
         else { return nil }
@@ -614,7 +614,7 @@ enum WifiContract {
 
 // MARK: - Helpers
 
-private struct ByteReader {
+private struct BodyCursor {
     private let bytes: [UInt8]
     private var offset = 0
 

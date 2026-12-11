@@ -1,8 +1,10 @@
 import Foundation
 
 /// Strategy contract for connecting to the Android receiver over ADB loopback or AOA USB.
+/// Every transport hands the session a `ByteStream`, so the protocol code does not depend on
+/// what carries the bytes (Wi-Fi adds a `NetworkByteStream`-backed transport in W2).
 protocol StreamTransport: AnyObject {
-    func connect(timeout: TimeInterval) throws -> (InputStream, OutputStream)
+    func connect(timeout: TimeInterval) throws -> any ByteStream
     /// Called after HELLO, before any screen or input: throws unless the app holding this
     /// session is the one Otter expects.
     func verifySession() throws

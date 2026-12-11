@@ -27,8 +27,6 @@ class AccessoryTransport(
 ) : ClientTransport {
     @Volatile private var connection: AccessoryConnection? = null
 
-    override val reconnectsOnSessionEnd: Boolean = true
-
     override fun start(onConnected: (InputStream, OutputStream) -> Thread?): Boolean {
         Diagnostics.info(TAG, "Opening USB accessory (AOA)")
         val opened = openAccessory() ?: return false

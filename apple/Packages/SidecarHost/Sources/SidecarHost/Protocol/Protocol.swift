@@ -195,17 +195,22 @@ enum ProtocolError: Error, LocalizedError {
 
 /// Returns the next known packet. Packets with an unknown type byte are skipped, matching the
 /// Android and Python peers, so a newer peer can add optional packet types without ending
-/// the session (see docs/PROTOCOL.md).
-func readPacket(from stream: InputStream, isCancelled: (() -> Bool)? = nil) throws -> (
-    PacketType, Data
-) {
+/// the session (see docs/PROTOCOL.md). `prefix` holds bytes of the first length header that the
+/// caller already read.
+func readPacket(
+    from stream: ByteReader, prefix: Data = Data(), deadline: TimeInterval? = nil,
+    isCancelled: () -> Bool = { false }
+) throws -> (PacketType, Data) {
+    var header = prefix
     while true {
-        let lengthData = try stream.readExact(count: 4, isCancelled: isCancelled)
-        let length = Int(lengthData.readUInt32LE(at: 0))
+        header.append(
+            try stream.readExact(count: 4 - header.count, deadline: deadline, isCancelled: isCancelled))
+        let length = Int(header.readUInt32LE(at: header.startIndex))
+        header = Data()
         guard length > 0, length <= 4 * 1024 * 1024 else {
             throw ProtocolError.payloadTooLarge
         }
-        let payload = try stream.readExact(count: length, isCancelled: isCancelled)
+        let payload = try stream.readExact(count: length, deadline: deadline, isCancelled: isCancelled)
         guard let type = PacketType(rawValue: payload[0]) else { continue }
         return (type, payload.subdata(in: 1..<payload.count))
     }
@@ -223,28 +228,18 @@ struct HelloTimeout: Equatable {
 /// but never answers, or stalls mid-packet, ends the attempt with `ProtocolError.helloTimedOut` so
 /// the session can reconnect. A stream that reports its end or an error ends it at once.
 func readHello(
-    from stream: InputStream, timeout: HelloTimeout, isStopped: @escaping () -> Bool
+    from stream: ByteReader, timeout: HelloTimeout, isStopped: @escaping () -> Bool
 ) throws -> HelloMessage {
-    let firstByteDeadline = ProcessInfo.processInfo.systemUptime + timeout.firstByte
-    while !stream.hasBytesAvailable {
-        if isStopped() { throw CancellationError() }
-        switch stream.streamStatus {
-        case .closed, .atEnd, .error:
-            throw stream.streamError ?? ProtocolError.invalidPacket
-        default: break
-        }
-        if ProcessInfo.processInfo.systemUptime >= firstByteDeadline {
-            throw ProtocolError.helloTimedOut
-        }
-        Thread.sleep(forTimeInterval: 0.001)
-    }
-
-    let deadline = ProcessInfo.processInfo.systemUptime + timeout.rest
     let packet: (type: PacketType, body: Data)
     do {
+        let first = try stream.read(
+            maxLength: 1, deadline: ProcessInfo.processInfo.systemUptime + timeout.firstByte,
+            isCancelled: isStopped)
+        if first.isEmpty { throw ProtocolError.invalidPacket }
         packet = try readPacket(
-            from: stream, isCancelled: { isStopped() || ProcessInfo.processInfo.systemUptime >= deadline })
-    } catch is CancellationError where !isStopped() {
+            from: stream, prefix: first, deadline: ProcessInfo.processInfo.systemUptime + timeout.rest,
+            isCancelled: isStopped)
+    } catch ByteStreamError.timedOut {
         throw ProtocolError.helloTimedOut
     }
     guard packet.type == .hello, let hello = HelloMessage(data: packet.body) else {
@@ -253,17 +248,41 @@ func readHello(
     return hello
 }
 
-func writePacket(type: PacketType, body: Data, to stream: OutputStream) throws {
+/// Writes one packet. `progressTimeout` bounds each wait for the link to take more bytes; nil
+/// waits as long as the link stays open (USB, where `close()` ends a stuck write).
+func writePacket(
+    type: PacketType, body: Data, to stream: ByteWriter, progressTimeout: TimeInterval? = nil,
+    isCancelled: () -> Bool = { false }
+) throws {
     var payload = Data([type.rawValue])
     payload.append(body)
-    try writePacket(payload: payload, to: stream)
+    try writePacket(
+        payload: payload, to: stream, progressTimeout: progressTimeout, isCancelled: isCancelled)
+}
+
+func writePacket(
+    payload: Data, to stream: ByteWriter, progressTimeout: TimeInterval? = nil,
+    isCancelled: () -> Bool = { false }
+) throws {
+    var header = Data(capacity: 4)
+    header.appendUInt32LE(UInt32(payload.count))
+    try stream.writeAll(header, progressTimeout: progressTimeout, isCancelled: isCancelled)
+    try stream.writeAll(payload, progressTimeout: progressTimeout, isCancelled: isCancelled)
+}
+
+/// Foundation-stream forms of the calls above, for tools and tests that hold a bare stream.
+func readPacket(from stream: InputStream, isCancelled: (() -> Bool)? = nil) throws -> (PacketType, Data) {
+    try readPacket(from: FoundationByteStream(input: stream), isCancelled: isCancelled ?? { false })
+}
+
+func readHello(
+    from stream: InputStream, timeout: HelloTimeout, isStopped: @escaping () -> Bool
+) throws -> HelloMessage {
+    try readHello(from: FoundationByteStream(input: stream), timeout: timeout, isStopped: isStopped)
 }
 
 func writePacket(payload: Data, to stream: OutputStream) throws {
-    var length = UInt32(payload.count).littleEndian
-    let lengthData = Data(bytes: &length, count: 4)
-    try stream.writeExact(lengthData)
-    try stream.writeExact(payload)
+    try writePacket(payload: payload, to: FoundationByteStream(input: nil, output: stream))
 }
 
 extension Data {
@@ -291,57 +310,5 @@ extension Data {
     mutating func appendUInt64LE(_ value: UInt64) {
         var v = value.littleEndian
         append(Data(bytes: &v, count: 8))
-    }
-}
-
-extension InputStream {
-    func readExact(count: Int, isCancelled: (() -> Bool)? = nil) throws -> Data {
-        var buffer = Data()
-        buffer.reserveCapacity(count)
-        var remaining = count
-        var chunk = [UInt8](repeating: 0, count: min(65536, count))
-        while remaining > 0 {
-            if let isCancelled {
-                if isCancelled() { throw CancellationError() }
-                switch streamStatus {
-                case .closed, .atEnd, .error:
-                    throw streamError ?? ProtocolError.invalidPacket
-                default: break
-                }
-                // CFReadStreamRead can remain blocked after another thread closes it.
-                // Check cancellation between partial header/body reads as well.
-                if !hasBytesAvailable {
-                    Thread.sleep(forTimeInterval: 0.001)
-                    continue
-                }
-            }
-            let toRead = min(chunk.count, remaining)
-            let read = self.read(&chunk, maxLength: toRead)
-            if read < 0 {
-                throw streamError ?? ProtocolError.invalidPacket
-            }
-            if read == 0 {
-                throw ProtocolError.invalidPacket
-            }
-            buffer.append(contentsOf: chunk.prefix(read))
-            remaining -= read
-        }
-        return buffer
-    }
-}
-
-extension OutputStream {
-    func writeExact(_ data: Data) throws {
-        try data.withUnsafeBytes { raw in
-            guard let base = raw.baseAddress?.assumingMemoryBound(to: UInt8.self) else { return }
-            var offset = 0
-            while offset < data.count {
-                let written = write(base.advanced(by: offset), maxLength: data.count - offset)
-                if written <= 0 {
-                    throw streamError ?? ProtocolError.invalidPacket
-                }
-                offset += written
-            }
-        }
     }
 }

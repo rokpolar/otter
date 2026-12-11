@@ -8,6 +8,7 @@ from ..domain.errors import SetupRequired
 from ..domain.model import TITLES, Options
 from ..i18n import _
 from ..transport.adb import AdbConnection
+from ..transport.wifi import wifi_unavailable
 from .diagnostics import DiagnosticsReport, EventLog
 from .streaming import StreamingSession
 
@@ -20,9 +21,11 @@ class HostController:
         callback,
         connection_factory=AdbConnection,
         backend_factory=create_platform_backend,
+        wifi_connection_factory=wifi_unavailable,
     ):
         self.callback = callback
         self.connection_factory = connection_factory
+        self.wifi_connection_factory = wifi_connection_factory
         self.backend_factory = backend_factory
         self.condition = threading.Condition(threading.RLock())
         self.publish_lock = threading.RLock()
@@ -110,6 +113,7 @@ class HostController:
                     emit,
                     self.connection_factory,
                     self.backend_factory,
+                    self.wifi_connection_factory,
                 )
             try:
                 runtime.run()

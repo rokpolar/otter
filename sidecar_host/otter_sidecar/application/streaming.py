@@ -1,4 +1,4 @@
-"""Resources, input dispatch, and video packetization for a single USB connection.
+"""Resources, input dispatch, and video packetization for a single tablet connection.
 
 The controller owns user cancellation. A running session has its own stop flag
 for I/O failures, so cleanup never needs to clear a user's cancellation event.
@@ -21,6 +21,7 @@ from ..protocol.packets import (
     frame,
     read_packet,
 )
+from ..transport.wifi import wifi_unavailable
 
 NAL_TYPE_NON_IDR = 1
 NAL_TYPE_IDR = 5
@@ -103,11 +104,20 @@ class StreamingSession:
 
     FIRST_FRAME_TIMEOUT = 18
 
-    def __init__(self, options, cancel: threading.Event, emit, connection_factory, backend_factory):
+    def __init__(
+        self,
+        options,
+        cancel: threading.Event,
+        emit,
+        connection_factory,
+        backend_factory,
+        wifi_connection_factory=wifi_unavailable,
+    ):
         self.options = options
         self.cancel = cancel
         self.emit = emit
         self.connection_factory = connection_factory
+        self.wifi_connection_factory = wifi_connection_factory
         self.backend_factory = backend_factory
         self.stop = threading.Event()
         self.watch_done = threading.Event()
@@ -127,7 +137,7 @@ class StreamingSession:
     def run(self) -> None:
         started = time.monotonic()
         try:
-            self.connection = self.connection_factory(self.options.serial)
+            self.connection = self._create_connection()
             self.watchdog = threading.Thread(target=self._watch, name="OtterCancel", daemon=True)
             self.watchdog.start()
             sock = self.connection.connect(self.stop, self.emit)
@@ -157,6 +167,13 @@ class StreamingSession:
             raise
         finally:
             self._close()
+
+    def _create_connection(self):
+        """USB factories keep their 1.2.0 signature (the serial); Wi-Fi gets its own config."""
+        transport = self.options.transport
+        if transport.is_wifi:
+            return self.wifi_connection_factory(transport)
+        return self.connection_factory(self.options.serial)
 
     def _capabilities(self) -> bytes:
         # Windows and Ubuntu inject pointer input only: no pressure or tilt.

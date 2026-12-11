@@ -212,3 +212,38 @@ struct StreamPreferences {
         )
     }
 }
+
+/// Which link the host uses to reach the tablet. Absent or unknown stored values mean USB, so
+/// settings from 1.2.0 and earlier keep working; Wi-Fi becomes selectable once pairing lands (W2).
+enum ConnectionLink: String, CaseIterable, Identifiable {
+    case usb
+    case wifi
+
+    var id: String { rawValue }
+}
+
+/// Link settings kept apart from the USB `TransportMode` and the video preferences.
+struct ConnectionSettings: Equatable {
+    var link: ConnectionLink = .usb
+    /// Connect to the paired tablet over Wi-Fi without asking. Off unless the user opts in.
+    var wifiAutoConnect = false
+
+    /// Video defaults for Wi-Fi: long side 1920, 30 fps, 8 Mbps, the same as the tablet's.
+    static let wifiVideo = StreamPreferences(resolution: .fit1920, fps: .fps30, bitrate: .mbps8)
+
+    enum Keys {
+        static let link = "connectionLink"
+        static let wifiAutoConnect = "wifiAutoConnect"
+    }
+
+    static func load(from defaults: UserDefaults) -> Self {
+        Self(
+            link: ConnectionLink(rawValue: defaults.string(forKey: Keys.link) ?? "") ?? .usb,
+            wifiAutoConnect: defaults.bool(forKey: Keys.wifiAutoConnect))
+    }
+
+    func save(to defaults: UserDefaults) {
+        defaults.set(link.rawValue, forKey: Keys.link)
+        defaults.set(wifiAutoConnect, forKey: Keys.wifiAutoConnect)
+    }
+}

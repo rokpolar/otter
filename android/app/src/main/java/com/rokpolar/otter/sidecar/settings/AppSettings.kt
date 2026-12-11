@@ -2,7 +2,6 @@ package com.rokpolar.otter.sidecar.settings
 
 import android.content.Context
 import android.util.DisplayMetrics
-import androidx.core.content.edit
 import com.rokpolar.otter.sidecar.protocol.HostCaps
 import com.rokpolar.otter.sidecar.protocol.HostOs
 
@@ -34,13 +33,28 @@ enum class TouchMode(val key: String) {
     }
 }
 
+/** How the tablet reaches the computer. Settings saved before Wi-Fi existed load as [USB]. */
+enum class TransportMode(val key: String) {
+    USB("usb"),
+    WIFI("wifi");
+
+    companion object {
+        fun fromKey(key: String?): TransportMode = entries.firstOrNull { it.key == key } ?: USB
+    }
+}
+
+/** The video request sent in HELLO for one connection. */
+data class VideoProfile(val resolution: ResolutionPreset, val fps: Int, val bitrateMbps: Int)
+
 /**
  * User-configurable stream settings, sent to the host in the HELLO packet.
  * Changes apply on the next connection.
  */
-class AppSettings(context: Context) {
+class AppSettings(private val prefs: SettingsStore) {
     // Keep legacy SharedPreferences file name so installed upgrades retain user preferences.
-    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    constructor(
+        context: Context
+    ) : this(SharedPreferencesStore(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)))
 
     var resolutionPreset: ResolutionPreset
         get() = ResolutionPreset.fromKey(prefs.getString(KEY_RESOLUTION, ResolutionPreset.NATIVE.key))
@@ -67,6 +81,39 @@ class AppSettings(context: Context) {
     var inkPreview: Boolean
         get() = prefs.getBoolean(KEY_INK_PREVIEW, true)
         set(value) = prefs.edit { putBoolean(KEY_INK_PREVIEW, value) }
+
+    /** USB unless the user chose Wi-Fi; absent in settings saved before Wi-Fi existed. */
+    var transportMode: TransportMode
+        get() = TransportMode.fromKey(prefs.getString(KEY_TRANSPORT_MODE, null))
+        set(value) = prefs.edit { putString(KEY_TRANSPORT_MODE, value.key) }
+
+    // Wi-Fi keeps its own video profile so a USB tuning never floods the network (plan section 9).
+    var wifiResolutionPreset: ResolutionPreset
+        get() {
+            val stored = prefs.getString(KEY_WIFI_RESOLUTION, null)
+            return ResolutionPreset.entries.firstOrNull { it.key == stored }
+                ?: WIFI_DEFAULT_PROFILE.resolution
+        }
+        set(value) = prefs.edit { putString(KEY_WIFI_RESOLUTION, value.key) }
+
+    var wifiFps: Int
+        get() = prefs.getInt(KEY_WIFI_FPS, WIFI_DEFAULT_PROFILE.fps)
+        set(value) = prefs.edit { putInt(KEY_WIFI_FPS, value) }
+
+    var wifiBitrateMbps: Int
+        get() = prefs.getInt(KEY_WIFI_BITRATE, WIFI_DEFAULT_PROFILE.bitrateMbps)
+        set(value) = prefs.edit { putInt(KEY_WIFI_BITRATE, value) }
+
+    /** Opt-in: on launch in Wi-Fi mode, reconnect to the last computer. Off by default. */
+    var wifiAutoConnect: Boolean
+        get() = prefs.getBoolean(KEY_WIFI_AUTO_CONNECT, false)
+        set(value) = prefs.edit { putBoolean(KEY_WIFI_AUTO_CONNECT, value) }
+
+    val usbProfile: VideoProfile
+        get() = VideoProfile(resolutionPreset, fps, bitrateMbps)
+
+    val wifiProfile: VideoProfile
+        get() = VideoProfile(wifiResolutionPreset, wifiFps, wifiBitrateMbps)
 
     /** What the most recently connected computer supported, shown on home and settings screens. */
     var lastHost: HostCaps?
@@ -97,8 +144,8 @@ class AppSettings(context: Context) {
             }
 
     /** The display size to ask for, in the screen's current orientation (portrait when upright). */
-    fun resolveResolution(metrics: DisplayMetrics): Pair<Int, Int> =
-        resolutionPreset.resolve(metrics.widthPixels, metrics.heightPixels)
+    fun resolveResolution(metrics: DisplayMetrics, profile: VideoProfile = usbProfile): Pair<Int, Int> =
+        profile.resolution.resolve(metrics.widthPixels, metrics.heightPixels)
 
     fun resolutionLabel(metrics: DisplayMetrics): String {
         val (w, h) = resolveResolution(metrics)
@@ -119,6 +166,14 @@ class AppSettings(context: Context) {
         private const val KEY_LAST_HOST_INPUT = "last_host_input"
         private const val KEY_LAST_HOST_PRESSURE = "last_host_pressure"
         private const val KEY_LAST_HOST_TILT = "last_host_tilt"
+        private const val KEY_TRANSPORT_MODE = "transport_mode"
+        private const val KEY_WIFI_RESOLUTION = "wifi_resolution"
+        private const val KEY_WIFI_FPS = "wifi_fps"
+        private const val KEY_WIFI_BITRATE = "wifi_bitrate"
+        private const val KEY_WIFI_AUTO_CONNECT = "wifi_auto_connect"
+
+        /** Proposed Wi-Fi default (plan section 9): 1920-wide, 30 fps, 8 Mbps. */
+        val WIFI_DEFAULT_PROFILE = VideoProfile(ResolutionPreset.P1920, 30, 8)
 
         fun helloSize(preset: ResolutionPreset, screenWidth: Int, screenHeight: Int): Pair<Int, Int> =
             preset.resolve(screenWidth, screenHeight)

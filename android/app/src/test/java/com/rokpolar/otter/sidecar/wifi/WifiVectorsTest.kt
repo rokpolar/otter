@@ -32,7 +32,8 @@ class WifiVectorsTest {
 
     /** Mirrors an org.json object into the contract's value type. */
     private fun message(obj: JSONObject): Map<String, Json> =
-        obj.keySet().associateWith { key ->
+        // keys(), not keySet(): Android's own org.json (android.jar) has only keys().
+        obj.keys().asSequence().toList().associateWith { key ->
             when (val value = obj.get(key)) {
                 is String -> Json.Str(value)
                 is Boolean -> Json.Bool(value)

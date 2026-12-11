@@ -73,6 +73,8 @@ android {
     }
 
     testOptions {
+        // Lets JVM tests drive SessionController: android.util.Log and friends return defaults.
+        unitTests.isReturnDefaultValues = true
         unitTests.all {
             val vectors = rootProject.file("../protocol/vectors/v1.json")
             it.inputs.file(vectors)

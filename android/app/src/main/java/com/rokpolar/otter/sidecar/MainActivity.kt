@@ -28,6 +28,7 @@ import androidx.core.view.isVisible
 import com.google.android.material.button.MaterialButton
 import com.rokpolar.otter.sidecar.input.SurfaceInput
 import com.rokpolar.otter.sidecar.protocol.HostCaps
+import com.rokpolar.otter.sidecar.session.ConnectionRequest
 import com.rokpolar.otter.sidecar.session.SessionController
 import com.rokpolar.otter.sidecar.session.StreamStats
 import com.rokpolar.otter.sidecar.settings.AppSettings
@@ -212,7 +213,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
             openAccessory(accessoryIntent)
         } else if (!sessions.connectionRequested) {
             val attached = (getSystemService(USB_SERVICE) as UsbManager).accessoryList?.firstOrNull()
-            sessions.open(attached)
+            sessions.open(ConnectionRequest.usb(attached))
         }
     }
 
@@ -223,7 +224,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
             } else {
                 @Suppress("DEPRECATION") intent.getParcelableExtra(UsbManager.EXTRA_ACCESSORY)
             }
-        sessions.open(accessory)
+        sessions.open(ConnectionRequest.usb(accessory))
     }
 
     private fun setUiState(state: UiState) {

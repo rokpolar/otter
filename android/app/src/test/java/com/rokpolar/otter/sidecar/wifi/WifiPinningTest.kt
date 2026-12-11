@@ -150,7 +150,8 @@ class WifiPinningTest {
     fun interopWithPythonHost() {
         assumeTrue(System.getenv("OTTER_WIFI_INTEROP") == "1")
         val vectors = File(System.getProperty("otter.wifiVectors")!!)
-        val sidecar = File(vectors.parentFile.parentFile.parentFile, "sidecar_host")
+        val root = vectors.canonicalFile.parentFile?.parentFile?.parentFile ?: error("no repo root")
+        val sidecar = File(root, "sidecar_host")
         val peerId = ByteArray(16) { 0x33 }
         val secret = ByteArray(32) { 0x44 }
         val process =

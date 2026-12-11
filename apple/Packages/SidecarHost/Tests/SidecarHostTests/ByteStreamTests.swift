@@ -1,0 +1,302 @@
+import Darwin
+import Foundation
+import Network
+import XCTest
+
+@testable import SidecarHost
+
+/// Runs the same loopback checks against both adapters: CFStream sockets (ADB, and AOA's file
+/// descriptor uses the same class) and Network.framework (Wi-Fi).
+final class ByteStreamTests: XCTestCase {
+    private typealias Connect = (_ port: UInt16) throws -> any ByteStream
+
+    private let adapters: [(name: String, connect: Connect)] = [
+        ("foundation", { try LoopbackPeer.foundationStream(port: $0) }),
+        (
+            "network",
+            {
+                try NetworkByteStream.connect(
+                    to: .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: $0)!),
+                    deadline: now() + 5)
+            }
+        ),
+    ]
+
+    func testPacketsRoundTrip() throws {
+        for (name, connect) in adapters {
+            let peer = try LoopbackPeer()
+            let stream = try connect(peer.port)
+            defer { stream.close() }
+            let remote = try peer.accept()
+            defer { Darwin.close(remote) }
+
+            try writePacket(type: .touch, body: Data([1, 2, 3]), to: stream, progressTimeout: 5)
+            XCTAssertEqual(LoopbackPeer.receive(remote, count: 8), [4, 0, 0, 0, 4, 1, 2, 3], name)
+
+            LoopbackPeer.send(remote, [2, 0, 0, 0, 0x11, 9])
+            let (type, body) = try readPacket(from: stream, deadline: now() + 5)
+            XCTAssertEqual(type, .gesture, name)
+            XCTAssertEqual(body, Data([9]), name)
+            XCTAssertFalse(stream.isFinished, name)
+        }
+    }
+
+    /// A packet split across TCP segments is reassembled, and a read never returns more than asked.
+    func testPartialReadsAreReassembled() throws {
+        for (name, connect) in adapters {
+            let peer = try LoopbackPeer()
+            let stream = try connect(peer.port)
+            defer { stream.close() }
+            let remote = try peer.accept()
+            defer { Darwin.close(remote) }
+
+            DispatchQueue.global().async {
+                LoopbackPeer.send(remote, [3, 0])
+                Thread.sleep(forTimeInterval: 0.05)
+                LoopbackPeer.send(remote, [0, 0, 0x04])
+                Thread.sleep(forTimeInterval: 0.05)
+                LoopbackPeer.send(remote, [7, 8, 0xAA, 0xBB, 0xCC])
+            }
+            let (type, body) = try readPacket(from: stream, deadline: now() + 5)
+            XCTAssertEqual(type, .touch, name)
+            XCTAssertEqual(body, Data([7, 8]), name)
+            let chunk = try stream.read(maxLength: 2, deadline: now() + 5, isCancelled: { false })
+            XCTAssertEqual(chunk, Data([0xAA, 0xBB]), name)
+            XCTAssertEqual(try stream.readExact(count: 1, deadline: now() + 5), Data([0xCC]), name)
+        }
+    }
+
+    func testPeerCloseIsEndOfStream() throws {
+        for (name, connect) in adapters {
+            let peer = try LoopbackPeer()
+            let stream = try connect(peer.port)
+            defer { stream.close() }
+            let remote = try peer.accept()
+            LoopbackPeer.send(remote, [5])
+            Darwin.close(remote)
+
+            XCTAssertEqual(try stream.read(maxLength: 8, deadline: now() + 5, isCancelled: { false }), Data([5]), name)
+            XCTAssertEqual(try stream.read(maxLength: 8, deadline: now() + 5, isCancelled: { false }), Data(), name)
+            XCTAssertTrue(stream.isFinished, name)
+            XCTAssertThrowsError(try readPacket(from: stream, deadline: now() + 5), name) {
+                XCTAssertEqual($0 as? ProtocolError, .invalidPacket, name)
+            }
+        }
+    }
+
+    /// A timed-out or cancelled read consumes nothing: the bytes that arrive later still come out.
+    func testDeadlineAndCancellationLoseNoData() throws {
+        for (name, connect) in adapters {
+            let peer = try LoopbackPeer()
+            let stream = try connect(peer.port)
+            defer { stream.close() }
+            let remote = try peer.accept()
+            defer { Darwin.close(remote) }
+
+            var started = now()
+            XCTAssertThrowsError(
+                try stream.read(maxLength: 4, deadline: now() + 0.1, isCancelled: { false }), name
+            ) { XCTAssertEqual($0 as? ByteStreamError, .timedOut, name) }
+            XCTAssertLessThan(now() - started, 2, name)
+
+            started = now()
+            XCTAssertThrowsError(
+                try stream.read(maxLength: 4, deadline: nil, isCancelled: { now() - started > 0.05 }), name
+            ) { XCTAssertTrue($0 is CancellationError, name) }
+            XCTAssertLessThan(now() - started, 2, name)
+
+            LoopbackPeer.send(remote, [1, 2, 3])
+            XCTAssertEqual(try stream.readExact(count: 3, deadline: now() + 5), Data([1, 2, 3]), name)
+        }
+    }
+
+    /// `close()` from another thread ends a read that has no deadline and no cancellation check.
+    func testCloseWakesABlockedRead() throws {
+        for (name, connect) in adapters {
+            let peer = try LoopbackPeer()
+            let stream = try connect(peer.port)
+            let remote = try peer.accept()
+            defer { Darwin.close(remote) }
+
+            let done = DispatchSemaphore(value: 0)
+            var outcome: Error?
+            DispatchQueue.global().async {
+                do { _ = try stream.read(maxLength: 4, deadline: nil, isCancelled: { false }) } catch {
+                    outcome = error
+                }
+                done.signal()
+            }
+            Thread.sleep(forTimeInterval: 0.1)
+            let closedAt = now()
+            stream.close()
+            XCTAssertEqual(done.wait(timeout: .now() + 2), .success, name)
+            XCTAssertLessThan(now() - closedAt, 1, name)
+            XCTAssertEqual(outcome as? ByteStreamError, .closed, name)
+            XCTAssertTrue(stream.isFinished, name)
+            stream.close()  // a second close is harmless
+        }
+    }
+
+    /// A peer that stops reading fills the buffers; the next write then waits out its deadline
+    /// instead of blocking forever, and a closed stream is freed.
+    func testStalledPeerTimesOutWritesAndTheStreamIsFreed() throws {
+        for (name, connect) in adapters {
+            let peer = try LoopbackPeer()
+            weak var released: AnyObject?
+            let remote: Int32
+            do {
+                let stream = try connect(peer.port)
+                released = stream
+                remote = try peer.accept()
+                let chunk = Data(count: 256 * 1024)
+                var timedOut = false
+                for _ in 0..<1024 where !timedOut {
+                    do {
+                        try stream.writeAll(chunk, progressTimeout: 0.2)
+                    } catch ByteStreamError.timedOut {
+                        timedOut = true
+                    }
+                }
+                XCTAssertTrue(timedOut, "\(name): writes never stalled")
+                stream.close()
+                XCTAssertThrowsError(try stream.write(chunk, deadline: nil, isCancelled: { false }), name) {
+                    XCTAssertEqual($0 as? ByteStreamError, .closed, name)
+                }
+            }
+            defer { Darwin.close(remote) }
+            let deadline = now() + 2
+            while released != nil && now() < deadline { Thread.sleep(forTimeInterval: 0.01) }
+            XCTAssertNil(released, "\(name): stream leaked after close")
+        }
+    }
+
+    func testNetworkConnectToAClosedPortFailsPromptly() throws {
+        let port = try LoopbackPeer().port  // the listener closes when the peer is released
+        let started = now()
+        XCTAssertThrowsError(
+            try NetworkByteStream.connect(
+                to: .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: port)!),
+                deadline: now() + 10))
+        XCTAssertLessThan(now() - started, 5)
+    }
+
+    func testNetworkBufferLimitSplitsLargeWrites() throws {
+        let peer = try LoopbackPeer()
+        let stream = NetworkByteStream(
+            connection: NWConnection(
+                to: .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: peer.port)!), using: .tcp),
+            sendBufferLimit: 1000)
+        stream.start()
+        defer { stream.close() }
+        try stream.waitUntilReady(deadline: now() + 5, isCancelled: { false })
+        let remote = try peer.accept()
+        defer { Darwin.close(remote) }
+        XCTAssertEqual(try stream.write(Data(count: 2500), deadline: now() + 5, isCancelled: { false }), 1000)
+        try stream.writeAll(Data(repeating: 7, count: 2500), progressTimeout: 5)
+        XCTAssertEqual(LoopbackPeer.receive(remote, count: 3500).count, 3500)
+    }
+}
+
+final class ConnectionSettingsTests: XCTestCase {
+    private func defaults() -> UserDefaults {
+        let name = "otter-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
+    /// Settings from 1.2.0 have none of the new keys and must keep the USB link.
+    func testLegacySettingsKeepUsb() {
+        let legacy = defaults()
+        legacy.set("aoa", forKey: "transportMode")
+        legacy.set("fit1920", forKey: "macResolution")
+        XCTAssertEqual(ConnectionSettings.load(from: legacy), ConnectionSettings(link: .usb, wifiAutoConnect: false))
+    }
+
+    func testUnknownLinkFallsBackToUsb() {
+        let stored = defaults()
+        stored.set("bluetooth", forKey: ConnectionSettings.Keys.link)
+        XCTAssertEqual(ConnectionSettings.load(from: stored).link, .usb)
+    }
+
+    func testRoundTripAndWifiVideoDefaults() {
+        let stored = defaults()
+        ConnectionSettings(link: .wifi, wifiAutoConnect: true).save(to: stored)
+        XCTAssertEqual(ConnectionSettings.load(from: stored), ConnectionSettings(link: .wifi, wifiAutoConnect: true))
+        let video = ConnectionSettings.wifiVideo
+        XCTAssertEqual(video.resolution, .fit1920)
+        XCTAssertEqual(video.fps, .fps30)
+        XCTAssertEqual(video.bitrate, .mbps8)
+    }
+}
+
+private func now() -> TimeInterval { ProcessInfo.processInfo.systemUptime }
+
+/// A plain BSD listener on 127.0.0.1 that plays the tablet's side of the connection.
+private final class LoopbackPeer {
+    let port: UInt16
+    private let listener: Int32
+
+    init() throws {
+        let listener = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+        guard listener >= 0 else { throw POSIXError(.EIO) }
+        self.listener = listener
+        var address = sockaddr_in()
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let bound = withUnsafeMutablePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.bind(listener, $0, length) == 0 && Darwin.getsockname(listener, $0, &length) == 0
+            }
+        }
+        port = UInt16(bigEndian: address.sin_port)
+        guard bound, Darwin.listen(listener, 4) == 0 else { throw POSIXError(.EADDRINUSE) }
+    }
+
+    deinit { Darwin.close(listener) }
+
+    func accept() throws -> Int32 {
+        var descriptor = pollfd(fd: listener, events: Int16(POLLIN), revents: 0)
+        guard poll(&descriptor, 1, 5000) > 0 else { throw POSIXError(.ETIMEDOUT) }
+        let fd = Darwin.accept(listener, nil, nil)
+        guard fd >= 0 else { throw POSIXError(.EIO) }
+        var noSigpipe: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigpipe, socklen_t(MemoryLayout<Int32>.size))
+        return fd
+    }
+
+    static func send(_ fd: Int32, _ bytes: [UInt8]) {
+        _ = bytes.withUnsafeBytes { Darwin.send(fd, $0.baseAddress, $0.count, 0) }
+    }
+
+    static func receive(_ fd: Int32, count: Int) -> [UInt8] {
+        var out = [UInt8]()
+        var buffer = [UInt8](repeating: 0, count: 65536)
+        var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        while out.count < count, poll(&descriptor, 1, 5000) > 0 {
+            let n = Darwin.recv(fd, &buffer, min(buffer.count, count - out.count), 0)
+            if n <= 0 { break }
+            out.append(contentsOf: buffer.prefix(n))
+        }
+        return out
+    }
+
+    /// The same CFStream socket pair `AdbTransport` opens.
+    static func foundationStream(port: UInt16) throws -> FoundationByteStream {
+        var readStream: Unmanaged<CFReadStream>?
+        var writeStream: Unmanaged<CFWriteStream>?
+        CFStreamCreatePairWithSocketToHost(nil, "127.0.0.1" as CFString, UInt32(port), &readStream, &writeStream)
+        guard let input = readStream?.takeRetainedValue() as InputStream?,
+            let output = writeStream?.takeRetainedValue() as OutputStream?
+        else { throw POSIXError(.EIO) }
+        input.open()
+        output.open()
+        let deadline = now() + 5
+        while input.streamStatus != .open || output.streamStatus != .open {
+            guard now() < deadline, input.streamStatus != .error else { throw POSIXError(.ECONNREFUSED) }
+            Thread.sleep(forTimeInterval: 0.01)
+        }
+        return FoundationByteStream(input: input, output: output)
+    }
+}

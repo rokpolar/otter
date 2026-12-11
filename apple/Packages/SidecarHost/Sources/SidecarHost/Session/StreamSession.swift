@@ -155,7 +155,7 @@ final class StreamSession {
         preparationStarted = ProcessInfo.processInfo.systemUptime
         gate.resetForNewSession()
 
-        let (input, output, hello) = try connectTablet()
+        let (stream, hello) = try connectTablet()
         let (tabletWidth, tabletHeight) = (Int(hello.width), Int(hello.height))
         let resolved = preferences.resolve(
             tabletWidth: tabletWidth,
@@ -176,16 +176,16 @@ final class StreamSession {
         let inputInjector = InputInjector(targetDisplayID: targetDisplayID)
         injector = inputInjector
         transportBroken = false
-        startTouchReader(input: input, injector: inputInjector)
+        startTouchReader(stream: stream, injector: inputInjector)
 
         let cap = makeCapture(displayID: targetDisplayID, video: video)
         capture = cap
-        try startEncoder(video: video, output: output, capture: cap)
+        try startEncoder(video: video, output: stream, capture: cap)
         try startCapture(cap, video: video)
-        try streamUntilDisconnected(input: input, video: video)
+        try streamUntilDisconnected(stream: stream, video: video)
     }
 
-    private func connectTablet() throws -> (InputStream, OutputStream, HelloMessage) {
+    private func connectTablet() throws -> (any ByteStream, HelloMessage) {
         let transport = transportMode.makeTransport()
         lifecycleLock.lock()
         guard !stopRequested else {
@@ -196,7 +196,7 @@ final class StreamSession {
         lifecycleLock.unlock()
 
         emit(state: .waiting, detail: L("Connecting to the tablet…"))
-        let (input, output) = try transport.connect(timeout: 60)
+        let stream = try transport.connect(timeout: 60)
         guard !shouldStop else { throw CancellationError() }
 
         emit(
@@ -205,12 +205,12 @@ final class StreamSession {
                 ? L("Open Otter on the tablet. If it asks which app to use, choose Otter…")
                 : L("Matching display settings with the tablet…"))
         let hello = try readHello(
-            from: input, timeout: transportMode.helloTimeout, isStopped: { self.shouldStop })
+            from: stream, timeout: transportMode.helloTimeout, isStopped: { self.shouldStop })
         guard !shouldStop else { throw CancellationError() }
         try transport.verifySession()
 
         usbLink = transport.usbLinkInfo()
-        return (input, output, hello)
+        return (stream, hello)
     }
 
     /// Extend when the preference says so and macOS can make the display; otherwise mirror.
@@ -288,7 +288,7 @@ final class StreamSession {
         return vd.displayID
     }
 
-    private func startEncoder(video: VideoSettings, output: OutputStream, capture: DisplayCapture) throws {
+    private func startEncoder(video: VideoSettings, output: any ByteStream, capture: DisplayCapture) throws {
         let (width, height, fps, bitrateMbps) = video
         emit(
             state: .connected, detail: L("Preparing video…"), width: width, height: height, fps: fps,
@@ -368,7 +368,7 @@ final class StreamSession {
         guard !shouldStop else { throw CancellationError() }
     }
 
-    private func streamUntilDisconnected(input: InputStream, video: VideoSettings) throws {
+    private func streamUntilDisconnected(stream: any ByteStream, video: VideoSettings) throws {
         let (width, height, fps, bitrateMbps) = video
         emit(
             state: .connected, detail: L("Sending the first frame to the tablet…"), width: width, height: height,
@@ -380,7 +380,7 @@ final class StreamSession {
         while !shouldStop && !transportBroken {
             Thread.sleep(forTimeInterval: 0.25)
             try capture?.checkForFailure()
-            if input.streamStatus == .error || input.streamStatus == .closed {
+            if stream.isFinished {
                 break
             }
             switch gate.poll(
@@ -418,7 +418,7 @@ final class StreamSession {
     }
 
     /// Reads tablet -> Mac packets (TOUCH/GESTURE) until the stream breaks.
-    private func startTouchReader(input: InputStream, injector: InputInjector) {
+    private func startTouchReader(stream: any ByteStream, injector: InputInjector) {
         touchReaderGroup.enter()
         let thread = Thread { [weak self] in
             guard let self else { return }
@@ -426,7 +426,7 @@ final class StreamSession {
             while !self.shouldStop {
                 guard
                     let (type, body) = try? readPacket(
-                        from: input, isCancelled: { self.shouldStop || self.transportBroken }
+                        from: stream, isCancelled: { self.shouldStop || self.transportBroken }
                     )
                 else { break }
                 autoreleasepool {
@@ -444,7 +444,7 @@ final class StreamSession {
         thread.start()
     }
 
-    private func sendFrame(payload: Data, output: OutputStream, capture: DisplayCapture) {
+    private func sendFrame(payload: Data, output: any ByteStream, capture: DisplayCapture) {
         guard let started = gate.beginWrite() else { return }
 
         do {

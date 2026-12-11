@@ -54,10 +54,10 @@ final class AdbTransportForwardTests: XCTestCase {
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: adb.path)
 
         let transport = AdbTransport(adbPath: adb.path)
-        let (input, output) = try transport.connect(timeout: 5)
-        XCTAssertEqual(input.streamStatus, .open)
-        XCTAssertEqual(output.streamStatus, .open)
+        let stream = try transport.connect(timeout: 5)
+        XCTAssertFalse(stream.isFinished)
         transport.close()
+        XCTAssertTrue(stream.isFinished)
 
         let calls = try String(contentsOf: log, encoding: .utf8).split(separator: "\n").map(String.init)
         XCTAssertEqual(

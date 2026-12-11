@@ -75,6 +75,7 @@ python.install_sources(
 python.install_sources(
   [
     '../sidecar_host/otter_sidecar/network/__init__.py',
+    '../sidecar_host/otter_sidecar/network/adapter.py',
     '../sidecar_host/otter_sidecar/network/contract.py',
   ],
   pure: true,
@@ -84,6 +85,7 @@ python.install_sources(
   [
     '../sidecar_host/otter_sidecar/transport/__init__.py',
     '../sidecar_host/otter_sidecar/transport/adb.py',
+    '../sidecar_host/otter_sidecar/transport/wifi.py',
   ],
   pure: true,
   subdir: 'otter_sidecar/transport',

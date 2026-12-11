@@ -14,6 +14,9 @@ MODES = ("extend", "mirror")
 POSITIONS = ("left", "right", "above", "below")
 VALID_FPS = (0, 30, 60)
 VALID_BITRATES = (0, 8, 18, 30)
+TRANSPORTS = ("usb", "wifi")
+# Preferred Wi-Fi listener port (docs/WIFI-PROTOCOL.md); 0 lets the OS pick a free one.
+WIFI_PORT = 27184
 
 TITLES = {
     "waiting": "Waiting for tablet",
@@ -63,6 +66,40 @@ class Video:
 
 
 @dataclass(frozen=True)
+class TransportConfig:
+    """How the host reaches the tablet. Absent from older settings and IPC, which means USB.
+
+    USB keeps using `Options.serial` to pick the tablet. Wi-Fi listens on `port`; pairing and
+    the listener itself arrive in W2.
+    """
+
+    kind: str = "usb"
+    port: int = WIFI_PORT
+
+    @property
+    def is_wifi(self) -> bool:
+        return self.kind == "wifi"
+
+    @classmethod
+    def parse(cls, values: object) -> "TransportConfig":
+        if values is None:
+            return cls()
+        if isinstance(values, cls):
+            return values
+        if not isinstance(values, dict):
+            raise ValueError(_("Unsupported connection type."))
+        result = cls(**{key: values[key] for key in cls.__dataclass_fields__ if key in values})
+        if result.kind not in TRANSPORTS:
+            raise ValueError(_("Unsupported connection type."))
+        if type(result.port) is not int or not 0 <= result.port <= 65535:
+            raise ValueError(_("Unsupported connection type."))
+        return result
+
+    def to_dict(self) -> dict:
+        return {"kind": self.kind, "port": self.port}
+
+
+@dataclass(frozen=True)
 class Options:
     mode: str = "extend"
     position: str = "right"
@@ -72,12 +109,14 @@ class Options:
     serial: str = ""
     input_enabled: bool = True
     virtual_display: str = ""
+    transport: TransportConfig = TransportConfig()
 
     @classmethod
     def parse(cls, values: object) -> "Options":
         if not isinstance(values, dict):
             raise ValueError(_("Couldn't read the display settings."))
         known_fields = {key: values[key] for key in cls.__dataclass_fields__ if key in values}
+        known_fields["transport"] = TransportConfig.parse(values.get("transport"))
         result = cls(**known_fields)
         result._validate()
         return result
@@ -91,6 +130,8 @@ class Options:
             raise ValueError(_("Choose Follow tablet, 30 or 60 fps for the frame rate."))
         if type(self.bitrate) is not int or self.bitrate not in VALID_BITRATES:
             raise ValueError(_("Unsupported bitrate."))
+        if not isinstance(self.transport, TransportConfig):
+            raise ValueError(_("Unsupported connection type."))
         if type(self.input_enabled) is not bool:
             raise ValueError(_("Check the input setting."))
         for value in (self.serial, self.virtual_display):

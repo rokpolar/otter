@@ -51,6 +51,8 @@ final class AppState: ObservableObject {
     @Published var bitrate: BitrateChoice
     @Published private(set) var placement = TabletPlacement.load()
     @Published var displayMode: DisplayMode
+    /// USB unless the user chose Wi-Fi; the session still uses USB until W2 wires Wi-Fi in.
+    @Published private(set) var connection: ConnectionSettings
 
     /// Settings saved before the bundle identifier changed from com.rokpolar.myapp. Copied once
     /// when the new domain has none of them, so the old app's preferences are not lost.
@@ -91,6 +93,7 @@ final class AppState: ObservableObject {
         displayMode =
             DisplayMode(rawValue: defaults.string(forKey: Keys.displayMode) ?? "") ?? .extend
         placement = TabletPlacement.load()
+        connection = ConnectionSettings.load(from: defaults)
     }
 
     var preferences: StreamPreferences {
@@ -135,6 +138,11 @@ final class AppState: ObservableObject {
     func setPlacement(_ value: TabletPlacement) {
         value.save()
         placement = value
+    }
+
+    func setConnection(_ value: ConnectionSettings) {
+        connection = value
+        value.save(to: .standard)
     }
 
     func setDisplayMode(_ value: DisplayMode) {
