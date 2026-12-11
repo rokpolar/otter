@@ -1,0 +1,187 @@
+import Foundation
+
+/// The pairing transaction for manual `otter-pair:` invitations (docs/WIFI-PROTOCOL.md, host
+/// state machine, approval wait). At most one invitation is open at a time.
+///
+/// - `reserve` ties the invitation to the first valid `pair_request`. The same peer ID and secret
+///   asking again (a retry after a dropped connection) gets the same reservation; any other
+///   peer gets `busy`. A wrong token gets `invalid_token`; an unknown, expired or used
+///   invitation gets `expired_invitation`.
+/// - `decide(approve:)` is the user's answer. Approval commits the credential through `commit`
+///   and only then reports `.accepted`; a failed commit reports `.rejected`.
+/// - The reservation and the user's answer outlive any one connection, so a tablet that loses
+///   the connection while waiting can come back and still be accepted, or recover with
+///   `connect_request` after the host has committed.
+final class InvitationBook {
+    static let lifetime: TimeInterval = 120
+
+    enum Outcome: Equatable {
+        case waiting
+        case accepted
+        case rejected
+    }
+
+    /// What the approval prompt shows.
+    struct PendingApproval: Equatable {
+        let label: String
+    }
+
+    struct Open: Equatable {
+        let text: String
+        let expires: Date
+        let pending: PendingApproval?
+    }
+
+    private struct Reservation {
+        let peerID: Data
+        let secret: Data
+        let label: String
+    }
+
+    private struct Active {
+        let invitation: WifiContract.Invitation
+        let text: String
+        let expires: Date
+        var reservation: Reservation?
+    }
+
+    private let commit: (_ peerID: Data, _ secret: Data, _ label: String) throws -> Void
+    private let lock = NSLock()
+    private var active: Active?
+    /// Answers for peers whose invitation has closed, for connections still waiting on them.
+    private var settled: [Data: Outcome] = [:]
+    /// Called after any change the UI shows (new, reserved, settled, expired, cancelled).
+    var onChange: (() -> Void)?
+
+    init(commit: @escaping (_ peerID: Data, _ secret: Data, _ label: String) throws -> Void) {
+        self.commit = commit
+    }
+
+    /// Opens a new invitation, replacing (and rejecting) any open one. Returns the `otter-pair:` text.
+    func create(pin: Data, endpoints: [WifiContract.Endpoint], label: String, now: Date = Date()) throws -> String {
+        let expires = now.addingTimeInterval(Self.lifetime)
+        let invitation = WifiContract.Invitation(
+            id: Self.random(16), token: Self.random(32), pin: pin, endpoints: endpoints,
+            expires: UInt64(expires.timeIntervalSince1970), label: label)
+        let text = try WifiContract.encodeInvitation(invitation)
+        lock.withLock {
+            closeActive(as: .rejected)
+            settled = [:]
+            active = Active(invitation: invitation, text: text, expires: expires, reservation: nil)
+        }
+        onChange?()
+        return text
+    }
+
+    /// The open invitation, or nil once it is used, expired or cancelled (so the UI clears it).
+    func current(now: Date = Date()) -> Open? {
+        let (open, changed) = lock.withLock { () -> (Open?, Bool) in
+            let changed = expireIfNeeded(now: now)
+            guard let active else { return (nil, changed) }
+            return (
+                Open(
+                    text: active.text, expires: active.expires,
+                    pending: active.reservation.map { PendingApproval(label: $0.label) }), changed
+            )
+        }
+        if changed { onChange?() }
+        return open
+    }
+
+    /// Cancels the open invitation; a waiting tablet gets `rejected`.
+    func cancel() {
+        lock.withLock { closeActive(as: .rejected) }
+        onChange?()
+    }
+
+    /// Reserves the invitation for this request. Returns true for a new reservation (show the
+    /// prompt) and false for an idempotent repeat. Throws a `WifiContract.Failure` whose `code`
+    /// is the wire error.
+    @discardableResult
+    func reserve(
+        invitationID: Data, token: Data, peerID: Data, secret: Data, label: String, now: Date = Date()
+    ) throws -> Bool {
+        let result: Result<Bool, WifiContract.Failure> = lock.withLock {
+            _ = expireIfNeeded(now: now)
+            guard var current = active, current.invitation.id == invitationID else {
+                return .failure(WifiContract.Failure("unknown invitation", code: "expired_invitation"))
+            }
+            guard constantTimeEqual(current.invitation.token, token) else {
+                return .failure(WifiContract.Failure("token mismatch", code: "invalid_token"))
+            }
+            if let reserved = current.reservation {
+                guard reserved.peerID == peerID, constantTimeEqual(reserved.secret, secret) else {
+                    return .failure(WifiContract.Failure("invitation reserved", code: "busy"))
+                }
+                return .success(false)
+            }
+            current.reservation = Reservation(peerID: peerID, secret: secret, label: label)
+            active = current
+            return .success(true)
+        }
+        let isNew = try result.get()
+        if isNew { onChange?() }
+        return isNew
+    }
+
+    /// The user's answer to the pending request. Approval commits before anything is accepted.
+    func decide(approve: Bool, now: Date = Date()) {
+        lock.withLock {
+            _ = expireIfNeeded(now: now)
+            guard let reservation = active?.reservation else { return }
+            var outcome = Outcome.rejected
+            if approve {
+                do {
+                    try commit(reservation.peerID, reservation.secret, reservation.label)
+                    outcome = .accepted
+                } catch {
+                    DiagnosticsLog.shared.add("Wi-Fi: couldn't save the pairing: \(error)")
+                }
+            }
+            closeActive(as: outcome)
+        }
+        onChange?()
+    }
+
+    /// Where this peer's request stands.
+    func outcome(for peerID: Data, now: Date = Date()) -> Outcome {
+        let (outcome, changed) = lock.withLock { () -> (Outcome, Bool) in
+            let changed = expireIfNeeded(now: now)
+            if let reserved = active?.reservation, reserved.peerID == peerID { return (.waiting, changed) }
+            return (settled[peerID] ?? .rejected, changed)
+        }
+        if changed { onChange?() }
+        return outcome
+    }
+
+    /// When the open invitation expires; waiting beyond it is pointless.
+    func expiry(for peerID: Data) -> Date? {
+        lock.withLock { active?.reservation?.peerID == peerID ? active?.expires : nil }
+    }
+
+    // MARK: - Under `lock`
+
+    private func expireIfNeeded(now: Date) -> Bool {
+        guard let active, now >= active.expires else { return false }
+        closeActive(as: .rejected)
+        return true
+    }
+
+    private func closeActive(as outcome: Outcome) {
+        if let reserved = active?.reservation { settled[reserved.peerID] = outcome }
+        active = nil
+    }
+
+    private static func random(_ count: Int) -> Data {
+        var generator = SystemRandomNumberGenerator()
+        return Data((0..<count).map { _ in UInt8.random(in: 0...255, using: &generator) })
+    }
+}
+
+/// Compares secrets without stopping at the first difference.
+func constantTimeEqual(_ a: Data, _ b: Data) -> Bool {
+    guard a.count == b.count else { return false }
+    var difference: UInt8 = 0
+    for (x, y) in zip(a, b) { difference |= x ^ y }
+    return difference == 0
+}

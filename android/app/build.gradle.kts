@@ -82,8 +82,10 @@ android {
             val wifiVectors = rootProject.file("../protocol/vectors/wifi_v1.json")
             it.inputs.file(wifiVectors)
             it.systemProperty("otter.wifiVectors", wifiVectors.path)
-            // Opt-in Android(JVM)-to-Python TLS interop check: OTTER_WIFI_INTEROP=1 ./gradlew test
+            // Opt-in interop checks: OTTER_WIFI_INTEROP=1 (Python host spike) and
+            // OTTER_WIFI_MAC_HOST=<Swift test binary running WifiJvmInteropTests> (real Mac listener).
             it.environment("OTTER_WIFI_INTEROP", System.getenv("OTTER_WIFI_INTEROP") ?: "")
+            it.environment("OTTER_WIFI_MAC_HOST", System.getenv("OTTER_WIFI_MAC_HOST") ?: "")
         }
     }
 }

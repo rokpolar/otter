@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Android 12+ equivalent of allowBackup="false": settings stay on this tablet. -->
+<!-- Android 12+ equivalent of allowBackup="false": settings and saved Wi-Fi computers stay on this tablet. -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="root" path="." />

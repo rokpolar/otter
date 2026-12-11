@@ -4,6 +4,7 @@ import SwiftUI
 
 struct MainView: View {
     @ObservedObject var state: AppState
+    @ObservedObject var wifi: WifiService
     @State private var settingsOpenFailed = false
     @State private var requestedAccess = ScreenRecordingSettings.didRequestAccess
     var onPermissionRefresh: () -> Void
@@ -13,6 +14,7 @@ struct MainView: View {
     var onTransportChange: (TransportMode) -> Void
     var onStreamSettingsChange: () -> Void
     var onPlacementChange: (TabletPlacement, CGDirectDisplayID) -> Bool
+    var onWifiSharingChange: (Bool) -> Void
 
     var body: some View {
         Form {
@@ -20,6 +22,11 @@ struct MainView: View {
             displaySection
             qualitySection
             transportSection
+            if state.transportMode == .wifi {
+                WifiSection(
+                    wifi: wifi, sharingEnabled: state.wifi.sharingEnabled,
+                    onSharingChange: onWifiSharingChange)
+            }
             instructionsSection
         }
         .formStyle(.grouped)
@@ -43,17 +50,22 @@ struct MainView: View {
         let info = Bundle.main.infoDictionary ?? [:]
         let version = "\(info["CFBundleShortVersionString"] ?? "dev") (\(info["CFBundleVersion"] ?? "-"))"
         let link = state.snapshot.usbLink.map { "\($0.protocolName) \($0.speed)" } ?? "unknown"
-        return DiagnosticsReport.build(
-            facts: [
-                "App": version,
-                "macOS": ProcessInfo.processInfo.operatingSystemVersionString,
-                "Connection": state.transportMode.rawValue,
-                "Settings": state.preferences.diagnosticsSummary,
-                "Screen recording": state.screenRecordingAllowed ? "allowed" : "not allowed",
-                "Input events": CGPreflightPostEventAccess() ? "allowed" : "not allowed",
-                "USB link": link,
-            ],
-            events: DiagnosticsLog.shared.recent())
+        var facts: [(String, String)] = [
+            ("App", version),
+            ("macOS", ProcessInfo.processInfo.operatingSystemVersionString),
+            ("Connection", state.transportMode.rawValue),
+            ("Settings", state.preferences.diagnosticsSummary),
+            ("Screen recording", state.screenRecordingAllowed ? "allowed" : "not allowed"),
+            ("Input events", CGPreflightPostEventAccess() ? "allowed" : "not allowed"),
+            ("USB link", link),
+        ]
+        if state.transportMode == .wifi {
+            // States and counts only: no pins, peer IDs, secrets or invitation text.
+            facts.append(("Wi-Fi sharing", wifi.isSharing ? "on, port \(wifi.port)" : "off"))
+            facts.append(("Wi-Fi paired tablets", "\(wifi.tablets.count)"))
+            facts.append(("Wi-Fi local addresses", "\(wifi.addresses.count)"))
+        }
+        return DiagnosticsReport.build(facts: facts, events: DiagnosticsLog.shared.recent())
     }
 
     private var connectionSection: some View {
@@ -138,10 +150,12 @@ struct MainView: View {
                     format: "%.1f Mbps · %.2f MB/s", state.snapshot.transferMbps,
                     state.snapshot.transferMbps / 8))
                 LabeledContent(L("Connection method"), value: state.transportMode.title)
-                LabeledContent(L("USB standard"), value: state.snapshot.usbLink?.protocolName ?? L("Unknown"))
-                LabeledContent(L("USB link speed"), value: state.snapshot.usbLink?.speed ?? L("Unknown"))
-                Text(L("USB link speed is the link's theoretical speed. Video throughput is measured over roughly the last 2 seconds."))
-                    .font(.caption).foregroundStyle(.secondary)
+                if state.transportMode.isUSB {
+                    LabeledContent(L("USB standard"), value: state.snapshot.usbLink?.protocolName ?? L("Unknown"))
+                    LabeledContent(L("USB link speed"), value: state.snapshot.usbLink?.speed ?? L("Unknown"))
+                    Text(L("USB link speed is the link's theoretical speed. Video throughput is measured over roughly the last 2 seconds."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             if !state.snapshot.detail.isEmpty {
                 DisclosureGroup(L("Connection details")) {
@@ -265,7 +279,7 @@ struct MainView: View {
     private var transportSection: some View {
         Section {
             Picker(
-                L("USB connection"), selection: Binding(get: { state.transportMode }, set: onTransportChange)
+                L("Connection method"), selection: Binding(get: { state.transportMode }, set: onTransportChange)
             ) {
                 ForEach(TransportMode.allCases) { Text($0.title).tag($0) }
             }

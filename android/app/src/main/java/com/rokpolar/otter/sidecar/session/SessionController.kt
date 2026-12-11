@@ -14,6 +14,7 @@ import com.rokpolar.otter.sidecar.settings.VideoProfile
 import com.rokpolar.otter.sidecar.transport.ClientTransport
 import com.rokpolar.otter.sidecar.transport.DefaultTransportFactory
 import com.rokpolar.otter.sidecar.transport.TransportFactory
+import com.rokpolar.otter.sidecar.wifi.WifiFailure
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.CountDownLatch
@@ -41,7 +42,7 @@ class SessionController(
     private val retryTimer: ScheduledExecutorService =
         Executors.newSingleThreadScheduledExecutor { Thread(it, "OtterRetry").apply { isDaemon = true } },
 ) {
-    private val transports = transports ?: DefaultTransportFactory { host.usbManager() }
+    private val transports = transports ?: DefaultTransportFactory(usbManager = { host.usbManager() })
 
     interface Host {
         val alive: Boolean
@@ -71,6 +72,9 @@ class SessionController(
         fun showHostCaps(caps: HostCaps)
 
         fun reconnect()
+
+        /** A Wi-Fi attempt failed; terminal failures are not retried. Called on the UI thread. */
+        fun showWifiFailure(failure: WifiFailure) {}
     }
 
     @Volatile private var activeTransport: ClientTransport? = null
@@ -133,7 +137,15 @@ class SessionController(
                         transport.start { input, output ->
                             startProtocolSession(input, output, version, request)
                         }
-                    if (!opened) retry(version, policy.afterOpenFailure(request, failures++))
+                    if (!opened) {
+                        val failure = transport.openFailure
+                        if (failure != null) {
+                            host.runOnUi {
+                                if (host.alive && version == generation.get()) host.showWifiFailure(failure)
+                            }
+                        }
+                        retry(version, policy.afterOpenFailure(request, failures++, failure))
+                    }
                 } catch (error: Exception) {
                     Diagnostics.warn(TAG, "Could not open $request transport", error)
                     retry(version, policy.afterOpenFailure(request, failures++))
@@ -168,6 +180,13 @@ class SessionController(
     private fun retry(version: Long, plan: RetryPlan) {
         when (plan) {
             RetryPlan.KeepListening -> Unit
+            is RetryPlan.Stop ->
+                synchronized(sessionLock) {
+                    if (version == generation.get()) {
+                        activeRequest = null
+                        connectionRequested = false
+                    }
+                }
             RetryPlan.ResolveUsb ->
                 host.runOnUi {
                     if (host.alive && version == generation.get()) {

@@ -1,0 +1,313 @@
+import Foundation
+import Security
+import XCTest
+
+@testable import SidecarHost
+
+private func bytes(_ count: Int, _ value: UInt8) -> Data { Data(repeating: value, count: count) }
+
+private func freshDefaults() -> UserDefaults {
+    let name = "otter-wifi-tests-\(UUID().uuidString)"
+    let defaults = UserDefaults(suiteName: name)!
+    defaults.removePersistentDomain(forName: name)
+    return defaults
+}
+
+/// The pairing transaction of docs/WIFI-PROTOCOL.md: one reservation per invitation, an explicit
+/// approval that commits before anything is accepted, and cleanup on reject, cancel and expiry.
+final class InvitationBookTests: XCTestCase {
+    private typealias W = WifiContract
+    private let pin = bytes(32, 9)
+    private var committed: [(Data, Data, String)] = []
+    private var commitFails = false
+
+    private func book() -> InvitationBook {
+        InvitationBook { [unowned self] peer, secret, label in
+            if commitFails { throw NSError(domain: "test", code: 1) }
+            committed.append((peer, secret, label))
+        }
+    }
+
+    private func open(_ book: InvitationBook, now: Date = Date()) throws -> W.Invitation {
+        let text = try book.create(
+            pin: pin, endpoints: [try W.parseEndpoint("192.168.1.10:27184")], label: "Mac", now: now)
+        XCTAssertTrue(text.hasPrefix("otter-pair:"))
+        return try W.parseInvitation(text, now: UInt64(now.timeIntervalSince1970))
+    }
+
+    func testInvitationLastsTwoMinutesAndCarriesThePin() throws {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let invitation = try open(book(), now: now)
+        XCTAssertEqual(invitation.expires, 1_800_000_120)
+        XCTAssertEqual(invitation.pin, pin)
+    }
+
+    func testReservationIsIdempotentForTheSamePeerAndBusyForOthers() throws {
+        let book = book()
+        let invitation = try open(book)
+        XCTAssertTrue(try book.reserve(
+            invitationID: invitation.id, token: invitation.token, peerID: bytes(16, 1), secret: bytes(32, 1), label: "A"))
+        XCTAssertFalse(try book.reserve(
+            invitationID: invitation.id, token: invitation.token, peerID: bytes(16, 1), secret: bytes(32, 1), label: "A"))
+        XCTAssertEqual(book.current()?.pending, InvitationBook.PendingApproval(label: "A"))
+        assertCode("busy") {
+            try book.reserve(
+                invitationID: invitation.id, token: invitation.token, peerID: bytes(16, 2), secret: bytes(32, 2), label: "B")
+        }
+        // Same peer ID with another secret is a competitor too.
+        assertCode("busy") {
+            try book.reserve(
+                invitationID: invitation.id, token: invitation.token, peerID: bytes(16, 1), secret: bytes(32, 3), label: "A")
+        }
+        XCTAssertEqual(book.outcome(for: bytes(16, 1)), .waiting)
+        XCTAssertEqual(book.outcome(for: bytes(16, 2)), .rejected)
+    }
+
+    func testWrongTokenAndUnknownInvitationAreRefused() throws {
+        let book = book()
+        let invitation = try open(book)
+        assertCode("invalid_token") {
+            try book.reserve(
+                invitationID: invitation.id, token: bytes(32, 0), peerID: bytes(16, 1), secret: bytes(32, 1), label: "A")
+        }
+        assertCode("expired_invitation") {
+            try book.reserve(
+                invitationID: bytes(16, 0), token: invitation.token, peerID: bytes(16, 1), secret: bytes(32, 1), label: "A")
+        }
+    }
+
+    func testApprovalCommitsBeforeAcceptingAndTheTokenIsSpent() throws {
+        let book = book()
+        let invitation = try open(book)
+        try book.reserve(
+            invitationID: invitation.id, token: invitation.token, peerID: bytes(16, 1), secret: bytes(32, 7), label: "Tab")
+        XCTAssertTrue(committed.isEmpty)
+        book.decide(approve: true)
+        XCTAssertEqual(committed.count, 1)
+        XCTAssertEqual(committed.first?.0, bytes(16, 1))
+        XCTAssertEqual(committed.first?.1, bytes(32, 7))
+        XCTAssertEqual(book.outcome(for: bytes(16, 1)), .accepted)
+        XCTAssertNil(book.current())
+        assertCode("expired_invitation") {
+            try book.reserve(
+                invitationID: invitation.id, token: invitation.token, peerID: bytes(16, 1), secret: bytes(32, 7), label: "Tab")
+        }
+    }
+
+    func testFailedCommitIsARejection() throws {
+        let book = book()
+        commitFails = true
+        let invitation = try open(book)
+        try book.reserve(
+            invitationID: invitation.id, token: invitation.token, peerID: bytes(16, 1), secret: bytes(32, 1), label: "A")
+        book.decide(approve: true)
+        XCTAssertEqual(book.outcome(for: bytes(16, 1)), .rejected)
+    }
+
+    func testDeclineCancelAndExpiryReject() throws {
+        for ending in ["decline", "cancel", "expire", "replace"] {
+            let book = book()
+            let start = Date()
+            let invitation = try open(book, now: start)
+            try book.reserve(
+                invitationID: invitation.id, token: invitation.token, peerID: bytes(16, 1), secret: bytes(32, 1),
+                label: "A", now: start)
+            switch ending {
+            case "decline": book.decide(approve: false)
+            case "cancel": book.cancel()
+            case "expire": XCTAssertNil(book.current(now: start.addingTimeInterval(120)))
+            default: _ = try open(book)
+            }
+            XCTAssertEqual(book.outcome(for: bytes(16, 1)), .rejected, ending)
+            XCTAssertTrue(committed.isEmpty, ending)
+            // A late approval after expiry or cancel commits nothing.
+            book.decide(approve: true)
+            XCTAssertTrue(committed.isEmpty, ending)
+        }
+    }
+
+    func testExpiredInvitationRefusesNewRequests() throws {
+        let book = book()
+        let start = Date()
+        let invitation = try open(book, now: start)
+        assertCode("expired_invitation") {
+            try book.reserve(
+                invitationID: invitation.id, token: invitation.token, peerID: bytes(16, 1), secret: bytes(32, 1),
+                label: "A", now: start.addingTimeInterval(121))
+        }
+    }
+
+    func testConstantTimeEqual() {
+        XCTAssertTrue(constantTimeEqual(bytes(32, 1), bytes(32, 1)))
+        XCTAssertFalse(constantTimeEqual(bytes(32, 1), bytes(31, 1)))
+        var other = bytes(32, 1)
+        other[31] = 2
+        XCTAssertFalse(constantTimeEqual(bytes(32, 1), other))
+    }
+
+    private func assertCode(_ code: String, line: UInt = #line, _ body: () throws -> Any) {
+        XCTAssertThrowsError(try body(), line: line) { error in
+            XCTAssertEqual((error as? WifiContract.Failure)?.code, code, line: line)
+        }
+    }
+}
+
+final class PeerStoreTests: XCTestCase {
+    func testCommitTrustAndMarkConnected() throws {
+        let secrets = InMemorySecretStore()
+        let defaults = freshDefaults()
+        let store = PeerStore(secrets: secrets, defaults: defaults)
+        try store.commit(peerID: bytes(16, 1), secret: bytes(32, 2), label: "Tab")
+        XCTAssertEqual(store.secret(for: bytes(16, 1)), bytes(32, 2))
+        XCTAssertEqual(store.label(for: bytes(16, 1)), "Tab")
+        XCTAssertNil(store.tablets.first?.lastConnectedAt)
+        store.markConnected(bytes(16, 1))
+        // A new process sees the same tablet.
+        let reloaded = PeerStore(secrets: secrets, defaults: defaults)
+        XCTAssertEqual(reloaded.tablets.count, 1)
+        XCTAssertNotNil(reloaded.tablets.first?.lastConnectedAt)
+        XCTAssertTrue(reloaded.isTrusted(bytes(16, 1)))
+    }
+
+    func testFailedSecretWriteLeavesNothingTrusted() {
+        let secrets = InMemorySecretStore()
+        secrets.failWrites = true
+        let store = PeerStore(secrets: secrets, defaults: freshDefaults())
+        XCTAssertThrowsError(try store.commit(peerID: bytes(16, 1), secret: bytes(32, 2), label: "Tab"))
+        XCTAssertFalse(store.isTrusted(bytes(16, 1)))
+        XCTAssertTrue(store.tablets.isEmpty)
+    }
+
+    /// A crash between the secret write and the metadata write leaves an orphan secret: it is
+    /// never trusted and is removed at the next launch.
+    func testOrphanSecretsAreNotTrustedAndArePruned() throws {
+        let secrets = InMemorySecretStore()
+        try secrets.set(bytes(32, 2), account: WifiContract.base64url(bytes(16, 1)))
+        let store = PeerStore(secrets: secrets, defaults: freshDefaults())
+        XCTAssertFalse(store.isTrusted(bytes(16, 1)))
+        XCTAssertEqual(try secrets.accounts(), [])
+    }
+
+    func testMetadataWithoutSecretIsNotTrusted() throws {
+        let secrets = InMemorySecretStore()
+        let defaults = freshDefaults()
+        try PeerStore(secrets: secrets, defaults: defaults).commit(peerID: bytes(16, 1), secret: bytes(32, 2), label: "T")
+        try secrets.remove(account: WifiContract.base64url(bytes(16, 1)))
+        XCTAssertFalse(PeerStore(secrets: secrets, defaults: defaults).isTrusted(bytes(16, 1)))
+    }
+
+    func testRevokeIsImmediateAndNotifies() throws {
+        let secrets = InMemorySecretStore()
+        let defaults = freshDefaults()
+        let store = PeerStore(secrets: secrets, defaults: defaults)
+        try store.commit(peerID: bytes(16, 1), secret: bytes(32, 2), label: "A")
+        try store.commit(peerID: bytes(16, 3), secret: bytes(32, 4), label: "B")
+        var revoked: [Data] = []
+        store.onRevoke = { revoked.append($0) }
+        store.revoke(bytes(16, 1))
+        XCTAssertEqual(revoked, [bytes(16, 1)])
+        XCTAssertFalse(store.isTrusted(bytes(16, 1)))
+        XCTAssertTrue(store.isTrusted(bytes(16, 3)))
+        XCTAssertEqual(try secrets.accounts(), [WifiContract.base64url(bytes(16, 3))])
+        XCTAssertFalse(PeerStore(secrets: secrets, defaults: defaults).isTrusted(bytes(16, 1)))
+    }
+}
+
+final class LocalNetworkPolicyTests: XCTestCase {
+    private let policy = LocalNetworkPolicy(interfaces: [
+        LocalInterface(name: "en0", address: [192, 168, 1, 10], prefixLength: 24),
+        LocalInterface(name: "bridge100", address: [192, 168, 2, 1], prefixLength: 24),
+        LocalInterface(name: "en0", address: LocalNetworkPolicy.parse("fd00:1::10")!, prefixLength: 64),
+        LocalInterface(name: "en0", address: LocalNetworkPolicy.parse("fe80::1")!, prefixLength: 64),
+    ])
+
+    func testOnlyPrivateAddressesOnServedSubnetsAreAllowed() {
+        XCTAssertTrue(policy.allows("192.168.1.77"))
+        XCTAssertTrue(policy.allows("192.168.2.5"), "Internet Sharing hotspot")
+        XCTAssertTrue(policy.allows("::ffff:192.168.1.77"))
+        XCTAssertTrue(policy.allows("fd00:1::99"))
+        XCTAssertTrue(policy.allows("fe80::abcd%en0"))
+        XCTAssertTrue(policy.allows("127.0.0.1"))
+        XCTAssertFalse(policy.allows("192.168.3.5"), "another subnet")
+        XCTAssertFalse(policy.allows("8.8.8.8"))
+        XCTAssertFalse(policy.allows("100.64.0.5"), "CGNAT is not a local network")
+        XCTAssertFalse(policy.allows("fd00:2::99"))
+        XCTAssertFalse(policy.allows("2001:db8::1"))
+        XCTAssertFalse(policy.allows("not an address"))
+    }
+
+    func testVpnAndVirtualInterfacesAreNotServed() {
+        for name in ["utun3", "ipsec0", "ppp0", "awdl0", "llw0", "vmnet8", "lo0", "anpi1", "gif0"] {
+            XCTAssertFalse(LocalNetworkPolicy.isServed(name), name)
+        }
+        for name in ["en0", "en7", "bridge100"] { XCTAssertTrue(LocalNetworkPolicy.isServed(name), name) }
+        let vpn = LocalNetworkPolicy.serving([
+            LocalInterface(name: "utun4", address: [10, 8, 0, 2], prefixLength: 24),
+            LocalInterface(name: "en0", address: [192, 168, 1, 10], prefixLength: 24),
+        ])
+        XCTAssertEqual(vpn.interfaces.map(\.name), ["en0"])
+        XCTAssertFalse(vpn.allows("10.8.0.9"), "a tablet reached through a VPN")
+        XCTAssertTrue(vpn.allows("192.168.1.20"))
+    }
+
+    func testEndpointsPreferIPv4AndSkipLinkLocal() {
+        XCTAssertEqual(
+            policy.endpoints(port: 27184).map(\.description),
+            ["192.168.1.10:27184", "192.168.2.1:27184", "[fd00:1::10]:27184"])
+    }
+}
+
+/// The real keychain code paths against a throwaway file keychain, so CI never touches the
+/// login keychain and never prompts.
+final class HostIdentityKeychainTests: XCTestCase {
+    func testIdentityIsStableAcrossLaunchesAndRenewsWithTheSameKey() throws {
+        let keychain = try TemporaryKeychain()
+        let first = try HostIdentityStore(keychain: keychain.keychain).loadOrCreate()
+        XCTAssertEqual(first.pin.count, 32)
+        XCTAssertEqual(try WifiContract.spkiPin(certificateDER: first.certificateDER), first.pin)
+        let again = try HostIdentityStore(keychain: keychain.keychain).loadOrCreate()
+        XCTAssertEqual(again.pin, first.pin)
+        XCTAssertEqual(again.certificateDER, first.certificateDER, "the certificate is reused, not reissued")
+        XCTAssertEqual(try certificateCount(keychain.keychain), 1)
+
+        let later = Date().addingTimeInterval(9.5 * 365 * 86_400)
+        let renewed = try HostIdentityStore(keychain: keychain.keychain).loadOrCreate(now: later)
+        XCTAssertNotEqual(renewed.certificateDER, first.certificateDER)
+        XCTAssertEqual(renewed.pin, first.pin, "renewal keeps the key, so tablets keep their pin")
+        XCTAssertEqual(try certificateCount(keychain.keychain), 1, "the old certificate is replaced")
+    }
+
+    private func certificateCount(_ keychain: SecKeychain) throws -> Int {
+        let search: [CFString: Any] = [
+            kSecClass: kSecClassCertificate, kSecMatchSearchList: [keychain], kSecMatchLimit: kSecMatchLimitAll,
+            kSecReturnRef: true,
+        ]
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(search as CFDictionary, &result)
+        if status == errSecItemNotFound { return 0 }
+        XCTAssertEqual(status, errSecSuccess)
+        return (result as? [Any])?.count ?? 0
+    }
+
+    func testResetMakesANewPin() throws {
+        let keychain = try TemporaryKeychain()
+        let store = HostIdentityStore(keychain: keychain.keychain)
+        let first = try store.loadOrCreate()
+        try store.reset()
+        XCTAssertEqual(try certificateCount(keychain.keychain), 0)
+        XCTAssertNotEqual(try store.loadOrCreate().pin, first.pin)
+    }
+
+    func testKeychainSecretStoreRoundTrip() throws {
+        let keychain = try TemporaryKeychain()
+        let secrets = KeychainSecretStore(keychain: keychain.keychain)
+        try secrets.set(bytes(32, 1), account: "peer-a")
+        try secrets.set(bytes(32, 2), account: "peer-a")
+        try secrets.set(bytes(32, 3), account: "peer-b")
+        XCTAssertEqual(try secrets.get(account: "peer-a"), bytes(32, 2))
+        XCTAssertEqual(try secrets.accounts().sorted(), ["peer-a", "peer-b"])
+        try secrets.remove(account: "peer-a")
+        XCTAssertNil(try secrets.get(account: "peer-a"))
+        XCTAssertEqual(try secrets.accounts(), ["peer-b"])
+    }
+}

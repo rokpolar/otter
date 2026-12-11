@@ -3,6 +3,7 @@ import Foundation
 enum TransportMode: String, CaseIterable, Identifiable {
     case adb
     case aoa
+    case wifi
 
     var id: String { rawValue }
 
@@ -10,6 +11,7 @@ enum TransportMode: String, CaseIterable, Identifiable {
         switch self {
         case .adb: return L("ADB · USB debugging")
         case .aoa: return L("AOA · USB accessory")
+        case .wifi: return L("Wi-Fi")
         }
     }
 
@@ -17,7 +19,16 @@ enum TransportMode: String, CaseIterable, Identifiable {
         switch self {
         case .adb: return L("Turn on USB debugging in the tablet's developer options.")
         case .aoa: return L("Connects without USB debugging. The tablet app opens when you plug in the cable.")
+        case .wifi: return L("Connects a paired tablet over the local network. Turn on Wi-Fi sharing below.")
         }
+    }
+
+    var isUSB: Bool { self != .wifi }
+
+    /// Wi-Fi writes that make no progress for this long end the session (plan section 9);
+    /// USB keeps blocking writes that `close()` ends.
+    var writeProgressTimeout: TimeInterval? {
+        self == .wifi ? 2 : nil
     }
 }
 
@@ -213,37 +224,36 @@ struct StreamPreferences {
     }
 }
 
-/// Which link the host uses to reach the tablet. Absent or unknown stored values mean USB, so
-/// settings from 1.2.0 and earlier keep working; Wi-Fi becomes selectable once pairing lands (W2).
-enum ConnectionLink: String, CaseIterable, Identifiable {
-    case usb
-    case wifi
-
-    var id: String { rawValue }
-}
-
-/// Link settings kept apart from the USB `TransportMode` and the video preferences.
-struct ConnectionSettings: Equatable {
-    var link: ConnectionLink = .usb
-    /// Connect to the paired tablet over Wi-Fi without asking. Off unless the user opts in.
-    var wifiAutoConnect = false
+/// Wi-Fi settings kept apart from the USB transport choice and the USB video preferences.
+/// Settings from 1.2.0 have none of these keys, which means sharing off.
+struct WifiSettings: Equatable {
+    /// Listen for paired tablets while Wi-Fi is the connection method. Off until the user turns it on.
+    var sharingEnabled = false
 
     /// Video defaults for Wi-Fi: long side 1920, 30 fps, 8 Mbps, the same as the tablet's.
-    static let wifiVideo = StreamPreferences(resolution: .fit1920, fps: .fps30, bitrate: .mbps8)
+    static let defaultVideo = StreamPreferences(resolution: .fit1920, fps: .fps30, bitrate: .mbps8)
 
     enum Keys {
-        static let link = "connectionLink"
-        static let wifiAutoConnect = "wifiAutoConnect"
+        static let sharingEnabled = "wifiSharingEnabled"
+        static let resolution = "macWifiResolution"
+        static let fps = "macWifiFps"
+        static let bitrate = "macWifiBitrate"
     }
 
     static func load(from defaults: UserDefaults) -> Self {
-        Self(
-            link: ConnectionLink(rawValue: defaults.string(forKey: Keys.link) ?? "") ?? .usb,
-            wifiAutoConnect: defaults.bool(forKey: Keys.wifiAutoConnect))
+        Self(sharingEnabled: defaults.bool(forKey: Keys.sharingEnabled))
     }
 
     func save(to defaults: UserDefaults) {
-        defaults.set(link.rawValue, forKey: Keys.link)
-        defaults.set(wifiAutoConnect, forKey: Keys.wifiAutoConnect)
+        defaults.set(sharingEnabled, forKey: Keys.sharingEnabled)
+    }
+
+    /// The Wi-Fi video choices, stored separately from USB; missing keys use `defaultVideo`.
+    static func loadVideo(from defaults: UserDefaults) -> (ResolutionChoice, FpsChoice, BitrateChoice) {
+        (
+            ResolutionChoice(rawValue: defaults.string(forKey: Keys.resolution) ?? "") ?? defaultVideo.resolution,
+            FpsChoice(rawValue: defaults.string(forKey: Keys.fps) ?? "") ?? defaultVideo.fps,
+            BitrateChoice(rawValue: defaults.string(forKey: Keys.bitrate) ?? "") ?? defaultVideo.bitrate
+        )
     }
 }

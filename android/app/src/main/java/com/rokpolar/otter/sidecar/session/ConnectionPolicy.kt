@@ -1,5 +1,6 @@
 package com.rokpolar.otter.sidecar.session
 
+import com.rokpolar.otter.sidecar.wifi.WifiFailure
 import kotlin.math.roundToLong
 import kotlin.random.Random
 
@@ -13,6 +14,9 @@ sealed interface RetryPlan {
 
     /** The transport keeps listening on its own; nothing to schedule. */
     data object KeepListening : RetryPlan
+
+    /** Don't retry: the user must act (pair again, update, or check the computer). */
+    data class Stop(val failure: WifiFailure) : RetryPlan
 }
 
 /**
@@ -20,8 +24,10 @@ sealed interface RetryPlan {
  *
  * - AOA that cannot open falls back to the ADB listener, as before.
  * - ADB that throws restarts the ADB listener, as before.
- * - Wi-Fi keeps its destination and backs off 1, 2, 4, then 8 seconds with jitter (plan section 8).
- *   It never falls back to ADB. Authentication failures that must stop retrying arrive with W2.
+ * - Wi-Fi keeps its destination and backs off 1, 2, 4, then 8 seconds with jitter (plan section 8),
+ *   or longer when the host asks with `retry_after_ms` (`busy`, `rate_limited`). It never falls
+ *   back to ADB. Terminal failures (pin mismatch, `revoked`, `invalid_proof`,
+ *   `incompatible_version`, `protocol_error`) stop retrying.
  */
 class ConnectionPolicy(
     private val backoffMillis: LongArray = longArrayOf(1_000, 2_000, 4_000, 8_000),
@@ -33,11 +39,20 @@ class ConnectionPolicy(
     }
 
     /** [attempt] counts consecutive failures of the same request, starting at 0. */
-    fun afterOpenFailure(request: ConnectionRequest, attempt: Int): RetryPlan =
+    fun afterOpenFailure(
+        request: ConnectionRequest,
+        attempt: Int,
+        failure: WifiFailure? = null,
+    ): RetryPlan =
         when (request) {
             is ConnectionRequest.UsbAccessory -> RetryPlan.Open(ConnectionRequest.UsbAdb, 0)
             ConnectionRequest.UsbAdb -> RetryPlan.Open(ConnectionRequest.UsbAdb, 0)
-            is ConnectionRequest.Wifi -> RetryPlan.Open(request, backoff(attempt))
+            is ConnectionRequest.Wifi ->
+                if (failure?.terminal == true) {
+                    RetryPlan.Stop(failure)
+                } else {
+                    RetryPlan.Open(request, maxOf(backoff(attempt), failure?.retryAfterMs ?: 0))
+                }
         }
 
     /** After an established protocol session ends on its own (not via stop()). */

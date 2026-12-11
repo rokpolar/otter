@@ -708,7 +708,7 @@ object WifiContract {
         private var i = 0
 
         fun document(): Map<String, Json> {
-            if (s.startsWith('﻿')) fail("byte order mark")
+            if (s.startsWith('\uFEFF')) fail("byte order mark")
             space()
             if (next() != '{') fail("not an object")
             val obj = LinkedHashMap<String, Json>()

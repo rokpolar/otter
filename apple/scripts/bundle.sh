@@ -75,6 +75,7 @@ info = {
     "NSPrincipalClass": "NSApplication",
     # Localized in Resources/<lang>.lproj/InfoPlist.strings.
     "NSScreenCaptureUsageDescription": "Otter shares your screen to use the tablet as a second display.",
+    "NSLocalNetworkUsageDescription": "Otter listens on your local network so a paired Android tablet can connect over Wi-Fi.",
     "CFBundleURLTypes": [{
         "CFBundleURLName": "com.rokpolar.otter",
         "CFBundleURLSchemes": ["otter"],

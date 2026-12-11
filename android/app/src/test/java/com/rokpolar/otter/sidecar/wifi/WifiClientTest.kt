@@ -1,0 +1,554 @@
+package com.rokpolar.otter.sidecar.wifi
+
+import com.rokpolar.otter.sidecar.session.ConnectionPolicy
+import com.rokpolar.otter.sidecar.session.ConnectionRequest
+import com.rokpolar.otter.sidecar.session.RetryPlan
+import com.rokpolar.otter.sidecar.session.WifiDestination
+import com.rokpolar.otter.sidecar.transport.WifiClientTransport
+import com.rokpolar.otter.sidecar.wifi.WifiContract.Json
+import com.rokpolar.otter.sidecar.wifi.WifiPinningTest.Tablet
+import com.rokpolar.otter.sidecar.wifi.WifiPinningTest.TestIdentity
+import java.io.IOException
+import java.net.InetAddress
+import java.security.SecureRandom
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+import javax.net.ssl.SSLServerSocket
+import javax.net.ssl.SSLSocket
+import kotlin.concurrent.thread
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** In-memory [TrustFile] that counts writes. */
+class MemoryTrustFile : TrustFile {
+    @Volatile var text: String? = null
+    var writes = 0
+
+    override fun read() = text
+
+    override fun write(text: String) {
+        writes++
+        this.text = text
+    }
+}
+
+/** A reversible stand-in for the Keystore: XOR with a fixed pad plus a 4-byte marker. */
+class FakeCipher : SecretCipher {
+    private val pad = ByteArray(32) { (it * 37 + 11).toByte() }
+    var opened = 0
+
+    override fun seal(plain: ByteArray) =
+        byteArrayOf(0x53, 0x45, 0x41, 0x4C) + ByteArray(plain.size) { (plain[it].toInt() xor pad[it % 32].toInt()).toByte() }
+
+    override fun open(sealed: ByteArray): ByteArray {
+        opened++
+        require(sealed.copyOfRange(0, 4).contentEquals(byteArrayOf(0x53, 0x45, 0x41, 0x4C)))
+        return ByteArray(sealed.size - 4) { (sealed[it + 4].toInt() xor pad[it % 32].toInt()).toByte() }
+    }
+}
+
+/**
+ * The tablet side of docs/WIFI-PROTOCOL.md against a scripted TLS 1.3 host on loopback: each
+ * accepted connection runs the next script, after the prefaces were exchanged.
+ */
+class WifiClientTest {
+    companion object {
+        private val identity by lazy { TestIdentity() }
+        private val random = SecureRandom()
+
+        fun bytes(count: Int) = ByteArray(count).also(random::nextBytes)
+
+        fun str(data: ByteArray) = Json.Str(WifiContract.base64url(data))
+
+        fun hostError(code: String, retryAfter: Long? = null) =
+            if (retryAfter == null) {
+                WifiContract.message("error", "code" to Json.Str(code))
+            } else {
+                WifiContract.message("error", "code" to Json.Str(code), "retry_after_ms" to Json.Num(retryAfter))
+            }
+
+        val HELLO = WifiPinningTest.SpikeHost.HELLO
+    }
+
+    /** Scripted host: each connection takes the next script from [scripts]. */
+    class ScriptedHost(identity: TestIdentity) : AutoCloseable {
+        private val server =
+            (identity.serverContext()
+                    .serverSocketFactory
+                    .createServerSocket(0, 8, InetAddress.getLoopbackAddress()) as SSLServerSocket)
+                .apply { enabledProtocols = arrayOf("TLSv1.3") }
+        val port = server.localPort
+        val pin = identity.pin
+        val scripts = LinkedBlockingQueue<(Tablet) -> Unit>()
+        val failures = LinkedBlockingQueue<Throwable>()
+        val connections = java.util.concurrent.atomic.AtomicInteger()
+        private val acceptor = thread(isDaemon = true) {
+            while (!server.isClosed) {
+                val socket = try { server.accept() as SSLSocket } catch (e: IOException) { return@thread }
+                connections.incrementAndGet()
+                thread(isDaemon = true) {
+                    socket.use {
+                        try {
+                            it.soTimeout = 5000
+                            it.startHandshake()
+                            val peer = Tablet(it)
+                            peer.write(WifiContract.preface(0))
+                            WifiContract.parsePreface(peer.read(8))
+                            val next = scripts.poll(5, TimeUnit.SECONDS) ?: error("no script")
+                            next(peer)
+                        } catch (e: Throwable) {
+                            failures.put(e)
+                        }
+                    }
+                }
+            }
+        }
+
+        val endpoints = listOf(WifiContract.Endpoint("127.0.0.1", port))
+
+        fun script(block: (Tablet) -> Unit) = scripts.put(block)
+
+        override fun close() {
+            server.close()
+            acceptor.join(2000)
+        }
+    }
+
+    private val host = ScriptedHost(identity)
+    private val file = MemoryTrustFile()
+    private val cipher = FakeCipher()
+    private val store = HostTrustStore(file, cipher)
+
+    @After fun tearDown() = host.close()
+
+    private fun client() = WifiClient(store, connectTimeoutMs = 2000, stageTimeoutMs = 3000, approvalTimeoutMs = 4000)
+
+    private fun invitation(pin: ByteArray = host.pin, endpoints: List<WifiContract.Endpoint> = host.endpoints) =
+        WifiContract.Invitation(bytes(16), bytes(32), pin, endpoints, System.currentTimeMillis() / 1000 + 120, "Studio Mac")
+
+    /** Host side of connect_request → challenge → proof; returns the verified proof's MAC. */
+    private fun Tablet.challenge(secretOf: (ByteArray) -> ByteArray?, reply: Map<String, Json>? = null): ByteArray {
+        val request = receive()
+        assertEquals(Json.Str("connect_request"), request["type"])
+        val peerId = WifiContract.decodeBase64url((request["peer_id"] as Json.Str).value, 16)
+        val sessionId = bytes(16)
+        val nonce = bytes(32)
+        send(WifiContract.message("challenge", "session_id" to str(sessionId), "nonce" to str(nonce)))
+        val mac = WifiContract.decodeBase64url((receive()["mac"] as Json.Str).value, 32)
+        val secret = secretOf(peerId)
+        val ok = secret != null && WifiContract.verifyProof(secret, host.pin, peerId, sessionId, nonce, mac)
+        send(reply ?: if (ok) WifiContract.message("session_ready") else hostError("invalid_proof"))
+        return mac
+    }
+
+    private fun committedHost(pin: ByteArray = host.pin): Pair<SavedHost, ByteArray> {
+        val secret = bytes(32)
+        val peer = bytes(16)
+        store.savePending(pin, peer, secret, "Studio Mac", host.endpoints)
+        store.promote(pin, peer)
+        return store.find(pin)!! to secret
+    }
+
+    private fun transport(saved: SavedHost, locks: WifiLocks? = null) =
+        WifiClientTransport(
+            WifiDestination(saved.pin, saved.peerId, saved.endpoints, saved.label),
+            store,
+            newClient = ::client,
+            locks = locks,
+        )
+
+    // ---- Trust store ----
+
+    @Test
+    fun trustStoreSealsSecretsAndSurvivesReload() {
+        val secret = bytes(32)
+        val peer = bytes(16)
+        store.savePending(host.pin, peer, secret, "Mac", host.endpoints)
+        assertFalse(store.find(host.pin)!!.committed)
+        assertFalse("secret stored in the clear", file.text!!.contains(WifiContract.base64url(secret)))
+        store.promote(host.pin, peer)
+        val reloaded = HostTrustStore(file, cipher)
+        val saved = reloaded.find(host.pin)!!
+        assertTrue(saved.committed)
+        assertArrayEquals(secret, reloaded.secret(saved))
+        assertArrayEquals(peer, saved.peerId)
+    }
+
+    @Test
+    fun trustStoreKeepsOneRecordPerHostAndForgets() {
+        val other = bytes(32)
+        store.savePending(host.pin, bytes(16), bytes(32), "Mac", host.endpoints)
+        val newer = bytes(16)
+        store.savePending(host.pin, newer, bytes(32), "Mac", host.endpoints)
+        store.savePending(other, bytes(16), bytes(32), "PC", host.endpoints)
+        assertEquals(2, store.hosts().size)
+        assertArrayEquals(newer, store.find(host.pin)!!.peerId)
+        store.forget(host.pin)
+        assertNull(store.find(host.pin))
+        assertNotNull(store.find(other))
+    }
+
+    @Test
+    fun staleUpdatesNeverTouchANewerPairing() {
+        val old = bytes(16)
+        store.savePending(host.pin, old, bytes(32), "Mac", host.endpoints)
+        store.savePending(host.pin, bytes(16), bytes(32), "Mac", host.endpoints)
+        store.promote(host.pin, old)
+        assertFalse(store.find(host.pin)!!.committed)
+    }
+
+    @Test
+    fun damagedRecordsAreDroppedNotHalfTrusted() {
+        val (saved, _) = committedHost()
+        file.text = file.text!!.replace(WifiContract.base64url(saved.peerId), "not-base64!")
+        assertTrue(HostTrustStore(file, cipher).hosts().isEmpty())
+        file.text = "{garbage"
+        assertTrue(HostTrustStore(file, cipher).hosts().isEmpty())
+    }
+
+    @Test
+    fun markConnectedPutsTheWorkingEndpointFirst() {
+        val endpoints = listOf(WifiContract.Endpoint("10.0.0.2", 27184), WifiContract.Endpoint("192.168.1.5", 27184))
+        val peer = bytes(16)
+        store.savePending(host.pin, peer, bytes(32), "Mac", endpoints)
+        store.markConnected(host.pin, peer, endpoints[1], 1234)
+        val saved = store.find(host.pin)!!
+        assertEquals(listOf(endpoints[1], endpoints[0]), saved.endpoints)
+        assertEquals(1234L, saved.lastConnectedMillis)
+    }
+
+    @Test
+    fun atomicTrustFileReplacesTheWholeFile() {
+        val dir = kotlin.io.path.createTempDirectory("otter-trust").toFile()
+        try {
+            val trust = AtomicTrustFile(java.io.File(dir, "hosts.json"))
+            assertNull(trust.read())
+            trust.write("one")
+            trust.write("two")
+            assertEquals("two", trust.read())
+            assertEquals(listOf("hosts.json"), dir.list()!!.toList())
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    // ---- Pairing ----
+
+    @Test
+    fun freshPairingCommitsAfterPairAccepted() {
+        val received = LinkedBlockingQueue<Map<String, Json>>()
+        val invitation = invitation()
+        host.script { peer ->
+            val request = peer.receive()
+            received.put(request)
+            // The pending record exists before the host has answered.
+            assertFalse(store.find(host.pin)!!.committed)
+            peer.send(WifiContract.message("pair_pending"))
+            Thread.sleep(200)
+            peer.send(WifiContract.message("pair_accepted"))
+        }
+        val saved = client().pair(invitation, "Galaxy Tab")
+        assertTrue(saved.committed)
+        assertEquals("Studio Mac", saved.label)
+        val request = received.take()
+        assertEquals(Json.Str("pair_request"), request["type"])
+        assertEquals(str(invitation.id), request["invitation_id"])
+        assertEquals(str(invitation.token), request["token"])
+        assertEquals(Json.Str("Galaxy Tab"), request["label"])
+        assertEquals(str(saved.peerId), request["peer_id"])
+        assertEquals(request["secret"], str(store.secret(saved)!!))
+        assertTrue(host.failures.toString(), host.failures.isEmpty())
+    }
+
+    @Test
+    fun rejectedPairingLeavesNothingSaved() {
+        host.script { peer ->
+            peer.receive()
+            peer.send(WifiContract.message("pair_pending"))
+            peer.send(hostError("rejected"))
+        }
+        val failure = assertThrows(WifiFailure::class.java) { client().pair(invitation(), "Tab") }
+        assertEquals(WifiFailure.Kind.REJECTED, failure.kind)
+        assertTrue(failure.terminal)
+        assertTrue(store.hosts().isEmpty())
+    }
+
+    @Test
+    fun expiredOrWrongInvitationIsReportedAndCleanedUp() {
+        for ((code, kind) in listOf(
+            "expired_invitation" to WifiFailure.Kind.EXPIRED_INVITATION,
+            "invalid_token" to WifiFailure.Kind.INVALID_TOKEN,
+            "busy" to WifiFailure.Kind.BUSY,
+        )) {
+            host.script { peer ->
+                peer.receive()
+                peer.send(hostError(code))
+            }
+            // An expired answer makes the client probe the pending credentials once.
+            if (code == "expired_invitation") host.script { peer -> peer.challenge({ null }, hostError("revoked")) }
+            val failure = assertThrows(WifiFailure::class.java) { client().pair(invitation(), "Tab") }
+            assertEquals(code, kind, failure.kind)
+            assertTrue(code, store.hosts().isEmpty())
+        }
+        // An invitation past its expiry (plus skew) is refused before dialing.
+        val stale = WifiContract.encodeInvitation(invitation().let {
+            WifiContract.Invitation(it.id, it.token, it.pin, it.endpoints, 1_000_000, it.label)
+        })
+        val parse = assertThrows(WifiContract.ContractException::class.java) {
+            WifiContract.parseInvitation(stale, System.currentTimeMillis() / 1000)
+        }
+        assertEquals("expired_invitation", parse.code)
+    }
+
+    /** `pair_accepted` was lost: the retry finds the invitation spent, and the proof recovers it. */
+    @Test
+    fun lostPairAcceptedIsRecoveredWithAConnectProof() {
+        val secrets = LinkedBlockingQueue<Pair<ByteArray, ByteArray>>()
+        host.script { peer ->
+            val request = peer.receive()
+            secrets.put(
+                WifiContract.decodeBase64url((request["peer_id"] as Json.Str).value) to
+                    WifiContract.decodeBase64url((request["secret"] as Json.Str).value)
+            )
+            peer.send(WifiContract.message("pair_pending"))
+            // The host approves and commits, but the connection drops before pair_accepted.
+        }
+        host.script { peer ->
+            peer.receive()
+            peer.send(hostError("expired_invitation"))
+        }
+        host.script { peer ->
+            val (peerId, secret) = secrets.peek()
+            peer.challenge({ if (it.contentEquals(peerId)) secret else null })
+        }
+        val saved = client().pair(invitation(), "Tab")
+        assertTrue(saved.committed)
+        assertArrayEquals(secrets.take().first, saved.peerId)
+        assertEquals(3, host.connections.get())
+    }
+
+    @Test
+    fun recoveryThatTheHostNeverCommittedIsDropped() {
+        host.script { peer ->
+            peer.receive()
+            peer.send(WifiContract.message("pair_pending"))
+        }
+        host.script { peer ->
+            peer.receive()
+            peer.send(hostError("expired_invitation"))
+        }
+        host.script { peer -> peer.challenge({ null }, hostError("revoked")) }
+        val failure = assertThrows(WifiFailure::class.java) { client().pair(invitation(), "Tab") }
+        assertEquals(WifiFailure.Kind.REJECTED, failure.kind)
+        assertTrue(store.hosts().isEmpty())
+    }
+
+    @Test
+    fun pairingWithTheWrongPinSendsNothing() {
+        val wrong = host.pin.copyOf().also { it[0] = (it[0].toInt() xor 1).toByte() }
+        val failure = assertThrows(WifiFailure::class.java) { client().pair(invitation(pin = wrong), "Tab") }
+        assertEquals(WifiFailure.Kind.PIN_MISMATCH, failure.kind)
+        assertTrue(store.hosts().isEmpty())
+        assertNull(host.scripts.peek()) // no script consumed: the TLS handshake failed first
+    }
+
+    // ---- Reconnect ----
+
+    @Test
+    fun savedReconnectReachesSessionReadyAndHandsOverTheStreams() {
+        val (saved, secret) = committedHost()
+        val hello = LinkedBlockingQueue<ByteArray>()
+        host.script { peer ->
+            peer.challenge({ secret })
+            hello.put(peer.read(HELLO.size))
+        }
+        val sessionEnded = CountDownLatch(1)
+        val opened = transport(saved).start { _, output ->
+            output.write(HELLO)
+            output.flush()
+            thread { sessionEnded.await(2, TimeUnit.SECONDS) }
+        }
+        assertTrue(opened)
+        assertArrayEquals(HELLO, hello.poll(5, TimeUnit.SECONDS))
+        sessionEnded.countDown()
+        assertNotNull(store.find(host.pin)!!.lastConnectedMillis)
+        assertEquals("the secret is opened once, after TLS", 1, cipher.opened)
+    }
+
+    @Test
+    fun pendingRecordIsPromotedByItsFirstProof() {
+        val secret = bytes(32)
+        val peer = bytes(16)
+        store.savePending(host.pin, peer, secret, "Mac", host.endpoints)
+        host.script { it.challenge({ secret }) }
+        client().authenticate(store.find(host.pin)!!).close()
+        assertTrue(store.find(host.pin)!!.committed)
+    }
+
+    @Test
+    fun wrongPinIsTerminalAndNeverReadsTheSecret() {
+        val wrong = host.pin.copyOf().also { it[5] = (it[5].toInt() xor 1).toByte() }
+        val (saved, _) = committedHost(pin = wrong)
+        val transport = transport(saved)
+        assertFalse(transport.start { _, _ -> error("must not connect") })
+        assertEquals(WifiFailure.Kind.PIN_MISMATCH, transport.openFailure?.kind)
+        assertEquals(0, cipher.opened)
+        val plan = ConnectionPolicy().afterOpenFailure(ConnectionRequest.Wifi(destination(saved)), 0, transport.openFailure)
+        assertEquals(RetryPlan.Stop(transport.openFailure!!), plan)
+    }
+
+    @Test
+    fun invalidProofIsTerminal() {
+        val (saved, _) = committedHost()
+        host.script { it.challenge({ bytes(32) }) }
+        val transport = transport(saved)
+        assertFalse(transport.start { _, _ -> error("must not connect") })
+        assertEquals(WifiFailure.Kind.INVALID_PROOF, transport.openFailure?.kind)
+        assertTrue(transport.openFailure!!.terminal)
+        assertNotNull("invalid_proof keeps the record for the user to decide", store.find(host.pin))
+    }
+
+    @Test
+    fun everyProofIsBoundToItsChallenge() {
+        val (saved, secret) = committedHost()
+        val macs = LinkedBlockingQueue<ByteArray>()
+        repeat(2) { host.script { peer -> macs.put(peer.challenge({ secret })) } }
+        repeat(2) { client().authenticate(saved).close() }
+        val first = macs.take()
+        val second = macs.take()
+        assertNotEquals(first.toList(), second.toList())
+        // Replaying the first proof against a fresh challenge fails.
+        host.script { peer ->
+            peer.receive()
+            peer.send(WifiContract.message("challenge", "session_id" to str(bytes(16)), "nonce" to str(bytes(32))))
+            val replayed = WifiContract.decodeBase64url((peer.receive()["mac"] as Json.Str).value)
+            assertFalse(replayed.contentEquals(first))
+            peer.send(hostError("invalid_proof"))
+        }
+        assertThrows(WifiFailure::class.java) { client().authenticate(saved) }
+    }
+
+    @Test
+    fun revokedForgetsTheComputer() {
+        val (saved, _) = committedHost()
+        host.script { it.challenge({ null }, hostError("revoked")) }
+        val transport = transport(saved)
+        assertFalse(transport.start { _, _ -> error("must not connect") })
+        assertEquals(WifiFailure.Kind.REVOKED, transport.openFailure?.kind)
+        assertNull(store.find(host.pin))
+        // The next attempt fails without dialing.
+        val again = transport(saved)
+        assertFalse(again.start { _, _ -> error("must not connect") })
+        assertEquals(WifiFailure.Kind.REVOKED, again.openFailure?.kind)
+        assertEquals(1, host.connections.get())
+    }
+
+    @Test
+    fun busyIsRetriedAfterTheHostsDelay() {
+        val (saved, secret) = committedHost()
+        host.script { it.challenge({ secret }, hostError("busy", retryAfter = 7_000)) }
+        val transport = transport(saved)
+        assertFalse(transport.start { _, _ -> error("must not connect") })
+        val failure = transport.openFailure!!
+        assertEquals(WifiFailure.Kind.BUSY, failure.kind)
+        assertFalse(failure.terminal)
+        val plan = ConnectionPolicy(random = { 0.5 }).afterOpenFailure(ConnectionRequest.Wifi(destination(saved)), 0, failure)
+        assertEquals(7_000L, (plan as RetryPlan.Open).delayMillis)
+        assertNotNull(store.find(host.pin))
+    }
+
+    @Test
+    fun mediaBeforeSessionReadyIsAProtocolError() {
+        val (saved, _) = committedHost()
+        host.script { peer ->
+            peer.receive()
+            peer.write(HELLO) // a binary packet where the challenge belongs
+        }
+        val transport = transport(saved)
+        assertFalse(transport.start { _, _ -> error("must not connect") })
+        assertEquals(WifiFailure.Kind.PROTOCOL_ERROR, transport.openFailure?.kind)
+        assertTrue(transport.openFailure!!.terminal)
+    }
+
+    @Test
+    fun unreachableHostIsRetriedWithBackoff() {
+        val (saved, _) = committedHost()
+        host.close()
+        val transport = transport(saved)
+        assertFalse(transport.start { _, _ -> error("must not connect") })
+        assertEquals(WifiFailure.Kind.UNREACHABLE, transport.openFailure?.kind)
+        val plan = ConnectionPolicy(random = { 0.5 }).afterOpenFailure(ConnectionRequest.Wifi(destination(saved)), 2, transport.openFailure)
+        assertEquals(4_000L, (plan as RetryPlan.Open).delayMillis)
+    }
+
+    @Test
+    fun stopUnblocksAStalledHandshake() {
+        val (saved, _) = committedHost()
+        host.script { Thread.sleep(3000) } // never sends the challenge
+        val transport = transport(saved)
+        val result = LinkedBlockingQueue<Boolean>()
+        thread { result.put(transport.start { _, _ -> error("must not connect") }) }
+        Thread.sleep(300)
+        val started = System.nanoTime()
+        transport.stop()
+        assertEquals(false, result.poll(2, TimeUnit.SECONDS))
+        assertTrue(System.nanoTime() - started < 1_500_000_000L)
+    }
+
+    // ---- Wi-Fi locks ----
+
+    private class FakeLock(private val denied: Boolean) : WifiLockHandle {
+        var held = false
+
+        override fun acquire() {
+            if (denied) throw SecurityException("WAKE_LOCK")
+            held = true
+        }
+
+        override fun release() {
+            held = false
+        }
+    }
+
+    @Test
+    fun deniedWifiLockStillStreamsAndIsRecorded() {
+        val created = mutableMapOf<WifiLocks.Mode, FakeLock>()
+        val locks = WifiLocks { mode -> FakeLock(denied = mode == WifiLocks.Mode.LOW_LATENCY).also { created[mode] = it } }
+        val status = locks.acquire()
+        assertEquals("HIGH_PERF=held LOW_LATENCY=denied", status)
+        assertEquals(1, locks.heldCount)
+        locks.release()
+        assertFalse(created.getValue(WifiLocks.Mode.HIGH_PERF).held)
+        assertEquals("HIGH_PERF=unavailable LOW_LATENCY=unavailable", WifiLocks { null }.acquire())
+
+        val (saved, secret) = committedHost()
+        host.script { peer ->
+            peer.challenge({ secret })
+            peer.read(HELLO.size)
+        }
+        val ended = CountDownLatch(1)
+        val transport = transport(saved, locks)
+        assertTrue(transport.start { _, output ->
+            output.write(HELLO)
+            output.flush()
+            thread { ended.await(2, TimeUnit.SECONDS) }
+        })
+        assertTrue(created.getValue(WifiLocks.Mode.HIGH_PERF).held)
+        ended.countDown()
+        Thread.sleep(200)
+        assertFalse("released when the session ends", created.getValue(WifiLocks.Mode.HIGH_PERF).held)
+        transport.stop()
+        assertEquals(0, locks.heldCount)
+    }
+
+    private fun destination(saved: SavedHost) = WifiDestination(saved.pin, saved.peerId, saved.endpoints, saved.label)
+}

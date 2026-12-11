@@ -51,8 +51,7 @@ final class AppState: ObservableObject {
     @Published var bitrate: BitrateChoice
     @Published private(set) var placement = TabletPlacement.load()
     @Published var displayMode: DisplayMode
-    /// USB unless the user chose Wi-Fi; the session still uses USB until W2 wires Wi-Fi in.
-    @Published private(set) var connection: ConnectionSettings
+    @Published private(set) var wifi: WifiSettings
 
     /// Settings saved before the bundle identifier changed from com.rokpolar.myapp. Copied once
     /// when the new domain has none of them, so the old app's preferences are not lost.
@@ -73,27 +72,43 @@ final class AppState: ObservableObject {
         let defaults = UserDefaults.standard
         let env = ProcessInfo.processInfo.environment
         let envTransport = env["OTTER_TRANSPORT"] ?? env["SUBMONITOR_TRANSPORT"]
-        if let envTransport, let mode = TransportMode(rawValue: envTransport.lowercased()) {
-            transportMode = mode
+        let mode: TransportMode
+        if let envTransport, let chosen = TransportMode(rawValue: envTransport.lowercased()) {
+            mode = chosen
         } else if let stored = defaults.string(forKey: Keys.transport),
-            let mode = TransportMode(rawValue: stored)
+            let chosen = TransportMode(rawValue: stored)
         {
-            transportMode = mode
+            mode = chosen
         } else {
-            transportMode = .adb
+            mode = .adb
         }
-        resolution =
-            ResolutionChoice(rawValue: defaults.string(forKey: Keys.resolution) ?? "")
-            ?? .fit1920
+        transportMode = mode
         displayScale =
             DisplayScale(rawValue: defaults.integer(forKey: Keys.displayScale)) ?? .standard
-        fps = FpsChoice(rawValue: defaults.string(forKey: Keys.fps) ?? "") ?? .followTablet
-        bitrate =
-            BitrateChoice(rawValue: defaults.string(forKey: Keys.bitrate) ?? "") ?? .followTablet
+        (resolution, fps, bitrate) = Self.loadVideo(for: mode, from: defaults)
         displayMode =
             DisplayMode(rawValue: defaults.string(forKey: Keys.displayMode) ?? "") ?? .extend
         placement = TabletPlacement.load()
-        connection = ConnectionSettings.load(from: defaults)
+        wifi = WifiSettings.load(from: defaults)
+    }
+
+    /// USB and Wi-Fi keep separate video choices (plan section 9); the pickers edit the
+    /// current connection method's.
+    static func loadVideo(for mode: TransportMode, from defaults: UserDefaults) -> (
+        ResolutionChoice, FpsChoice, BitrateChoice
+    ) {
+        if mode == .wifi { return WifiSettings.loadVideo(from: defaults) }
+        return (
+            ResolutionChoice(rawValue: defaults.string(forKey: Keys.resolution) ?? "") ?? .fit1920,
+            FpsChoice(rawValue: defaults.string(forKey: Keys.fps) ?? "") ?? .followTablet,
+            BitrateChoice(rawValue: defaults.string(forKey: Keys.bitrate) ?? "") ?? .followTablet
+        )
+    }
+
+    private var videoKeys: (resolution: String, fps: String, bitrate: String) {
+        transportMode == .wifi
+            ? (WifiSettings.Keys.resolution, WifiSettings.Keys.fps, WifiSettings.Keys.bitrate)
+            : (Keys.resolution, Keys.fps, Keys.bitrate)
     }
 
     var preferences: StreamPreferences {
@@ -113,11 +128,12 @@ final class AppState: ObservableObject {
     func setTransport(_ mode: TransportMode) {
         transportMode = mode
         UserDefaults.standard.set(mode.rawValue, forKey: Keys.transport)
+        (resolution, fps, bitrate) = Self.loadVideo(for: mode, from: .standard)
     }
 
     func setResolution(_ value: ResolutionChoice) {
         resolution = value
-        UserDefaults.standard.set(value.rawValue, forKey: Keys.resolution)
+        UserDefaults.standard.set(value.rawValue, forKey: videoKeys.resolution)
     }
 
     func setDisplayScale(_ value: DisplayScale) {
@@ -127,12 +143,12 @@ final class AppState: ObservableObject {
 
     func setFps(_ value: FpsChoice) {
         fps = value
-        UserDefaults.standard.set(value.rawValue, forKey: Keys.fps)
+        UserDefaults.standard.set(value.rawValue, forKey: videoKeys.fps)
     }
 
     func setBitrate(_ value: BitrateChoice) {
         bitrate = value
-        UserDefaults.standard.set(value.rawValue, forKey: Keys.bitrate)
+        UserDefaults.standard.set(value.rawValue, forKey: videoKeys.bitrate)
     }
 
     func setPlacement(_ value: TabletPlacement) {
@@ -140,8 +156,8 @@ final class AppState: ObservableObject {
         placement = value
     }
 
-    func setConnection(_ value: ConnectionSettings) {
-        connection = value
+    func setWifi(_ value: WifiSettings) {
+        wifi = value
         value.save(to: .standard)
     }
 

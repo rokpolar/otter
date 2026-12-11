@@ -13,6 +13,7 @@ final class StreamSession {
     private let onStateChange: (SessionSnapshot) -> Void
     private let onStopped: (Bool) -> Void
     private let makeVirtualDisplay: VirtualDisplayFactory
+    private let makeTransport: () -> any StreamTransport
     private let gate = FrameTransmissionGate()
 
     private var preparationStarted = ProcessInfo.processInfo.systemUptime
@@ -60,9 +61,11 @@ final class StreamSession {
         preferences: StreamPreferences,
         onStateChange: @escaping (SessionSnapshot) -> Void,
         onStopped: @escaping (Bool) -> Void,
-        makeVirtualDisplay: @escaping VirtualDisplayFactory = VirtualDisplay.create
+        makeVirtualDisplay: @escaping VirtualDisplayFactory = VirtualDisplay.create,
+        makeTransport: (() -> any StreamTransport)? = nil
     ) {
         self.transportMode = transportMode
+        self.makeTransport = makeTransport ?? { transportMode.makeTransport(wifi: nil) }
         self.preferences = preferences
         self.onStateChange = onStateChange
         self.onStopped = onStopped
@@ -129,7 +132,11 @@ final class StreamSession {
     private func runLoop() {
         var requiresUserAction = false
         while !shouldStop {
-            emit(state: .waiting, detail: L("Connect the USB cable and open Otter on the tablet"))
+            emit(
+                state: .waiting,
+                detail: transportMode.isUSB
+                    ? L("Connect the USB cable and open Otter on the tablet")
+                    : L("Waiting for a paired tablet to connect over Wi-Fi…"))
             do {
                 try autoreleasepool { try runSession() }
             } catch {
@@ -186,7 +193,7 @@ final class StreamSession {
     }
 
     private func connectTablet() throws -> (any ByteStream, HelloMessage) {
-        let transport = transportMode.makeTransport()
+        let transport = makeTransport()
         lifecycleLock.lock()
         guard !stopRequested else {
             lifecycleLock.unlock()
@@ -195,7 +202,7 @@ final class StreamSession {
         self.transport = transport
         lifecycleLock.unlock()
 
-        emit(state: .waiting, detail: L("Connecting to the tablet…"))
+        if transportMode.isUSB { emit(state: .waiting, detail: L("Connecting to the tablet…")) }
         let stream = try transport.connect(timeout: 60)
         guard !shouldStop else { throw CancellationError() }
 
@@ -309,8 +316,11 @@ final class StreamSession {
                     let config = ConfigMessage(
                         sps: sets.sps, pps: sets.pps, width: width, height: height, fps: fps)
                     do {
-                        try writePacket(type: .caps, body: capabilities.serialized, to: output)
-                        try writePacket(type: .config, body: config.serialized, to: output)
+                        let timeout = self.transportMode.writeProgressTimeout
+                        try writePacket(
+                            type: .caps, body: capabilities.serialized, to: output, progressTimeout: timeout)
+                        try writePacket(
+                            type: .config, body: config.serialized, to: output, progressTimeout: timeout)
                         configDelivered = true
                     } catch {
                         self.transportBroken = true
@@ -448,7 +458,7 @@ final class StreamSession {
         guard let started = gate.beginWrite() else { return }
 
         do {
-            try writePacket(payload: payload, to: output)
+            try writePacket(payload: payload, to: output, progressTimeout: transportMode.writeProgressTimeout)
             let isFirstFrame = gate.recordWriteSuccess(
                 wireBytes: payload.count + 4, startedAt: started)
             if isFirstFrame { logPreparation("first video frame sent") }

@@ -7,17 +7,27 @@ public final class SidecarController: ObservableObject {
     public static let shared = SidecarController()
 
     let appState = AppState()
+    let wifi = WifiService()
     private let statusBar = StatusBarController()
     private var session: StreamSession?
     private var started = false
     private var sessionGeneration = 0
 
-    private init() {}
+    private init() {
+        wifi.onListenerChange = { [weak self] in self?.restartSession() }
+        wifi.onSharingFailed = { [weak self] in
+            guard let self else { return }
+            var settings = self.appState.wifi
+            settings.sharingEnabled = false
+            self.appState.setWifi(settings)
+        }
+    }
 
     public func start() {
         guard !started else { return }
         started = true
         statusBar.install()
+        syncWifiSharing()
         refreshPermission()
     }
 
@@ -25,6 +35,7 @@ public final class SidecarController: ObservableObject {
         started = false
         sessionGeneration += 1
         session?.stop()
+        wifi.setSharing(false)
     }
 
     func toggleSession() {
@@ -43,7 +54,21 @@ public final class SidecarController: ObservableObject {
     func changeTransport(_ mode: TransportMode) {
         guard mode != appState.transportMode else { return }
         appState.setTransport(mode)
+        syncWifiSharing()
         restartSession()
+    }
+
+    /// Turns Wi-Fi sharing on or off and remembers the choice. Takes effect only in Wi-Fi mode.
+    func setWifiSharing(_ on: Bool) {
+        var settings = appState.wifi
+        settings.sharingEnabled = on
+        appState.setWifi(settings)
+        syncWifiSharing()
+    }
+
+    /// The listener runs only while the Wi-Fi mode is selected and sharing is on.
+    private func syncWifiSharing() {
+        wifi.setSharing(started && appState.transportMode == .wifi && appState.wifi.sharingEnabled)
     }
 
     func changePlacement(_ placement: TabletPlacement, displayID: CGDirectDisplayID) -> Bool {
@@ -106,6 +131,9 @@ public final class SidecarController: ObservableObject {
                     }
                     self.tick()
                 }
+            },
+            makeTransport: { [mode = appState.transportMode, listener = wifi.listener] in
+                mode.makeTransport(wifi: listener)
             }
         )
         session = newSession

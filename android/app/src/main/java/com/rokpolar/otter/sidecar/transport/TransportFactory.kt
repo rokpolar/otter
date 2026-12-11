@@ -10,19 +10,20 @@ fun interface TransportFactory {
     fun create(request: ConnectionRequest): ClientTransport
 }
 
-class DefaultTransportFactory(private val usbManager: () -> UsbManager) : TransportFactory {
+/** [wifi] builds the Wi-Fi transport; without it (unit tests) Wi-Fi requests fail as unreachable. */
+class DefaultTransportFactory(
+    private val usbManager: () -> UsbManager,
+    private val wifi: ((ConnectionRequest.Wifi) -> ClientTransport)? = null,
+) : TransportFactory {
     override fun create(request: ConnectionRequest): ClientTransport =
         when (request) {
             ConnectionRequest.UsbAdb -> StreamServer()
             is ConnectionRequest.UsbAccessory -> AccessoryTransport(usbManager(), request.accessory)
-            is ConnectionRequest.Wifi -> WifiUnavailableTransport
+            is ConnectionRequest.Wifi -> wifi?.invoke(request) ?: WifiUnavailableTransport
         }
 }
 
-/**
- * Placeholder until the authenticated Wi-Fi client lands (W2). Nothing in the UI creates a Wi-Fi
- * request yet; if something does, the attempt fails and is retried with the same destination.
- */
+/** Used when no Wi-Fi stack is wired in; the attempt fails and is retried with backoff. */
 object WifiUnavailableTransport : ClientTransport {
     override fun start(onConnected: (InputStream, OutputStream) -> Thread?) = false
 

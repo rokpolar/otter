@@ -8,6 +8,7 @@ import com.rokpolar.otter.sidecar.settings.AppSettings
 import com.rokpolar.otter.sidecar.settings.MapSettingsStore
 import com.rokpolar.otter.sidecar.transport.ClientTransport
 import com.rokpolar.otter.sidecar.transport.TransportFactory
+import com.rokpolar.otter.sidecar.wifi.WifiFailure
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.CopyOnWriteArrayList
@@ -32,6 +33,7 @@ class SessionControllerTest {
     private class FakeTransport(
         private val opens: Boolean,
         private val gate: CountDownLatch? = null,
+        override val openFailure: WifiFailure? = null,
     ) : ClientTransport {
         val stops = AtomicInteger()
 
@@ -51,6 +53,11 @@ class SessionControllerTest {
         override val alive = true
         override val ready = true
         val reconnects = AtomicInteger()
+        val wifiFailures = CopyOnWriteArrayList<WifiFailure.Kind>()
+
+        override fun showWifiFailure(failure: WifiFailure) {
+            wifiFailures += failure.kind
+        }
 
         override fun runOnUi(block: () -> Unit) = block()
 
@@ -82,12 +89,16 @@ class SessionControllerTest {
     /** Lets a test hold an AOA open attempt until it releases the gate. */
     private var accessoryGate: CountDownLatch? = null
 
+    /** What the next Wi-Fi attempts report when they fail to open (null: unknown). */
+    private val wifiFailures = java.util.concurrent.ConcurrentLinkedQueue<WifiFailure>()
+
     /** Wi-Fi and AOA attempts fail to open; the ADB listener opens and just waits. */
     private fun controller(vararg backoff: Long): SessionController {
         val factory = TransportFactory { request ->
             created += request
             val gate = if (request is ConnectionRequest.UsbAccessory) accessoryGate else null
-            FakeTransport(opens = request == ConnectionRequest.UsbAdb, gate = gate)
+            val failure = if (request is ConnectionRequest.Wifi) wifiFailures.poll() else null
+            FakeTransport(opens = request == ConnectionRequest.UsbAdb, gate = gate, openFailure = failure)
         }
         return SessionController(
                 AppSettings(MapSettingsStore()),
@@ -122,6 +133,21 @@ class SessionControllerTest {
         waitFor { created.size >= 4 }
         assertTrue(created.all { it == wifi })
         assertEquals(wifi, sessions.activeRequest)
+    }
+
+    @Test
+    fun terminalWifiFailureStopsRetryingAndTellsTheUser() {
+        val wifi = ConnectionRequest.Wifi(TestRequests.destination())
+        wifiFailures += WifiFailure(WifiFailure.Kind.BUSY, retryAfterMs = 20)
+        wifiFailures += WifiFailure(WifiFailure.Kind.REVOKED)
+        val sessions = controller(5)
+        sessions.open(wifi)
+        waitFor { host.wifiFailures.size == 2 }
+        Thread.sleep(100)
+        assertEquals(listOf(WifiFailure.Kind.BUSY, WifiFailure.Kind.REVOKED), host.wifiFailures.toList())
+        assertEquals(2, created.size) // busy was retried; revoked was not
+        assertNull(sessions.activeRequest)
+        assertTrue(!sessions.connectionRequested)
     }
 
     @Test

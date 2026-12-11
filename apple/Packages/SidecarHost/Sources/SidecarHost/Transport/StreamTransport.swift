@@ -13,10 +13,13 @@ protocol StreamTransport: AnyObject {
 }
 
 extension TransportMode {
-    func makeTransport() -> any StreamTransport {
+    /// Wi-Fi uses the app's listener; without one (sharing off or no identity) the session
+    /// waits on `IdleTransport` until settings change and the session restarts.
+    func makeTransport(wifi: WifiListener?) -> any StreamTransport {
         switch self {
         case .adb: return AdbTransport()
         case .aoa: return AoaTransport()
+        case .wifi: return wifi.map { WifiTransport(listener: $0) } ?? IdleTransport()
         }
     }
 
@@ -32,6 +35,8 @@ extension TransportMode {
         switch self {
         case .adb: return HelloTimeout(firstByte: 6, rest: 5)
         case .aoa: return HelloTimeout(firstByte: 60, rest: 5)
+        // The tablet sends HELLO right after session_ready.
+        case .wifi: return HelloTimeout(firstByte: 10, rest: 5)
         }
     }
 }
@@ -53,4 +58,19 @@ enum TransportError: Error, LocalizedError {
             return L("Couldn't find an Android tablet for AOA. Reconnect the cable. If the Mac asks whether to allow the accessory, choose Allow, then allow the tablet's USB accessory request.")
         }
     }
+}
+
+/// Waits until closed: Wi-Fi mode with sharing off has nothing to connect to.
+final class IdleTransport: StreamTransport {
+    private let closed = DispatchSemaphore(value: 0)
+
+    func connect(timeout: TimeInterval) throws -> any ByteStream {
+        closed.wait()
+        closed.signal()
+        throw CancellationError()
+    }
+
+    func verifySession() throws {}
+    func close() { closed.signal() }
+    func usbLinkInfo() -> USBLinkInfo? { nil }
 }

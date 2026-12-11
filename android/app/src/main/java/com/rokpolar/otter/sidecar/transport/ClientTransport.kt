@@ -1,11 +1,11 @@
 package com.rokpolar.otter.sidecar.transport
 
+import com.rokpolar.otter.sidecar.wifi.WifiFailure
 import java.io.InputStream
 import java.io.OutputStream
 
 /**
- * Strategy contract for tablet-side transports (AOA USB pipes, ADB loopback TCP, and Wi-Fi from
- * W2). What happens after a session ends is decided per request by `ConnectionPolicy`.
+ * Strategy contract for tablet-side transports (AOA USB pipes, ADB loopback TCP, and Wi-Fi). What happens after a session ends is decided per request by `ConnectionPolicy`.
  */
 interface ClientTransport {
     /**
@@ -19,4 +19,8 @@ interface ClientTransport {
 
     /** Waits briefly for any internal accept thread to terminate. */
     fun awaitStopped(): Boolean
+
+    /** Why the last [start] returned false, when the transport knows (Wi-Fi auth errors). */
+    val openFailure: WifiFailure?
+        get() = null
 }

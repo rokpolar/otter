@@ -197,7 +197,7 @@ final class ByteStreamTests: XCTestCase {
     }
 }
 
-final class ConnectionSettingsTests: XCTestCase {
+final class WifiSettingsTests: XCTestCase {
     private func defaults() -> UserDefaults {
         let name = "otter-tests-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
@@ -205,28 +205,36 @@ final class ConnectionSettingsTests: XCTestCase {
         return defaults
     }
 
-    /// Settings from 1.2.0 have none of the new keys and must keep the USB link.
-    func testLegacySettingsKeepUsb() {
+    /// Settings from 1.2.0 have none of the new keys: sharing stays off, USB video is untouched.
+    func testLegacySettingsKeepUsbAndSharingOff() {
         let legacy = defaults()
         legacy.set("aoa", forKey: "transportMode")
-        legacy.set("fit1920", forKey: "macResolution")
-        XCTAssertEqual(ConnectionSettings.load(from: legacy), ConnectionSettings(link: .usb, wifiAutoConnect: false))
+        legacy.set("p1280", forKey: "macResolution")
+        XCTAssertEqual(WifiSettings.load(from: legacy), WifiSettings(sharingEnabled: false))
+        XCTAssertEqual(AppState.loadVideo(for: .aoa, from: legacy).0, .p1280)
+        XCTAssertEqual(AppState.loadVideo(for: .wifi, from: legacy).0, .fit1920)
     }
 
-    func testUnknownLinkFallsBackToUsb() {
+    func testRoundTripAndSeparateWifiVideo() {
         let stored = defaults()
-        stored.set("bluetooth", forKey: ConnectionSettings.Keys.link)
-        XCTAssertEqual(ConnectionSettings.load(from: stored).link, .usb)
+        WifiSettings(sharingEnabled: true).save(to: stored)
+        XCTAssertEqual(WifiSettings.load(from: stored), WifiSettings(sharingEnabled: true))
+        let (resolution, fps, bitrate) = AppState.loadVideo(for: .wifi, from: stored)
+        XCTAssertEqual(resolution, .fit1920)
+        XCTAssertEqual(fps, .fps30)
+        XCTAssertEqual(bitrate, .mbps8)
+        stored.set("fps60", forKey: WifiSettings.Keys.fps)
+        XCTAssertEqual(AppState.loadVideo(for: .wifi, from: stored).1, .fps60)
+        XCTAssertEqual(AppState.loadVideo(for: .adb, from: stored).1, .followTablet)
     }
 
-    func testRoundTripAndWifiVideoDefaults() {
-        let stored = defaults()
-        ConnectionSettings(link: .wifi, wifiAutoConnect: true).save(to: stored)
-        XCTAssertEqual(ConnectionSettings.load(from: stored), ConnectionSettings(link: .wifi, wifiAutoConnect: true))
-        let video = ConnectionSettings.wifiVideo
-        XCTAssertEqual(video.resolution, .fit1920)
-        XCTAssertEqual(video.fps, .fps30)
-        XCTAssertEqual(video.bitrate, .mbps8)
+    func testOnlyWifiHasAWriteDeadline() {
+        XCTAssertEqual(TransportMode.wifi.writeProgressTimeout, 2)
+        XCTAssertNil(TransportMode.adb.writeProgressTimeout)
+        XCTAssertNil(TransportMode.aoa.writeProgressTimeout)
+        XCTAssertFalse(TransportMode.wifi.isUSB)
+        XCTAssertTrue(TransportMode(rawValue: "wifi") == .wifi)
+        XCTAssertTrue(TransportMode.wifi.makeTransport(wifi: nil) is IdleTransport)
     }
 }
 

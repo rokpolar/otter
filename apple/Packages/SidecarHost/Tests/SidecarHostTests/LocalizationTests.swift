@@ -61,7 +61,9 @@ final class LocalizationTests: XCTestCase {
     func testEveryLanguageHasTablesAndThePermissionText() throws {
         for language in Self.languages {
             _ = try table(language, "Localizable")
-            XCTAssertNotNil(try table(language, "InfoPlist")["NSScreenCaptureUsageDescription"], language)
+            let permissions = try table(language, "InfoPlist")
+            XCTAssertNotNil(permissions["NSScreenCaptureUsageDescription"], language)
+            XCTAssertNotNil(permissions["NSLocalNetworkUsageDescription"], language)
         }
     }
 }

@@ -17,7 +17,7 @@ import javax.net.ssl.X509ExtendedTrustManager
  * handshake, so no invitation token or credential is ever sent to the wrong host.
  *
  * Extends [X509ExtendedTrustManager] so the platform does not wrap it with its own endpoint
- * identification. Not wired into a session yet (W0b).
+ * identification. [WifiClient] uses it for every connection.
  */
 class SpkiPinTrustManager(pin: ByteArray) : X509ExtendedTrustManager() {
     private val pin = pin.copyOf().also { require(it.size == 32) { "pin must be 32 bytes" } }
@@ -30,7 +30,7 @@ class SpkiPinTrustManager(pin: ByteArray) : X509ExtendedTrustManager() {
             } catch (e: WifiContract.ContractException) {
                 throw CertificateException("unreadable certificate", e)
             }
-        if (!MessageDigest.isEqual(actual, pin)) throw CertificateException("host pin mismatch")
+        if (!MessageDigest.isEqual(actual, pin)) throw PinMismatchException()
     }
 
     override fun checkServerTrusted(
@@ -74,3 +74,6 @@ class SpkiPinTrustManager(pin: ByteArray) : X509ExtendedTrustManager() {
             socket.apply { enabledProtocols = arrayOf("TLSv1.3") }
     }
 }
+
+/** The host presented a different key than the pinned one: never retried automatically. */
+class PinMismatchException : CertificateException("host pin mismatch")

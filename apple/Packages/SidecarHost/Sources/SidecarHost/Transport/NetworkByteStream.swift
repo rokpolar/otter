@@ -120,6 +120,14 @@ final class NetworkByteStream: ByteStream {
         return count
     }
 
+    /// Waits until the stack has taken every queued byte, so a final message (an auth `error`)
+    /// is sent before `close()` cancels the connection.
+    func flush(deadline: TimeInterval?) throws {
+        condition.lock()
+        defer { condition.unlock() }
+        try waitLocked(deadline: deadline, isCancelled: { false }) { unconfirmed == 0 }
+    }
+
     func close() {
         condition.lock()
         if case .closed = state {
