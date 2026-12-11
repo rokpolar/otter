@@ -107,6 +107,8 @@ class WindowsStringsTests(unittest.TestCase):
             for path in self.WINDOWS.rglob("*")
             if path.suffix in (".xaml", ".cs")
             and path.parent.name != "Strings"
+            # Test fixtures may contain localized text and paths.
+            and path.relative_to(self.WINDOWS).parts[0] != "tests"
             and not {"bin", "obj"} & set(path.parts)
         ]
         used = set()
