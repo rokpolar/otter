@@ -1,0 +1,81 @@
+name: Windows packaged QA
+on:
+  workflow_dispatch:
+  push:
+    branches: ['**']
+    paths:
+      - '.github/workflows/windows-packaged-qa.yml'
+      - '.github/workflows/windows.yml'
+      - 'windows/**'
+      - 'sidecar_host/**'
+permissions:
+  contents: read
+jobs:
+  package:
+    uses: ./.github/workflows/windows.yml
+    with:
+      package: true
+  packaged-ui:
+    needs: package
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: Otter-win-x64
+          path: release
+      - name: Record the test environment
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force evidence | Out-Null
+          Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,BuildNumber | ConvertTo-Json > evidence/os.json
+          Get-MpComputerStatus | Select-Object SmartAppControlState | ConvertTo-Json > evidence/sac.json
+          Get-AuthenticodeSignature release/Otter.exe | Select-Object Status | ConvertTo-Json > evidence/signature.json
+      - name: Build the separate UI test driver
+        shell: pwsh
+        run: |
+          dotnet build windows/tests/Otter.Packaged.Qa -c Release
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item -LiteralPath release/SidecarRuntime -Destination windows/tests/Otter.Packaged.Qa/bin/Release/net8.0-windows/SidecarRuntime -Recurse
+      - name: English packaged application
+        id: english
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          Set-WinUILanguageOverride -Language en-US
+          $python = (Get-Command python.exe).Source
+          & windows/tests/Otter.Packaged.Qa/bin/Release/net8.0-windows/Otter.Packaged.Qa.exe (Resolve-Path release).Path (Resolve-Path evidence).Path en $python
+          exit $LASTEXITCODE
+      - name: Korean production window from packaged assemblies
+        id: korean
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $python = (Get-Command python.exe).Source
+          & windows/tests/Otter.Packaged.Qa/bin/Release/net8.0-windows/Otter.Packaged.Qa.exe (Resolve-Path release).Path (Resolve-Path evidence).Path ko $python
+          exit $LASTEXITCODE
+      - name: Record process cleanup
+        if: always()
+        shell: pwsh
+        run: |
+          Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'Otter.exe' -or $_.CommandLine -like '*SidecarRuntime*sidecar_launcher.py*' } | Select-Object Name,ProcessId,ParentProcessId | ConvertTo-Json > evidence/remaining-processes.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Otter-packaged-ui-evidence
+          path: evidence/
+      - name: Check the test outcomes
+        if: always()
+        shell: pwsh
+        env:
+          ENGLISH: ${{ steps.english.outcome }}
+          KOREAN: ${{ steps.korean.outcome }}
+        run: |
+          if ($env:ENGLISH -ne 'success' -or $env:KOREAN -ne 'success') { throw 'Some packaged UI checks failed. Inspect the evidence artifact.' }
