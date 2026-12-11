@@ -76,6 +76,8 @@ struct CapsMessage {
         static let pressure = Flags(rawValue: 1 << 2)
         static let tilt = Flags(rawValue: 1 << 3)
         static let gestures = Flags(rawValue: 1 << 4)
+        /// USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md). Reserved; not advertised yet.
+        static let wifiPairing = Flags(rawValue: 1 << 5)
     }
 
     static let macOS: UInt8 = 1

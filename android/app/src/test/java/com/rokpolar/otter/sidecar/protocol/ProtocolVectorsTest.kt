@@ -107,6 +107,7 @@ class ProtocolVectorsTest {
                     want.getBoolean("pressure"),
                     want.getBoolean("tilt"),
                     want.getBoolean("gestures"),
+                    want.optBoolean("wifiPairing"),
                 )
             assertEquals(name, expected, parsed)
         }

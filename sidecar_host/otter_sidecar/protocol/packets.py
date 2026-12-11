@@ -28,6 +28,7 @@ class CapsFlag(IntFlag):
     PRESSURE = 1 << 2
     TILT = 1 << 3
     GESTURES = 1 << 4
+    WIFI_PAIRING = 1 << 5  # USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md)
 
 
 class HostOs(IntEnum):
@@ -76,6 +77,7 @@ CAPS_INPUT = CapsFlag.INPUT
 CAPS_PRESSURE = CapsFlag.PRESSURE
 CAPS_TILT = CapsFlag.TILT
 CAPS_GESTURES = CapsFlag.GESTURES
+CAPS_WIFI_PAIRING = CapsFlag.WIFI_PAIRING
 SCROLL, SECONDARY_CLICK = GestureKind.SCROLL, GestureKind.SECONDARY_CLICK
 BEGAN, CHANGED, ENDED, MOMENTUM, MOMENTUM_END = (
     GesturePhase.BEGAN,

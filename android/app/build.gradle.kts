@@ -77,6 +77,11 @@ android {
             val vectors = rootProject.file("../protocol/vectors/v1.json")
             it.inputs.file(vectors)
             it.systemProperty("otter.vectors", vectors.path)
+            val wifiVectors = rootProject.file("../protocol/vectors/wifi_v1.json")
+            it.inputs.file(wifiVectors)
+            it.systemProperty("otter.wifiVectors", wifiVectors.path)
+            // Opt-in Android(JVM)-to-Python TLS interop check: OTTER_WIFI_INTEROP=1 ./gradlew test
+            it.environment("OTTER_WIFI_INTEROP", System.getenv("OTTER_WIFI_INTEROP") ?: "")
         }
     }
 }

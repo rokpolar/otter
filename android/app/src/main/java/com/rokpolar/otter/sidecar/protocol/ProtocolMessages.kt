@@ -114,6 +114,8 @@ data class HostCaps(
     val tilt: Boolean,
     /** The host turns GESTURE packets into scrolling and secondary clicks. */
     val gestures: Boolean = false,
+    /** The host offers USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md). Not acted on yet. */
+    val wifiPairing: Boolean = false,
 ) {
     /** The CAPS body this was parsed from; parse(body()) gives back an equal value. */
     fun body(): ByteArray {
@@ -125,7 +127,10 @@ data class HostCaps(
                 HostOs.UNKNOWN -> 0
             }
         val flags =
-            listOf(extended, input, pressure, tilt, gestures).foldIndexed(0) { bit, acc, on ->
+            listOf(extended, input, pressure, tilt, gestures, wifiPairing).foldIndexed(0) {
+                bit,
+                acc,
+                on ->
                 if (on) acc or (1 shl bit) else acc
             }
         return ByteBuffer.allocate(7)
@@ -156,6 +161,7 @@ data class HostCaps(
                 flags and 4 != 0,
                 flags and 8 != 0,
                 flags and 16 != 0,
+                flags and 32 != 0,
             )
         }
     }
