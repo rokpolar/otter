@@ -37,9 +37,12 @@ W3에서 QR 페어링, USB 보조 페어링(CAPS bit 5, 0x15–0x17), mDNS(`_ott
 ```
 태블릿                                  호스트
 TCP 연결 ───────────────────────────────▶ (선택한 사설망 인터페이스에서만 수신)
-TLS 1.3 핸드셰이크. 태블릿은 SPKI 핀 하나만 신뢰
+TLS 1.3 핸드셰이크. 저장된 핀 또는 초대 핀 검증, 최초 숫자 페어링은 아래 규칙 적용
 프리페이스 8바이트 ◀────────────────────▶ 프리페이스 8바이트   (양쪽이 동시에 보냄)
-pair_request ──────────▶                  (페어링일 때만)
+pair_request ──────────▶                  (QR·문자열 초대)
+또는 pin_pair_start ───▶                  (숫자 페어링)
+                 ◀────────── challenge
+pin_pair_request ──────▶                  (숫자 페어링만)
                  ◀────────── pair_pending → (사용자 승인) → pair_accepted 또는 error
 connect_request ───────▶
                  ◀────────── challenge
@@ -57,13 +60,13 @@ HELLO(USB v1) ─────────▶  이후 CAPS·CONFIG·FRAME·TOUCH�
 | --- | --- |
 | 버전 | TLS 1.3만. 1.2 이하로 내려가지 않습니다. |
 | 0-RTT | 쓰지 않습니다. 호스트는 세션 티켓을 발급하지 않고(Python `num_tickets = 0`), 재개된 연결도 매번 앱 수준 인증을 다시 합니다. |
-| 서버 인증 | 태블릿은 리프 인증서 DER의 SubjectPublicKeyInfo에 대한 SHA-256 하나(핀)만 신뢰합니다. 체인, 발급자, 이름, 유효 기간, 확장은 보지 않습니다. 핀이 다르면 핸드셰이크가 실패하므로 토큰이나 자격 증명이 전송되지 않습니다. |
+| 서버 인증 | QR·문자열 초대와 재연결에서 태블릿은 리프 인증서 DER의 SubjectPublicKeyInfo에 대한 SHA-256 하나(핀)만 신뢰합니다. 체인, 발급자, 이름, 유효 기간, 확장은 보지 않습니다. 핀이 다르면 핸드셰이크가 실패하므로 토큰이나 자격 증명이 전송되지 않습니다. |
 | 클라이언트 인증서 | 쓰지 않습니다. Python `ssl`은 CA 없이 클라이언트 인증서를 요청할 수 없어 HMAC 증명을 씁니다. |
 | SNI·ALPN | 보내지 않습니다. 대신 프리페이스의 magic이 프로토콜을 구분합니다. |
 | 호스트 키 | 설치마다 ECDSA P-256 키 하나. 첫 Wi-Fi 활성화 때 만들고 내보내지 않습니다. 바이너리에 공용 키를 넣지 않습니다. |
 | 인증서 | 자체 서명 X.509 v3, 주체·발급자 `CN=Otter Host`, 16바이트 양수 난수 일련번호, `ecdsa-with-SHA256`, `notBefore` = 생성 1일 전, `notAfter` = 10년 뒤(UTCTime). 확장은 필요 없습니다. |
 | 갱신 | 같은 키로 언제든 다시 발급할 수 있습니다. 핀이 그대로라 재페어링이 필요 없습니다. 호스트는 시작할 때 만료까지 365일 미만이면 다시 발급합니다. |
-| 키 교체 | 신원 초기화나 키 저장소 손실로 키가 바뀌면 핀이 달라집니다. 저장된 모든 태블릿이 연결을 거부하고 명시적인 재페어링을 요구합니다. 새 핀을 자동으로 믿지 않습니다(TOFU 없음). |
+| 키 교체 | 신원 초기화나 키 저장소 손실로 키가 바뀌면 핀이 달라집니다. 저장된 모든 태블릿이 연결을 거부하고 명시적인 재페어링을 요구합니다. 저장된 핀을 자동으로 바꾸지 않습니다. |
 
 ## 프리페이스(8바이트)
 
@@ -118,6 +121,8 @@ u8  json[length]
 
 | type | 방향 | 필드 |
 | --- | --- | --- |
+| `pin_pair_start` | 태블릿 → 호스트 | `peer_id: id16` |
+| `pin_pair_request` | 태블릿 → 호스트 | `label: label`, `mac: key32`, `peer_id: id16`, `secret: key32` |
 | `pair_request` | 태블릿 → 호스트 | `invitation_id: id16`, `token: key32`, `peer_id: id16`, `secret: key32`, `label: label`(태블릿 이름) |
 | `pair_pending` | 호스트 → 태블릿 | 없음. 초대를 이 요청에 예약했고 사용자 승인을 기다립니다. |
 | `pair_accepted` | 호스트 → 태블릿 | 없음. 자격 증명을 영구 저장한 **뒤에만** 보냅니다. |
@@ -129,6 +134,25 @@ u8  json[length]
 
 예: `{"peer_id":"EBESExQVFhcYGRobHB0eHw","type":"connect_request","v":1}`
 
+### 같은 네트워크의 여섯 자리 페어링
+
+호스트는 120초짜리 초대를 만들 때마다 기존 QR·`otter-pair:` 토큰과 별개로 CSPRNG로 0–999999 중 하나를 균등하게 뽑습니다. 앞의 0도 포함한 ASCII 여섯 자리입니다. 화면에서는 `004 291`처럼 표시합니다. 로컬 UI 전용 IPC 필드는 `wifi.pin_code`입니다. 탐색 패킷, 네트워크 메시지, QR, 로그, 진단에는 숫자를 넣지 않습니다. OTWF 기능 비트나 기존 초대 형식은 바뀌지 않습니다. 구버전에는 QR·문자열 또는 USB를 사용합니다.
+
+1. 태블릿은 선택한 컴퓨터에 TLS 1.3으로 접속해 리프 SPKI의 SHA-256을 관찰합니다. OTDC·mDNS에서 받은 `hostHint`가 있으면 앞 8바이트가 다를 때 핸드셰이크에서 바로 거부합니다. 수동 주소로 힌트 없이 시작할 수도 있습니다. 재시도부터는 최초 관찰한 전체 32바이트 핀을 검증합니다.
+2. 프리페이스 뒤 `pin_pair_start`를 보내면 호스트는 사용 가능한 초대와 예약자를 확인합니다. 닫혔으면 `expired_invitation`, 다른 기기에 예약됐으면 `busy`를 보냅니다. 열려 있으면 해당 초대에 한정된 새 `challenge`를 발급합니다. 시작만으로 예약되지 않습니다.
+3. 태블릿은 새 자격 증명을 보류 상태로 저장하고 같은 연결에서 같은 `peer_id`로 `pin_pair_request`를 보냅니다. 아래 식은 디코딩한 원본 바이트를 이어 붙입니다. 도메인 끝에는 NUL 하나가 들어갑니다.
+
+```
+salt = ASCII("otter-wifi-pin-v1") || 0x00 || u16_le(1)
+       || spki_sha256[32] || peer_id[16] || session_id[16] || nonce[32]
+mac  = PBKDF2-HMAC-SHA256(ASCII(code), salt[116], iterations=100000, dklen=32)
+```
+
+4. 호스트는 자신의 SPKI 해시로 계산해 상수 시간 비교를 합니다. 불일치마다 초대별 실패 횟수를 올리고 `invalid_token`을 반환합니다. 다섯 번째면 즉시 QR·문자열을 포함한 초대 전체를 취소합니다. 이전 초대의 응답은 새 초대에 영향을 주지 않습니다.
+5. 성공하면 QR과 같은 원자적 예약, `pair_pending`, 사용자 승인, 저장, `pair_accepted` 순서입니다. 같은 ID와 secret의 재시도만 같은 예약을 사용합니다. 응답을 잃으면 보류 자격 증명으로 복구합니다. 재연결에는 별도의 새 challenge와 기존 HMAC을 씁니다.
+
+**보안 한계.** 관찰한 SPKI와 실제 호스트 키가 다르면 증명을 그대로 중계해도 실제 호스트에서 실패합니다. 최초 숫자 페어링에서 탐색 힌트는 인증된 정보가 아니며 호스트는 숫자를 안다는 별도 증명을 보내지 않습니다. 악성 호스트가 자기 힌트를 광고하고 거짓 승인을 보내거나 받은 증명으로 숫자를 오프라인에서 추측할 수 있습니다. 다섯 번 제한은 실제 호스트의 온라인 검증에 적용됩니다. 신뢰하는 LAN에서만 사용하고 호스트 신원 확인이 필요하면 컴퓨터 화면의 QR이나 USB로 등록하세요.
+
 ### 오류 코드
 
 `error`를 보낸 쪽은 TLS close_notify 뒤 연결을 닫습니다. 받은 쪽은 어떤 `error`도 세션 종료로 처리합니다.
@@ -138,7 +162,7 @@ u8  json[length]
 | `busy` | 이미 다른 태블릿이 화면을 쓰고 있거나, 초대가 다른 요청에 예약됨 | 알리고 `retry_after_ms`가 있으면 그 뒤 재시도 |
 | `incompatible_version` | 네트워크 버전이 다름 | 업데이트 안내, 재시도 안 함 |
 | `revoked` | 모르는 `peer_id`이거나 철회됨. 페어링이 커밋되지 않은 경우도 포함 | 저장된 신뢰 삭제, 재페어링 안내 |
-| `invalid_token` | 초대 토큰 불일치 | 재시도 안 함 |
+| `invalid_token` | 초대 토큰 또는 숫자 증명 불일치 | 자동 재시도 안 함 |
 | `expired_invitation` | 모르거나 만료·소비된 초대 | 새 초대 안내 |
 | `invalid_proof` | HMAC 불일치 | 자동 재시도 중단, 재페어링 안내 |
 | `protocol_error` | 형식·상태 위반 | 재시도 안 함 |
@@ -150,7 +174,8 @@ u8  json[length]
 | 상태 | 받을 수 있는 것 | 처리 | 제한 시간 |
 | --- | --- | --- | --- |
 | 프리페이스 대기 | 8바이트 | 위 규칙 | TLS 후 10초 |
-| 첫 메시지 대기 | `pair_request`, `connect_request` | 그 밖은 `protocol_error` | 10초 |
+| 숫자 증명 대기 | `pin_pair_request` | 시작 때와 ID가 다르면 `protocol_error`. 초대 교체·만료 시 `expired_invitation` | 10초 |
+| 첫 메시지 대기 | `pin_pair_start`, `pair_request`, `connect_request` | 그 밖은 `protocol_error` | 10초 |
 | 승인 대기 | 없음(태블릿이 보내면 `protocol_error`) | 초대 ID가 없거나 만료·소비 → `expired_invitation`, 토큰 불일치(상수 시간 비교) → `invalid_token`, 다른 `peer_id`가 예약 중 → `busy`, 같은 `peer_id`·`secret` 재요청 → 다시 `pair_pending`. 승인 → 저장 → `pair_accepted`. 거절·시간 초과 → `rejected` | 초대 만료까지(최대 120초) |
 | 페어링 후 | `connect_request` | 같은 연결에서 바로 재연결 인증으로 넘어감 | 10초 |
 | 증명 대기 | `proof` | 상수 시간 비교. 실패 → `invalid_proof`. 성공하면 철회·공유 상태를 다시 확인하고, 화면 슬롯이 차 있으면 `busy`, 아니면 슬롯을 잡고 `session_ready` | 10초 |
@@ -163,7 +188,7 @@ u8  json[length]
 ## 재연결 증명(HMAC-SHA-256)
 
 ```
-key        = secret (32바이트, pair_request 또는 USB 프로비저닝에서 정한 값)
+key        = secret (32바이트, pair_request, pin_pair_request 또는 USB 프로비저닝에서 정한 값)
 transcript = "otter-wifi-proof-v1" 0x00   (20바이트)
              u16 version = 1               (01 00)
              pin         (32바이트, 호스트 SPKI SHA-256)
@@ -204,7 +229,7 @@ port는 1–65535, 앞자리 0은 안 됩니다. 호스트 이름은 받지 않�
 
 ## UDP 발견
 
-발견 결과는 힌트일 뿐입니다. 신원은 언제나 TLS 핀으로 확인합니다.
+발견 결과는 힌트일 뿐입니다. 재연결에는 저장된 TLS 핀 전체를 검증합니다.
 
 ```
 u8[4] magic = "OTDC"
@@ -304,6 +329,7 @@ python3 protocol/vectors/generate.py        # v1.json (CAPS bit 5 포함)
 | `preface` | 정규형, 기능 비트 마스킹, 버전 불일치, Otter가 아닌 상대(HELLO, HTTP) |
 | `frames` | 붙어 온 두 메시지, 길이 0·16 KiB+1 거부, 정확히 16 KiB, 잘린 본문, HELLO 패킷 |
 | `messages` | 모든 메시지 정규형과 오류 코드, 중복 키(이스케이프 포함), BOM, 잘못된·overlong UTF-8, 짝 없는 서로게이트, 소수·지수·음수·앞자리 0·2^53, 패딩·표준 알파벳·비정규 base64url, 길이 오류, label 경계 |
+| `pinProofs` | 여섯 자리 숫자, 116바이트 salt와 PBKDF2 결과 3개 |
 | `proofs` | transcript 바이트와 MAC 3개, 필드 하나씩 바꾼 불일치 6개 |
 | `spkiPin` | 고정 테스트 인증서(개인 키 폐기), SPKI DER, 핀 |
 | `invitations` | 정규형, 공백 제거, 시계 차이 경계, 접두사·패딩·크기·중복 키·필드 오류, 엔드포인트 문법 |

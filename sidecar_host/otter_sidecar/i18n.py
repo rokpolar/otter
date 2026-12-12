@@ -10,6 +10,7 @@ KO = {
     "Wi-Fi sharing": "Wi-Fi 공유",
     "Use Wi-Fi for video": "Wi-Fi로 화면 연결",
     "Automatic interfaces": "인터페이스 자동 선택",
+    "Enter these six digits on the tablet on the same network.": "같은 네트워크에 연결된 태블릿에 아래 여섯 자리를 입력하세요.",
     "Create pairing code": "페어링 코드 만들기",
     "Copy code": "코드 복사",
     "Cancel pairing": "페어링 취소",

@@ -56,7 +56,14 @@
     <string name="wifi_method_usb">USB 케이블</string>
     <string name="wifi_method_wifi">Wi-Fi</string>
     <string name="wifi_pair_heading">컴퓨터 페어링</string>
-    <string name="wifi_pair_help">컴퓨터에서 Wi-Fi 공유를 켜고 태블릿 페어링을 고르세요. 표시된 QR 코드를 스캔하거나, 페어링 코드를 복사해 여기에 붙여 넣으세요.</string>
+    <string name="wifi_pair_help">컴퓨터에서 Wi-Fi 공유를 켜고 태블릿 페어링을 선택하세요. 신뢰하는 같은 네트워크에서 컴퓨터에 표시된 숫자 여섯 자리를 입력하세요.</string>
+    <string name="wifi_pin_hint">숫자 6자리</string>
+    <string name="wifi_pin_address">주소 입력 (선택) · #123 또는 IP</string>
+    <string name="wifi_pin_ready">%1$s · %2$s · 페어링 가능</string>
+    <string name="wifi_pin_host">%1$s · %2$s</string>
+    <string name="wifi_pin_search">컴퓨터를 찾고 있어요…</string>
+    <string name="wifi_pin_missing">컴퓨터를 찾지 못했어요. #123 또는 IP 주소를 입력하거나 QR 코드를 스캔하세요.</string>
+    <string name="wifi_pin_choose">코드를 표시한 컴퓨터를 선택하세요.</string>
     <string name="wifi_pair_hint">otter-pair:…</string>
     <string name="wifi_paste">붙여넣기</string>
     <string name="wifi_pair">페어링</string>
@@ -84,7 +91,7 @@
     <string name="wifi_error_rate">시도가 너무 많아요. 잠시 후 다시 시도해요…</string>
     <string name="wifi_error_unreachable">컴퓨터에 연결할 수 없어요. 두 기기가 같은 네트워크에 있고 Wi-Fi 공유가 켜져 있는지 확인하세요. 다시 시도하는 중…</string>
     <string name="wifi_error_rejected">컴퓨터에서 이 태블릿을 거절했어요.</string>
-    <string name="wifi_error_token">페어링 코드가 맞지 않아요. 컴퓨터에서 다시 복사하세요.</string>
+    <string name="wifi_error_token">코드가 맞지 않아요. 5번 틀리면 초대가 취소돼요.</string>
     <string name="wifi_error_expired">이미 사용했거나 만료된 페어링 코드예요. 컴퓨터에서 새 코드를 만드세요.</string>
     <string name="wifi_error_unreachable_pairing">컴퓨터에 연결할 수 없어요. 두 기기가 같은 네트워크에 있고 Wi-Fi 공유가 켜져 있는지 확인한 뒤 다시 페어링하세요.</string>
     <string name="wifi_scan_qr">QR 코드 스캔</string>

@@ -16,7 +16,7 @@ analytics, advertising or crash-reporting SDK.
 | Settings (resolution, frame rate, quality, input mode, the last connection's feature summary) | Stay on the device where you set them | Until you uninstall the app or clear its data. Excluded from cloud backup and device transfer |
 | Connection log (last 200 connection events) | Stays on the tablet, in memory only | Until the app closes. Shared only if you tap **Share diagnostics** and choose an app to send it with |
 
-**Local Wi-Fi.** While sharing is on, the host listens locally and advertises its name, port, pairing availability and a public key hint. Nearby devices can see discovery traffic. Android uses network access for discovery and connections and the camera for optional QR scanning. Treat the two-minute invitation as private. Copying it may leave it in clipboard history.
+**Local Wi-Fi.** While sharing is on, the host listens locally and advertises its name, port, pairing availability and a public key hint. Nearby devices can see discovery traffic. Android uses network access for discovery and connections and the camera for optional QR scanning. Use six-digit pairing only on a trusted LAN. The tablet sends a proof derived from the digits. Keep the digits and two-minute invitation private. Copying it may leave it in clipboard history.
 
 The host keeps its identity and tablet trust records in macOS Keychain, Windows user DPAPI storage or Ubuntu Secret Service. If the desktop keyring is unavailable Ubuntu shows a session-only warning. Android protects pairing secrets with Keystore. Revoke a tablet on the host to end access and forget the host on the tablet to remove its local copy. Turning off sharing stops listening and retains saved trust.
 
@@ -49,7 +49,7 @@ Otter는 Android 태블릿이나 스마트폰을 컴퓨터의 USB 또는 Wi-Fi �
 | 설정(해상도·프레임률·화질·입력 방식, 마지막 연결의 지원 기능 요약) | 설정한 기기 안에만 | 앱 삭제나 데이터 삭제 전까지. 클라우드 백업·기기 이전에서 제외 |
 | 연결 기록(최근 연결 이벤트 200개) | 태블릿 메모리에만 | 앱이 종료될 때까지. **진단 정보 공유**를 누르고 보낼 앱을 직접 고른 경우에만 공유 |
 
-**로컬 Wi-Fi.** 공유 중 호스트는 로컬 연결을 받고 이름·포트·페어링 가능 여부·공개 키 힌트를 알립니다. 같은 망의 기기가 탐색 정보를 볼 수 있습니다. Android는 탐색과 연결에 네트워크 권한을, 선택적 QR 스캔에 카메라를 씁니다. 2분짜리 초대는 비공개로 다루세요. 복사하면 클립보드 기록에 남을 수 있습니다.
+**로컬 Wi-Fi.** 공유 중 호스트는 로컬 연결을 받고 이름·포트·페어링 가능 여부·공개 키 힌트를 알립니다. 같은 망의 기기가 탐색 정보를 볼 수 있습니다. Android는 탐색과 연결에 네트워크 권한을, 선택적 QR 스캔에 카메라를 씁니다. 여섯 자리 페어링은 신뢰하는 망에서만 쓰세요. 태블릿은 숫자에서 계산한 증명을 전송합니다. 여섯 자리 숫자와 2분짜리 초대는 비공개로 다루세요. 복사하면 클립보드 기록에 남을 수 있습니다.
 
 호스트 키와 신뢰 정보는 macOS 키체인, Windows 사용자별 DPAPI 저장소 또는 Ubuntu Secret Service에 보관합니다. Ubuntu에서 키 모음을 쓸 수 없으면 세션 한정 안내가 표시됩니다. Android는 Keystore로 비밀을 보호합니다. 호스트에서 태블릿 등록을 취소하면 접근이 중단됩니다. 태블릿의 사본은 호스트 삭제로 지웁니다. 공유를 끄면 수신이 중단되고 저장한 신뢰 정보는 유지됩니다.
 

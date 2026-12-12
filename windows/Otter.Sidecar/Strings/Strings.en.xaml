@@ -56,6 +56,7 @@
     <sys:String x:Key="Str.WifiMode">Use Wi-Fi for video</sys:String>
     <sys:String x:Key="Str.Sharing">Wi-Fi sharing</sys:String>
     <sys:String x:Key="Str.AutoNic">Automatic interfaces</sys:String>
+    <sys:String x:Key="Str.PinHint">Enter these six digits on the tablet on the same network.</sys:String>
     <sys:String x:Key="Str.Invite">Create pairing code</sys:String>
     <sys:String x:Key="Str.CopyCode">Copy code</sys:String>
     <sys:String x:Key="Str.CancelCode">Cancel pairing</sys:String>

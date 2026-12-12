@@ -150,6 +150,15 @@ final class WifiVectorsTests: XCTestCase {
         }
     }
 
+    func testPinProofs() throws {
+        for item in cases("pinProofs") {
+            let proof = try W.pinMAC(code: item["code"] as! String, pin: b64(item["pin"]),
+                                     peerID: b64(item["peerId"]), sessionID: b64(item["sessionId"]),
+                                     nonce: b64(item["nonce"]))
+            XCTAssertEqual(proof, b64(item["mac"]))
+        }
+    }
+
     func testProofs() throws {
         func verify(_ test: [String: Any], mac: Data) throws -> Bool {
             try W.verifyProof(secret: b64(test["secret"]), pin: b64(test["pin"]), peerID: b64(test["peerId"]),

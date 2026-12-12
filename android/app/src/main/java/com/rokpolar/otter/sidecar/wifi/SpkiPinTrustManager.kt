@@ -19,8 +19,17 @@ import javax.net.ssl.X509ExtendedTrustManager
  * Extends [X509ExtendedTrustManager] so the platform does not wrap it with its own endpoint
  * identification. [WifiClient] uses it for every connection.
  */
-class SpkiPinTrustManager(pin: ByteArray) : X509ExtendedTrustManager() {
-    private val pin = pin.copyOf().also { require(it.size == 32) { "pin must be 32 bytes" } }
+class SpkiPinTrustManager private constructor(
+    private val pin: ByteArray?,
+    private val hint: ByteArray?,
+) : X509ExtendedTrustManager() {
+    constructor(pin: ByteArray) : this(pin.copyOf().also { require(it.size == 32) }, null)
+
+    @Volatile internal var observedPin: ByteArray? = null
+        private set
+
+    internal fun context(): SSLContext =
+        SSLContext.getInstance("TLSv1.3").apply { init(null, arrayOf(this@SpkiPinTrustManager), null) }
 
     override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
         val leaf = chain?.firstOrNull() ?: throw CertificateException("empty certificate chain")
@@ -30,7 +39,9 @@ class SpkiPinTrustManager(pin: ByteArray) : X509ExtendedTrustManager() {
             } catch (e: WifiContract.ContractException) {
                 throw CertificateException("unreadable certificate", e)
             }
-        if (!MessageDigest.isEqual(actual, pin)) throw PinMismatchException()
+        if (pin != null && !MessageDigest.isEqual(actual, pin)) throw PinMismatchException()
+        if (hint != null && !MessageDigest.isEqual(actual.copyOf(8), hint)) throw PinMismatchException()
+        observedPin = actual
     }
 
     override fun checkServerTrusted(
@@ -64,10 +75,13 @@ class SpkiPinTrustManager(pin: ByteArray) : X509ExtendedTrustManager() {
 
     companion object {
         /** A TLS 1.3-only client context that trusts only [pin]. */
-        fun context(pin: ByteArray): SSLContext =
-            SSLContext.getInstance("TLSv1.3").apply {
-                init(null, arrayOf(SpkiPinTrustManager(pin)), null)
-            }
+        fun context(pin: ByteArray): SSLContext = SpkiPinTrustManager(pin).context()
+
+        // Only the initial six-digit flow can observe a previously unknown key.
+        internal fun observing(hint: ByteArray?): SpkiPinTrustManager {
+            require(hint == null || hint.size == 8)
+            return SpkiPinTrustManager(null, hint?.copyOf())
+        }
 
         /** Restricts a socket from [context] to TLS 1.3 before its handshake starts. */
         fun restrict(socket: SSLSocket): SSLSocket =

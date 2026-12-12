@@ -45,8 +45,16 @@ final class WifiJvmInteropTests: XCTestCase {
         emit("otdc \(udpPort) tcp \(port)")
         let text = try book.create(
             pin: identity.pin, endpoints: [try WifiContract.parseEndpoint("127.0.0.1:\(port)")], label: "Swift Host")
-        emit(#"{"invitation":"\#(text)"}"#)
+        let code = try XCTUnwrap(book.current()?.code)
+        emit(#"{"invitation":"\#(text)","pin_code":"\#(code)"}"#)
 
+        if ProcessInfo.processInfo.environment["OTTER_WIFI_LOCKOUT"] == "1" {
+            // Keep serving until the client has checked the spent QR and PIN too.
+            _ = readLine()
+            XCTAssertNil(book.current())
+            XCTAssertTrue(peers.tablets.isEmpty)
+            return
+        }
         let deadline = Date().addingTimeInterval(30)
         while book.current()?.pending == nil {
             guard Date() < deadline else { return XCTFail("no pairing request") }

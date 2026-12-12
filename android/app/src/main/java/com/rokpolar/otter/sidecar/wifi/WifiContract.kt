@@ -241,6 +241,11 @@ object WifiContract {
 
     val SCHEMAS: Map<String, Map<String, Field>> =
         mapOf(
+            "pin_pair_start" to mapOf("peer_id" to Field.Bytes(16)),
+            "pin_pair_request" to mapOf(
+                "peer_id" to Field.Bytes(16), "secret" to Field.Bytes(32),
+                "mac" to Field.Bytes(32), "label" to Field.Label,
+            ),
             "pair_request" to
                 mapOf(
                     "invitation_id" to Field.Bytes(16),
@@ -324,6 +329,18 @@ object WifiContract {
         }
         val version = byteArrayOf(NETWORK_VERSION.toByte(), (NETWORK_VERSION shr 8).toByte())
         return PROOF_DOMAIN + version + pin + peerId + sessionId + nonce
+    }
+
+    fun pinMac(code: String, pin: ByteArray, peerId: ByteArray, sessionId: ByteArray, nonce: ByteArray): ByteArray {
+        if (code.length != 6 || code.any { it !in '0'..'9' }) fail("invalid PIN format")
+        val fields = proofTranscript(pin, peerId, sessionId, nonce)
+        val salt = "otter-wifi-pin-v1\u0000".toByteArray() + fields.copyOfRange(PROOF_DOMAIN.size, fields.size)
+        val spec = javax.crypto.spec.PBEKeySpec(code.toCharArray(), salt, 100_000, 256)
+        return try {
+            javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        } finally {
+            spec.clearPassword()
+        }
     }
 
     fun proofMac(

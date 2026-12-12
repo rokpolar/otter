@@ -259,3 +259,35 @@ class AutoConnect {
         val shared = AutoConnect()
     }
 }
+
+/** UI-thread discovery state. A multihomed computer is one choice with several possible addresses. */
+class PairingTargets {
+    private val hosts = linkedMapOf<String, HostDiscovery.Computer>()
+    private val addresses = mutableMapOf<String, List<WifiContract.Endpoint>>()
+    var selected: String? = null
+    val rows get() = hosts.values.sortedByDescending { it.pairingOpen }
+    val choice get() = selected?.let(hosts::get) ?: hosts.values.singleOrNull { it.pairingOpen }
+
+    fun clear() {
+        hosts.clear()
+        addresses.clear()
+        selected = null
+    }
+
+    fun update(host: HostDiscovery.Computer): Boolean {
+        val previous = hosts[host.id]
+        if (previous == null && hosts.size >= 32) return false
+        val known = addresses[host.id].orEmpty()
+        val endpoints = (listOf(host.endpoint) + known).distinct().take(WifiContract.MAX_ENDPOINTS)
+        addresses[host.id] = endpoints
+        if (previous != null && previous.label == host.label && previous.pairingOpen == host.pairingOpen &&
+            host.endpoint in known) return false
+        hosts[host.id] = host
+        return true
+    }
+
+    fun matching(manual: List<WifiContract.Endpoint>) =
+        hosts.values.filter { host -> endpoints(host).any { it in manual } }
+
+    fun endpoints(host: HostDiscovery.Computer) = addresses.getValue(host.id)
+}

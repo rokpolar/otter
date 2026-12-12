@@ -178,6 +178,18 @@ def msg(type_, **fields):
     return {"v": 1, "type": type_} | fields
 
 
+def pin_proof(code):
+    salt = b"otter-wifi-pin-v1\0" + struct.pack("<H", 1) + HOST_PIN + PEER_ID + SESSION_ID + NONCE
+    assert len(salt) == 116
+    mac = hashlib.pbkdf2_hmac("sha256", code.encode("ascii"), salt, 100_000, dklen=32)
+    return dict(code=code, salt=salt.hex(), pin=b64(HOST_PIN), peerId=b64(PEER_ID),
+                sessionId=b64(SESSION_ID), nonce=b64(NONCE), mac=b64(mac))
+
+
+PIN_PROOFS = [pin_proof(code) for code in ("004291", "000000", "999999")]
+PIN_START = msg("pin_pair_start", peer_id=b64(PEER_ID))
+PIN_REQUEST = msg("pin_pair_request", peer_id=b64(PEER_ID), secret=b64(SECRET),
+                  label="Galaxy Tab S9", mac=PIN_PROOFS[0]["mac"])
 PAIR_REQUEST = msg("pair_request", invitation_id=b64(INVITATION_ID), token=b64(TOKEN),
                    peer_id=b64(PEER_ID), secret=b64(SECRET), label="Galaxy Tab S9")
 CONNECT_REQUEST = msg("connect_request", peer_id=b64(PEER_ID))
@@ -217,6 +229,8 @@ def raw_pair(label_json: str) -> bytes:
 
 LONG_LABEL = "가" * 21 + "a"  # 63 + 1 = 64 UTF-8 bytes
 MESSAGES = [
+    canonical_case("pin_pair_start", PIN_START),
+    canonical_case("pin_pair_request", PIN_REQUEST),
     canonical_case("pair_request", PAIR_REQUEST),
     canonical_case("pair_pending", msg("pair_pending")),
     canonical_case("pair_accepted", msg("pair_accepted")),
@@ -268,6 +282,8 @@ MESSAGES = [
     reject("missing type", b'{"v":1}'),
     reject("unknown type", canonical_json(msg("hello"))),
     reject("unknown field", canonical_json(msg("session_ready", extra="x"))),
+    reject("raw PIN forbidden", canonical_json(PIN_START | {"code": "004291"})),
+    reject("short PIN proof", canonical_json(PIN_REQUEST | {"mac": b64(bytes(31))})),
     reject("missing field", canonical_json(msg("challenge", nonce=b64(NONCE)))),
     reject("padded base64url", bad(peer_id=b64(PEER_ID) + "==")),
     reject("standard base64 alphabet", bad(peer_id=base64.b64encode(b"\xfb" * 16).decode()
@@ -638,6 +654,7 @@ vectors = {
     # protocol_error. "canonical" entries are exact sender output for the expect object.
     "messages": MESSAGES,
     # HMAC-SHA-256(secret, transcript). All binary fields are canonical base64url.
+    "pinProofs": PIN_PROOFS,
     "proofs": PROOFS,
     # Replace one field of proofs[0] with "value"; verification against proofs[0].mac must fail.
     "proofMismatches": PROOF_MISMATCHES,

@@ -130,6 +130,55 @@
                         android:textColor="@color/text_secondary"
                         android:textSize="14sp" />
 
+                    <RadioGroup
+                        android:id="@+id/nearby"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+
+                    <EditText
+                        android:id="@+id/pinAddress"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="@string/wifi_pin_address"
+                        android:inputType="textNoSuggestions"
+                        android:importantForAutofill="no"
+                        android:minHeight="48dp"
+                        android:textColor="@color/text_primary"
+                        android:textColorHint="@color/text_secondary"
+                        android:textSize="14sp" />
+
+                    <EditText
+                        android:id="@+id/pinInput"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:hint="@string/wifi_pin_hint"
+                        android:inputType="number"
+                        android:imeOptions="actionDone|flagNoPersonalizedLearning"
+                        android:importantForAutofill="no"
+                        android:saveEnabled="false"
+                        android:gravity="center"
+                        android:minHeight="60dp"
+                        android:textColor="@color/text_primary"
+                        android:textColorHint="@color/text_secondary"
+                        android:textSize="24sp" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/pinButton"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:text="@string/wifi_connect" />
+
+                    <TextView
+                        android:id="@+id/pairStatus"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:accessibilityLiveRegion="polite"
+                        android:textColor="@color/text_primary"
+                        android:textSize="14sp"
+                        android:visibility="gone" />
+
                     <com.google.android.material.button.MaterialButton
                         android:id="@+id/scanQrButton"
                         android:layout_width="wrap_content"
@@ -175,15 +224,6 @@
                             android:text="@string/wifi_pair" />
                     </LinearLayout>
 
-                    <TextView
-                        android:id="@+id/pairStatus"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:accessibilityLiveRegion="polite"
-                        android:textColor="@color/text_primary"
-                        android:textSize="14sp"
-                        android:visibility="gone" />
                 </LinearLayout>
             </com.google.android.material.card.MaterialCardView>
 

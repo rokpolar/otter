@@ -244,6 +244,92 @@ class WifiClientTest {
     // ---- Pairing ----
 
     @Test
+    fun autoSelectsOnlyOneOpenComputerAndGroupsItsInterfaces() {
+        val targets = PairingTargets()
+        fun computer(id: Int, address: Int, open: Boolean) = HostDiscovery.Computer(
+            ByteArray(8) { id.toByte() }, "Host", WifiContract.Endpoint("192.168.1.$address", 27184), open,
+        )
+        val a = computer(1, 3, true)
+        targets.update(a)
+        targets.update(computer(1, 4, true))
+        targets.update(computer(2, 5, false))
+        assertEquals(a.id, targets.choice?.id)
+        assertEquals(2, targets.endpoints(a).size)
+        assertEquals(a.id, targets.matching(listOf(a.endpoint)).single().id)
+        targets.update(computer(2, 5, true))
+        assertNull(targets.choice)
+        targets.selected = a.id
+        assertEquals(a.id, targets.choice?.id)
+    }
+
+    @Test
+    fun pinFormatPreservesLeadingZeros() {
+        assertEquals("001234", ManualAddress.pairingCode(" 00-1 234 "))
+        for (bad in listOf("12345", "1234567", "12345a", "１２３４５６")) assertNull(ManualAddress.pairingCode(bad))
+    }
+
+    @Test
+    fun hintMismatchRejectsBeforePairing() {
+        val hint = host.pin.copyOf(8)
+        hint[0] = hint[0].inc()
+        val failure = assertThrows(WifiFailure::class.java) {
+            client().pairWithCode(host.endpoints, hint, "001234", "Tab")
+        }
+        assertEquals(WifiFailure.Kind.PIN_MISMATCH, failure.kind)
+        assertTrue(store.hosts().isEmpty())
+    }
+
+    private fun Tablet.pinAttempt(code: String): ByteArray {
+        val start = receive()
+        assertEquals(Json.Str("pin_pair_start"), start["type"])
+        val session = bytes(16)
+        val nonce = bytes(32)
+        send(WifiContract.message("challenge", "session_id" to str(session), "nonce" to str(nonce)))
+        val request = receive()
+        assertEquals(Json.Str("pin_pair_request"), request["type"])
+        assertEquals(start["peer_id"], request["peer_id"])
+        val pending = store.find(host.pin)!!
+        assertFalse(pending.committed)
+        assertEquals(str(pending.peerId), request["peer_id"])
+        assertEquals(str(WifiContract.pinMac(code, host.pin, pending.peerId, session, nonce)), request["mac"])
+        assertNotEquals(str(WifiContract.pinMac(code, ByteArray(32), pending.peerId, session, nonce)), request["mac"])
+        return WifiContract.decodeBase64url((request["secret"] as Json.Str).value, 32)
+    }
+
+    @Test
+    fun wrongCodePreservesPreviousTrust() {
+        val (before, _) = committedHost()
+        host.script { peer ->
+            peer.pinAttempt("000042")
+            peer.send(hostError("invalid_token"))
+        }
+        val failure = assertThrows(WifiFailure::class.java) {
+            client().pairWithCode(host.endpoints, null, "000042", "Tab")
+        }
+        assertEquals(WifiFailure.Kind.INVALID_TOKEN, failure.kind)
+        assertArrayEquals(before.peerId, store.find(host.pin)!!.peerId)
+        assertTrue(host.failures.isEmpty())
+    }
+
+    @Test
+    fun lostPinApprovalRecoversOnPinnedConnection() {
+        val secret = LinkedBlockingQueue<ByteArray>()
+        host.script { peer ->
+            secret.put(peer.pinAttempt("004291"))
+            peer.send(WifiContract.message("pair_pending"))
+        }
+        host.script { peer ->
+            assertEquals(Json.Str("pin_pair_start"), peer.receive()["type"])
+            peer.send(hostError("expired_invitation"))
+        }
+        host.script { peer -> peer.challenge({ secret.peek() }) }
+        val saved = client().pairWithCode(host.endpoints, host.pin.copyOf(8), "004291", "Tab")
+        assertTrue(saved.committed)
+        assertEquals(3, host.connections.get())
+        assertTrue(host.failures.isEmpty())
+    }
+
+    @Test
     fun freshPairingCommitsAfterPairAccepted() {
         val received = LinkedBlockingQueue<Map<String, Json>>()
         val invitation = invitation()

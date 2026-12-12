@@ -28,6 +28,14 @@ class WifiPanel(Adw.PreferencesGroup):
         self.address.add_css_class("heading")
         self.box.append(self.address)
         self.invite = self.button(_("Create pairing code"), "invite")
+        self.pin_hint = Gtk.Label(
+            label=_("Enter these six digits on the tablet on the same network."), wrap=True
+        )
+        self.pin = Gtk.Label()
+        self.pin.add_css_class("title-1")
+        self.pin.add_css_class("monospace")
+        self.box.append(self.pin_hint)
+        self.box.append(self.pin)
         self.qr = Gtk.DrawingArea(content_height=320)
         self.qr.set_draw_func(self.draw)
         self.box.append(self.qr)
@@ -115,7 +123,9 @@ class WifiPanel(Adw.PreferencesGroup):
                     pass
             self.qr.queue_draw()
         self.qr.set_visible(bool(self.matrix))
-        for widget in (self.code, self.copy, self.cancel):
+        digits = status["pin_code"]
+        self.pin.set_text(digits[:3] + " " + digits[3:] if digits else "")
+        for widget in (self.pin_hint, self.pin, self.code, self.copy, self.cancel):
             widget.set_visible(bool(code))
         self.pending.set_text(_("Pairing request") + " · " + status["pending"])
         for widget in (self.pending, self.accept, self.decline):

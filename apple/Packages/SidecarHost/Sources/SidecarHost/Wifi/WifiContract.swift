@@ -1,3 +1,4 @@
+import CommonCrypto
 import CryptoKit
 import Foundation
 
@@ -247,6 +248,8 @@ enum WifiContract {
     }
 
     static let schemas: [String: [String: FieldKind]] = [
+        "pin_pair_start": ["peer_id": .bytes(16)],
+        "pin_pair_request": ["peer_id": .bytes(16), "mac": .bytes(32), "secret": .bytes(32), "label": .label],
         "pair_request": [
             "invitation_id": .bytes(16), "token": .bytes(32), "peer_id": .bytes(16),
             "secret": .bytes(32), "label": .label,
@@ -333,6 +336,21 @@ enum WifiContract {
         var data = proofDomain
         data.appendLE(networkVersion)
         return data + pin + peerID + sessionID + nonce
+    }
+
+    static func pinMAC(code: String, pin: Data, peerID: Data, sessionID: Data, nonce: Data) throws -> Data {
+        guard code.utf8.count == 6, code.utf8.allSatisfy({ (48...57).contains($0) }) else {
+            throw Failure("invalid PIN format")
+        }
+        let fields = try proofTranscript(pin: pin, peerID: peerID, sessionID: sessionID, nonce: nonce)
+        let salt = Array("otter-wifi-pin-v1\u{0}".utf8) + fields.dropFirst(proofDomain.count)
+        var result = [UInt8](repeating: 0, count: 32)
+        let status = code.withCString { password in
+            CCKeyDerivationPBKDF(CCPBKDFAlgorithm(kCCPBKDF2), password, 6, Array(salt), salt.count,
+                                  CCPseudoRandomAlgorithm(kCCPRFHmacAlgSHA256), 100_000, &result, 32)
+        }
+        guard status == kCCSuccess else { throw Failure("PIN derivation failed") }
+        return Data(result)
     }
 
     static func proofMAC(secret: Data, pin: Data, peerID: Data, sessionID: Data, nonce: Data) throws -> Data {

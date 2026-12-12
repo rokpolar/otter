@@ -102,6 +102,11 @@ class WifiVectorTests(unittest.TestCase):
                 if case.get("canonical"):
                     self.assertEqual(c.encode_message(want), struct.pack("<I", len(body)) + body)
 
+    def test_pin_proofs(self):
+        for case in VECTORS["pinProofs"]:
+            fields = [c.b64decode(case[key]) for key in ("pin", "peerId", "sessionId", "nonce")]
+            self.assertEqual(c.pin_mac(case["code"], *fields), c.b64decode(case["mac"]))
+
     def test_proofs(self):
         def args(case):
             return [c.b64decode(case[k]) for k in ("secret", "pin", "peerId", "sessionId", "nonce")]

@@ -2,6 +2,7 @@
 """Real host for the Kotlin WifiMacInteropTest fixture (OTTER_WIFI_PYTHON_HOST)."""
 
 import json
+import os
 import sys
 import threading
 import time
@@ -28,7 +29,17 @@ def main():
     stop = threading.Event()
     try:
         print("otdc", udp.port, "tcp", host.port, flush=True)
-        print(json.dumps({"invitation": host.invite()}, separators=(",", ":")), flush=True)
+        print(
+            json.dumps(
+                {"invitation": host.invite(), "pin_code": host.status()["pin_code"]},
+                separators=(",", ":"),
+            ),
+            flush=True,
+        )
+        if os.environ.get("OTTER_WIFI_LOCKOUT") == "1":
+            sys.stdin.readline()
+            assert not host.status()["pin_code"] and not store.peers()
+            return
         limit = time.monotonic() + 20
         while not host.status()["approval"]:
             assert time.monotonic() < limit

@@ -62,7 +62,14 @@
     <string name="wifi_method_usb">USB cable</string>
     <string name="wifi_method_wifi">Wi-Fi</string>
     <string name="wifi_pair_heading">Pair a computer</string>
-    <string name="wifi_pair_help">On the computer, turn on Wi-Fi sharing and choose Pair a Tablet. Scan the QR code it shows, or copy the pairing code and paste it here.</string>
+    <string name="wifi_pair_help">Turn on Wi-Fi sharing and choose Pair a Tablet on your computer. On the same trusted network, enter the six digits shown there.</string>
+    <string name="wifi_pin_hint">Six-digit code</string>
+    <string name="wifi_pin_address">Optional address · #123 or IP</string>
+    <string name="wifi_pin_ready">%1$s · %2$s · Ready to pair</string>
+    <string name="wifi_pin_host">%1$s · %2$s</string>
+    <string name="wifi_pin_search">Looking for computers…</string>
+    <string name="wifi_pin_missing">No computer found. Enter #123 or its IP address, or scan the QR code.</string>
+    <string name="wifi_pin_choose">Select the computer showing your code.</string>
     <string name="wifi_pair_hint">otter-pair:…</string>
     <string name="wifi_paste">Paste</string>
     <string name="wifi_pair">Pair</string>
@@ -90,7 +97,7 @@
     <string name="wifi_error_rate">Too many attempts. Trying again shortly…</string>
     <string name="wifi_error_unreachable">Can\'t reach the computer. Check that both are on the same network and Wi-Fi sharing is on. Trying again…</string>
     <string name="wifi_error_rejected">The computer declined this tablet.</string>
-    <string name="wifi_error_token">This pairing code doesn\'t match. Copy it again from the computer.</string>
+    <string name="wifi_error_token">Incorrect code. Five incorrect tries close the invitation.</string>
     <string name="wifi_error_expired">This pairing code was already used or has expired. Create a new one on the computer.</string>
     <string name="wifi_error_unreachable_pairing">Can\'t reach the computer. Check that both are on the same network and Wi-Fi sharing is on, then pair again.</string>
     <string name="wifi_scan_qr">Scan QR code</string>

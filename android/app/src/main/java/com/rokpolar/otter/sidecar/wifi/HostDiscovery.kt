@@ -28,12 +28,22 @@ class HostDiscovery(context: Context) {
     /** Starts discovering [pin]'s computer into [feed]; close the result to stop everything. */
     fun start(pin: ByteArray, feed: CandidateFeed): AutoCloseable {
         val hint = pin.copyOf(8)
-        val run = Run(hint, feed)
+        return browse { computer ->
+            if (computer.hint.contentEquals(hint)) feed.offer(computer.endpoint.host, computer.endpoint.port)
+        }
+    }
+
+    class Computer(val hint: ByteArray, val label: String, val endpoint: WifiContract.Endpoint, val pairingOpen: Boolean) {
+        val id: String = WifiContract.base64url(hint)
+    }
+
+    fun browse(onHost: (Computer) -> Unit): AutoCloseable {
+        val run = Run(onHost)
         run.start()
         return run
     }
 
-    private inner class Run(private val hint: ByteArray, private val feed: CandidateFeed) : AutoCloseable {
+    private inner class Run(private val onHost: (Computer) -> Unit) : AutoCloseable {
         private val closed = AtomicBoolean(false)
         private val prober = OtdcProber()
         private var lock: WifiManager.MulticastLock? = null
@@ -54,8 +64,8 @@ class HostDiscovery(context: Context) {
 
         private fun offer(discovery: WifiContract.Discovery, source: InetAddress) {
             if (closed.get() || source !is Inet4Address) return
-            if (!discovery.hostHint.contentEquals(hint)) return
-            feed.offer(source.hostAddress ?: return, discovery.tcpPort)
+            onHost(Computer(discovery.hostHint, discovery.label,
+                WifiContract.Endpoint(source.hostAddress ?: return, discovery.tcpPort), discovery.pairingOpen))
         }
 
         private fun listenForAnnounces() {
@@ -154,7 +164,10 @@ class HostDiscovery(context: Context) {
 
         private fun accept(info: NsdServiceInfo) {
             val txtHint = info.attributes["hint"]?.toString(Charsets.US_ASCII) ?: return
-            if (txtHint != hint.joinToString("") { "%02x".format(it) }) return
+            if (!txtHint.matches(Regex("[0-9a-fA-F]{16}")) || info.port !in 1..65535) return
+            val hint = ByteArray(8) { txtHint.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+            val label = runCatching { WifiContract.checkLabel(info.serviceName) }.getOrNull() ?: return
+            val pairing = info.attributes["pair"]?.toString(Charsets.US_ASCII) == "1"
             val addresses =
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
                     info.hostAddresses
@@ -164,7 +177,8 @@ class HostDiscovery(context: Context) {
             // Link-local IPv6 needs a zone the endpoint grammar can't carry; the rest are dialable.
             for (address in addresses) {
                 if (address.isLinkLocalAddress) continue
-                feed.offer(address.hostAddress?.substringBefore('%') ?: continue, info.port)
+                val endpoint = WifiContract.Endpoint(address.hostAddress?.substringBefore('%') ?: continue, info.port)
+                onHost(Computer(hint, label, endpoint, pairing))
             }
         }
 

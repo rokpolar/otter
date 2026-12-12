@@ -170,6 +170,70 @@ class ListenerTests(unittest.TestCase):
         self.assertEqual(sock.recv(1), b"")
         self.assertEqual(self.auth(self.tablet())["code"], "revoked")
 
+    def pin_request(self, code, pin=None, replace=False):
+        sock = self.tablet()
+        send(sock, c.message("pin_pair_start", peer_id=self.peer))
+        ch = self.recv(sock)
+        if ch["type"] == "error":
+            return sock, ch
+        if replace:
+            self.host.invite()
+        mac = c.pin_mac(
+            code,
+            pin or self.identity.pin,
+            c.b64decode(self.peer),
+            c.b64decode(ch["session_id"]),
+            c.b64decode(ch["nonce"]),
+        )
+        send(
+            sock,
+            c.message(
+                "pin_pair_request",
+                peer_id=self.peer,
+                secret=c.b64encode(self.secret),
+                label="Tablet",
+                mac=c.b64encode(mac),
+            ),
+        )
+        return sock, self.recv(sock)
+
+    def test_pin_lockout_and_replacement(self):
+        self.host.invite()
+        self.assertEqual(
+            self.pin_request(self.host.status()["pin_code"], replace=True)[1]["code"],
+            "expired_invitation",
+        )
+        wait(lambda: not self.host.pending)
+        code = self.host.status()["pin_code"]
+        qr = self.host.status()["invitation"]
+        self.assertRegex(code, r"^[0-9]{6}$")
+        wrong = "000001" if code == "000000" else "000000"
+        for i in range(5):
+            self.assertEqual(self.host.status()["invitation"], qr)
+            result = self.pin_request(code, bytes(32)) if not i else self.pin_request(wrong)
+            self.assertEqual(result[1]["code"], "invalid_token")
+            wait(lambda: not self.host.pending)
+        self.assertFalse(self.host.status()["pin_code"])
+        self.assertFalse(self.host.status()["invitation"])
+        self.assertEqual(self.pin_request(code)[1]["code"], "expired_invitation")
+
+    def test_pin_retry_approve_and_reconnect(self):
+        self.host.invite()
+        code = self.host.status()["pin_code"]
+        sock, result = self.pin_request(code)
+        self.assertEqual(result["type"], "pair_pending")
+        sock.close()
+        wait(lambda: not self.host.pending)
+        sock, result = self.pin_request(code)
+        self.assertEqual(result["type"], "pair_pending")
+        self.assertFalse(self.store.peers())
+        self.host.decide(self.host.status()["approval"], True)
+        self.assertEqual(self.recv(sock)["type"], "pair_accepted")
+        self.assertEqual(self.store.secret(self.peer), self.secret)
+        conn = self.waiter()
+        self.assertEqual(self.auth(self.tablet())["type"], "session_ready")
+        wait(lambda: self.host.waiter is None and conn.stream is not None)
+
     def test_invalid_proof_rate_limit(self):
         self.store.put(self.peer, self.secret, "Tab")
         for index in range(6):
@@ -373,9 +437,10 @@ class ListenerTests(unittest.TestCase):
         service.publish()
         self.assertNotIn(req["secret"], stdout.getvalue())
         controller.log.add("otter-pair:" + req["token"])
+        controller.log.add("pin_code=012345")
         controller.log.add("secret=" + req["secret"])
         log = controller.diagnostics(controller.options)
-        for item in ("otter-pair:", req["secret"], req["token"]):
+        for item in ("012345", "otter-pair:", req["secret"], req["token"]):
             self.assertNotIn(item, log)
 
 

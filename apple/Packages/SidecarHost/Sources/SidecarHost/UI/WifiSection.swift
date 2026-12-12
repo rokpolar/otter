@@ -169,6 +169,11 @@ struct WifiSection: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 8) {
+                    Text(L("Enter these six digits on the tablet on the same network."))
+                        .font(.callout)
+                    Text(verbatim: invitation.formattedCode)
+                        .font(.system(size: 38, weight: .bold, design: .monospaced))
+                        .privacySensitive()
                     Text(L("Scan this code with Otter on the tablet, or copy the pairing code and paste it there."))
                         .font(.callout)
                         .fixedSize(horizontal: false, vertical: true)

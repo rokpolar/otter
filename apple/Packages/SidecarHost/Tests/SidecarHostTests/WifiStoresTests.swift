@@ -35,6 +35,37 @@ final class InvitationBookTests: XCTestCase {
         return try W.parseInvitation(text, now: UInt64(now.timeIntervalSince1970))
     }
 
+    func testChannelBoundPINAndLockout() throws {
+        let book = book()
+        let first = try open(book)
+        let peer = bytes(16, 1), session = bytes(16, 2), nonce = bytes(32, 3)
+        func attempt(_ id: Data, _ code: String, _ key: Data) throws -> Bool {
+            let mac = try W.pinMAC(code: code, pin: key, peerID: peer, sessionID: session, nonce: nonce)
+            return try book.reserveWithPin(invitationID: id, peerID: peer, secret: bytes(32, 4),
+                                           label: "Tablet", sessionID: session, nonce: nonce, mac: mac)
+        }
+        let code = try XCTUnwrap(book.current()?.code)
+        XCTAssertEqual(code.count, 6)
+        let wrong = code == "000000" ? "000001" : "000000"
+        for i in 0..<5 {
+            XCTAssertNotNil(book.current())
+            XCTAssertThrowsError(try attempt(first.id, i == 0 ? code : wrong, i == 0 ? bytes(32, 8) : pin)) {
+                XCTAssertEqual(($0 as? W.Failure)?.code, "invalid_token")
+            }
+        }
+        XCTAssertNil(book.current())
+        XCTAssertThrowsError(try book.reserve(invitationID: first.id, token: first.token,
+                                              peerID: peer, secret: nonce, label: "Tablet"))
+        let second = try open(book)
+        let next = try XCTUnwrap(book.current()?.code)
+        XCTAssertThrowsError(try attempt(first.id, code, pin))
+        XCTAssertTrue(try attempt(second.id, next, pin))
+        XCTAssertFalse(try attempt(second.id, next, pin))
+        XCTAssertThrowsError(try book.pinInvitation(for: bytes(16, 5)))
+        book.decide(approve: true)
+        XCTAssertEqual(committed.count, 1)
+    }
+
     func testInvitationLastsTwoMinutesAndCarriesThePin() throws {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         let invitation = try open(book(), now: now)

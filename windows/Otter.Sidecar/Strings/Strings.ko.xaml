@@ -56,6 +56,7 @@
     <sys:String x:Key="Str.WifiMode">Wi-Fi로 화면 연결</sys:String>
     <sys:String x:Key="Str.Sharing">Wi-Fi 공유</sys:String>
     <sys:String x:Key="Str.AutoNic">인터페이스 자동 선택</sys:String>
+    <sys:String x:Key="Str.PinHint">같은 네트워크에 연결된 태블릿에 아래 여섯 자리를 입력하세요.</sys:String>
     <sys:String x:Key="Str.Invite">페어링 코드 만들기</sys:String>
     <sys:String x:Key="Str.CopyCode">코드 복사</sys:String>
     <sys:String x:Key="Str.CancelCode">페어링 취소</sys:String>

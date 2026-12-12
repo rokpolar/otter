@@ -157,6 +157,15 @@ class WifiVectorsTest {
     }
 
     @Test
+    fun pinProofs() {
+        for (item in cases("pinProofs")) {
+            fun field(key: String) = b64(item.getString(key))
+            assertArrayEquals(field("mac"), WifiContract.pinMac(item.getString("code"), field("pin"),
+                field("peerId"), field("sessionId"), field("nonce")))
+        }
+    }
+
+    @Test
     fun proofs() {
         fun verify(case: Map<String, String>, mac: ByteArray) =
             WifiContract.verifyProof(

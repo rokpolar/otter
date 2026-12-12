@@ -177,6 +177,7 @@ class WifiService:
                 pending="",
                 approval="",
                 invitation="",
+                pin_code="",
                 activePeer="",
                 temporary=bool(self.store and not self.store.vault.persistent),
                 usbToken=self.usb[2] if self.usb and listener else "",

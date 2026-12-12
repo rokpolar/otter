@@ -15,7 +15,7 @@ public sealed record TransportOptions([property: JsonPropertyName("kind")] strin
 public sealed record Tablet(string Id, string Label);
 public sealed record WifiStatus(bool Enabled, string Interface, string[] Interfaces, string[] Addresses,
     int Port, string Problem, Tablet[] Peers, string Pending, string Approval, string Invitation,
-    string ActivePeer, string Usb, string UsbToken);
+    [property: JsonPropertyName("pin_code")] string PinCode, string ActivePeer, string Usb, string UsbToken);
 
 public sealed record HostEvent(
     [property: JsonPropertyName("state")] string State = "paused",

@@ -10,6 +10,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -20,24 +21,36 @@ import org.junit.Test
  */
 class WifiMacInteropTest {
     @Test
-    fun discoverPairReconnectAndHelloWithTheSwiftHost() {
+    fun discoverPairReconnectAndHelloWithTheSwiftHost() = exercise(false)
+
+    @Test
+    fun discoverPinPairReconnectAndHello() = exercise(true)
+
+    @Test
+    fun fiveWrongCodesInvalidatePinAndQr() = exercise(useCode = true, lockout = true)
+
+    private fun exercise(useCode: Boolean, lockout: Boolean = false) {
         val python = System.getenv("OTTER_WIFI_PYTHON_HOST").orEmpty()
         val label = if (python.isEmpty()) "Swift Host" else "Python Host"
         val command = python.ifEmpty { System.getenv("OTTER_WIFI_MAC_HOST").orEmpty() }
         assumeTrue("set OTTER_WIFI_MAC_HOST or OTTER_WIFI_PYTHON_HOST", command.isNotEmpty())
-        val process = ProcessBuilder(command).apply { environment()["OTTER_WIFI_SERVE"] = "1" }.redirectErrorStream(true).start()
+        val process = ProcessBuilder(command).apply {
+            environment()["OTTER_WIFI_SERVE"] = "1"
+            if (lockout) environment()["OTTER_WIFI_LOCKOUT"] = "1"
+        }.redirectErrorStream(true).start()
         try {
             val lines = process.inputStream.bufferedReader()
             val transcript = StringBuilder()
             fun next(prefix: String): String {
                 while (true) {
                     val line = lines.readLine() ?: error("Host exited:\n$transcript")
-                    if (!line.contains("otter-pair:")) transcript.appendLine(line)
+                    if (!line.contains("otter-pair:") && !line.contains("pin_code")) transcript.appendLine(line)
                     if (line.startsWith(prefix)) return line
                 }
             }
             val (udpPort, tcpPort) = next("otdc ").split(" ").let { it[1].toInt() to it[3].toInt() }
-            val text = JSONObject(next("{\"invitation\"")).getString("invitation")
+            val opening = JSONObject(next("{\"invitation\""))
+            val text = opening.getString("invitation")
             val invitation = WifiContract.parseInvitation(text, System.currentTimeMillis() / 1000)
 
             // OTDC: the Kotlin prober against the host responder, unicast on loopback.
@@ -58,7 +71,33 @@ class WifiMacInteropTest {
             assertEquals("127.0.0.1", source.hostAddress)
             val store = HostTrustStore(MemoryTrustFile(), FakeCipher())
 
-            val saved = WifiClient(store).pair(invitation, "JVM Tablet")
+            if (lockout) {
+                val code = opening.getString("pin_code")
+                val wrong = if (code == "000000") "000001" else "000000"
+                val endpoints = listOf(WifiContract.Endpoint(source.hostAddress!!, reply.tcpPort))
+                repeat(6) { attempt ->
+                    val error = assertThrows(WifiFailure::class.java) {
+                        WifiClient(store).pairWithCode(endpoints, reply.hostHint, if (attempt < 5) wrong else code, "Tablet")
+                    }
+                    assertEquals(if (attempt < 5) WifiFailure.Kind.INVALID_TOKEN else WifiFailure.Kind.EXPIRED_INVITATION, error.kind)
+                }
+                val spent = assertThrows(WifiFailure::class.java) { WifiClient(store).pair(invitation, "Tablet") }
+                assertEquals(WifiFailure.Kind.EXPIRED_INVITATION, spent.kind)
+                assertTrue(store.hosts().isEmpty())
+                process.outputStream.close()
+                assertTrue(process.waitFor(10, TimeUnit.SECONDS))
+                assertEquals(0, process.exitValue())
+                return
+            }
+            val saved = if (useCode) {
+                WifiClient(store).pairWithCode(
+                    listOf(WifiContract.Endpoint(source.hostAddress!!, reply.tcpPort)),
+                    reply.hostHint, opening.getString("pin_code"), "JVM Tablet", reply.label,
+                )
+            } else {
+                WifiClient(store).pair(invitation, "JVM Tablet")
+            }
+            assertTrue(saved.pin.contentEquals(invitation.pin))
             assertTrue(saved.committed)
             assertEquals(label, saved.label)
             assertEquals("event pending JVM Tablet", next("event pending"))

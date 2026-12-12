@@ -76,6 +76,8 @@
                             <Button x:Name="Disconnect" Content="{DynamicResource Str.Disconnect}" Tag="disconnect" Click="WifiClicked"/>
                         </WrapPanel>
                         <StackPanel x:Name="InvitationPanel" Visibility="Collapsed">
+                            <TextBlock Text="{DynamicResource Str.PinHint}" TextWrapping="Wrap"/>
+                            <TextBlock x:Name="PairPin" FontSize="38" FontFamily="Consolas" FontWeight="Bold" HorizontalAlignment="Center" Margin="0,6,0,14"/>
                             <Image x:Name="Qr" Width="280" Height="280" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
                             <TextBox x:Name="Code" IsUndoEnabled="False" IsReadOnly="True" MaxHeight="80" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
                             <WrapPanel>

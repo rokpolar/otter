@@ -144,6 +144,13 @@ class WifiClient(
         endpoints: List<WifiContract.Endpoint>,
         feed: CandidateFeed? = null,
         discoveryWaitMs: Long = DISCOVERY_WAIT_MS,
+    ): AuthChannel = dialWithTrust(SpkiPinTrustManager(pin), endpoints, feed, discoveryWaitMs)
+
+    private fun dialWithTrust(
+        trust: SpkiPinTrustManager,
+        endpoints: List<WifiContract.Endpoint>,
+        feed: CandidateFeed? = null,
+        discoveryWaitMs: Long = DISCOVERY_WAIT_MS,
     ): AuthChannel {
         var failure: WifiFailure? = null
         val queue = ArrayDeque(endpoints)
@@ -158,7 +165,7 @@ class WifiClient(
             for (factory in routes.factories()) {
                 if (cancelled.get()) throw WifiFailure(WifiFailure.Kind.UNREACHABLE)
                 try {
-                    return connect(factory, pin, endpoint)
+                    return connect(factory, trust, endpoint)
                 } catch (e: IOException) {
                     val mismatch = generateSequence<Throwable>(e) { it.cause }.any { it is PinMismatchException }
                     if (mismatch) {
@@ -181,7 +188,7 @@ class WifiClient(
         throw WifiFailure(WifiFailure.Kind.UNREACHABLE)
     }
 
-    private fun connect(factory: SocketFactory, pin: ByteArray, endpoint: WifiContract.Endpoint): AuthChannel {
+    private fun connect(factory: SocketFactory, trust: SpkiPinTrustManager, endpoint: WifiContract.Endpoint): AuthChannel {
         val plain = factory.createSocket()
         open = plain
         try {
@@ -190,7 +197,7 @@ class WifiClient(
             // Literal addresses only (the endpoint grammar forbids names), so no DNS lookup happens.
             plain.connect(InetSocketAddress(InetAddress.getByName(endpoint.host), endpoint.port), connectTimeoutMs)
             val tls =
-                SpkiPinTrustManager.context(pin)
+                trust.context()
                     .socketFactory
                     .createSocket(plain, endpoint.host, endpoint.port, true) as SSLSocket
             if (cancelled.get()) throw IOException("cancelled")
@@ -216,7 +223,6 @@ class WifiClient(
         val pin = invitation.pin
         val peerId = ByteArray(16).also(random::nextBytes)
         val secret = ByteArray(32).also(random::nextBytes)
-        store.savePending(pin, peerId, secret, invitation.label, invitation.endpoints)
         val request =
             WifiContract.message(
                 "pair_request",
@@ -226,6 +232,61 @@ class WifiClient(
                 "secret" to Json.Str(WifiContract.base64url(secret)),
                 "label" to Json.Str(WifiContract.checkLabel(tabletLabel)),
             )
+        return completePair(pin, peerId, invitation.endpoints, secret, invitation.label) { request }
+    }
+
+    /** Observe once. A retry must authenticate the entire same SPKI, even for manual IP entry. */
+    fun pairWithCode(
+        endpoints: List<WifiContract.Endpoint>,
+        expectedHostHint: ByteArray?,
+        code: String,
+        label: String,
+        hostLabel: String = endpoints.first().host,
+    ): SavedHost {
+        require(code.length == 6 && code.all { it in '0'..'9' })
+        val tablet = Json.Str(WifiContract.checkLabel(label))
+        val name = WifiContract.checkLabel(hostLabel)
+        // Never send a low-entropy proof to a public address supplied by discovery or manual input.
+        val local = endpoints.filter {
+            val address = InetAddress.getByName(WifiContract.parseEndpoint(it.toString()).host)
+            address.isLoopbackAddress || address.isLinkLocalAddress || address.isSiteLocalAddress ||
+                (address.address.size == 16 && (address.address[0].toInt() and 0xfe) == 0xfc)
+        }
+        if (local.isEmpty()) throw WifiFailure(WifiFailure.Kind.UNREACHABLE)
+        val observer = SpkiPinTrustManager.observing(expectedHostHint)
+        return dialWithTrust(observer, local).use { first ->
+            val pin = observer.observedPin ?: throw WifiFailure(WifiFailure.Kind.PIN_MISMATCH)
+            val peerId = ByteArray(16).also(random::nextBytes)
+            val secret = ByteArray(32).also(random::nextBytes)
+            val peer = Json.Str(WifiContract.base64url(peerId))
+            completePair(pin, peerId, local, secret, name, first) { channel ->
+                channel.send(WifiContract.message("pin_pair_start", "peer_id" to peer))
+                val challenge = channel.expect("challenge")
+                val session = WifiContract.decodeBase64url((challenge["session_id"] as Json.Str).value, 16)
+                val nonce = WifiContract.decodeBase64url((challenge["nonce"] as Json.Str).value, 32)
+                val mac = WifiContract.pinMac(code, pin, peerId, session, nonce)
+                WifiContract.message(
+                    "pin_pair_request",
+                    "peer_id" to peer,
+                    "label" to tablet,
+                    "secret" to Json.Str(WifiContract.base64url(secret)),
+                    "mac" to Json.Str(WifiContract.base64url(mac)),
+                )
+            }
+        }
+    }
+
+    private fun completePair(
+        pin: ByteArray,
+        peerId: ByteArray,
+        endpoints: List<WifiContract.Endpoint>,
+        secret: ByteArray,
+        hostLabel: String,
+        initial: AuthChannel? = null,
+        request: (AuthChannel) -> Map<String, Json>,
+    ): SavedHost {
+        var rollback: (() -> Unit)? = null
+        var first = initial
         val deadline = clock() + approvalTimeoutMs
         var sent = false
         var reserved = false // the host answered pair_pending at least once
@@ -233,9 +294,12 @@ class WifiClient(
         try {
             while (true) {
                 try {
-                    dial(pin, invitation.endpoints).use { channel ->
+                    (first ?: dial(pin, endpoints)).use { channel ->
+                        first = null
                         channel.exchangePrefaces()
-                        channel.send(request)
+                        val message = request(channel)
+                        if (rollback == null) rollback = store.stagePairing(pin, peerId, secret, hostLabel, endpoints)
+                        channel.send(message)
                         sent = true
                         channel.expect("pair_pending")
                         reserved = true
@@ -247,7 +311,7 @@ class WifiClient(
                     return store.find(pin) ?: throw WifiFailure(WifiFailure.Kind.REVOKED)
                 } catch (failure: WifiFailure) {
                     if (failure.kind == WifiFailure.Kind.EXPIRED_INVITATION && sent) {
-                        return recover(pin, peerId, invitation.endpoints) ?: throw neverCommitted()
+                        return recover(pin, peerId, endpoints) ?: throw neverCommitted()
                     }
                     if (failure.kind != WifiFailure.Kind.UNREACHABLE || !sent) throw failure
                 } catch (e: WifiContract.ContractException) {
@@ -257,14 +321,14 @@ class WifiClient(
                 }
                 // Sent but no answer: the reservation outlives the connection, so ask again.
                 if (cancelled.get() || clock() >= deadline) {
-                    return recover(pin, peerId, invitation.endpoints) ?: throw WifiFailure(WifiFailure.Kind.UNREACHABLE)
+                    return recover(pin, peerId, endpoints) ?: throw WifiFailure(WifiFailure.Kind.UNREACHABLE)
                 }
                 Thread.sleep(RETRY_PAUSE_MS)
             }
         } catch (failure: WifiFailure) {
             // Credentials the host never saw, or any definite answer, are dropped. Only a lost
             // connection after sending keeps them, so a later connect can still recover them.
-            if (!sent || failure.kind != WifiFailure.Kind.UNREACHABLE) forgetPending(pin, peerId)
+            if (!sent || failure.kind != WifiFailure.Kind.UNREACHABLE) rollback?.invoke()
             throw failure
         }
     }

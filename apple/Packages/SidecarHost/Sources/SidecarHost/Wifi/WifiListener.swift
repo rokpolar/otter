@@ -317,7 +317,7 @@ final class WifiListener {
                 return  // not an Otter tablet: say nothing more
             }
             var request = try receive(stream)
-            if request.type == "pair_request" {
+            if request.type == "pair_request" || request.type == "pin_pair_start" {
                 guard try pair(request.object, id: id, stream: stream) else { return }
                 request = try receive(stream)
             }
@@ -362,12 +362,28 @@ final class WifiListener {
     /// tablet left while waiting (its reservation stays, so it can retry or recover).
     private func pair(_ request: W.Object, id: UUID, stream: NetworkByteStream) throws -> Bool {
         let peerID = try Self.bytes(request, "peer_id", 16)
-        let secret = try Self.bytes(request, "secret", 32)
-        guard case .string(let label)? = request["label"] else { throw W.Failure("missing label") }
         condition.withLock { handshakes[id]?.peerID = peerID }
-        let isNew = try invitations.reserve(
-            invitationID: Self.bytes(request, "invitation_id", 16), token: Self.bytes(request, "token", 32),
-            peerID: peerID, secret: secret, label: label)
+        let isNew: Bool
+        let label: String
+        if request["type"] == .string("pin_pair_start") {
+            let opening = try invitations.pinInvitation(for: peerID)
+            let session = Self.random(16), nonce = Self.random(32)
+            try write(W.message("challenge", ["session_id": .string(W.base64url(session)),
+                                              "nonce": .string(W.base64url(nonce))]), to: stream)
+            let reply = try receive(stream)
+            guard reply.type == "pin_pair_request", try Self.bytes(reply.object, "peer_id", 16) == peerID,
+                  case .string(let name)? = reply.object["label"] else { throw W.Failure("unexpected PIN response") }
+            label = name
+            isNew = try invitations.reserveWithPin(
+                invitationID: opening, peerID: peerID, secret: Self.bytes(reply.object, "secret", 32),
+                label: label, sessionID: session, nonce: nonce, mac: Self.bytes(reply.object, "mac", 32))
+        } else {
+            guard case .string(let name)? = request["label"] else { throw W.Failure("missing label") }
+            label = name
+            isNew = try invitations.reserve(
+                invitationID: Self.bytes(request, "invitation_id", 16), token: Self.bytes(request, "token", 32),
+                peerID: peerID, secret: Self.bytes(request, "secret", 32), label: label)
+        }
         if isNew { log("pairing request from \(label)") }
         try write(W.message("pair_pending"), to: stream)
         while true {

@@ -128,6 +128,32 @@ class HostTrustStore(private val file: TrustFile, private val cipher: SecretCiph
 
     fun find(pin: ByteArray): SavedHost? = hosts().firstOrNull { it.matches(pin) }
 
+    /** Keep the previous sealed record available if a pairing attempt is explicitly refused. */
+    internal fun stagePairing(
+        pin: ByteArray,
+        peerId: ByteArray,
+        secret: ByteArray,
+        label: String,
+        endpoints: List<WifiContract.Endpoint>,
+    ): () -> Unit {
+        val previous = synchronized(lock) {
+            val prior = load().firstOrNull { it.host.matches(pin) }
+            savePending(pin, peerId, secret, label, endpoints)
+            prior
+        }
+        return {
+            update { records ->
+                records.flatMap {
+                    if (it.host.matches(pin) && it.host.peerId.contentEquals(peerId) && !it.host.committed) {
+                        listOfNotNull(previous)
+                    } else {
+                        listOf(it)
+                    }
+                }
+            }
+        }
+    }
+
     /** Stores credentials before `pair_request` is sent, so a lost reply can be recovered. */
     fun savePending(
         pin: ByteArray,

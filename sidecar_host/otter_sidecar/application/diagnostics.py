@@ -18,7 +18,7 @@ class EventLog:
     def add(self, text: str) -> None:
         if any(
             field in text.casefold()
-            for field in ("otter-pair:", "secret", "token", "password", "private key")
+            for field in ("pin_code", "otter-pair:", "secret", "token", "password", "private key")
         ):
             return
         stamp = time.strftime("%H:%M:%S")

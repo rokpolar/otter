@@ -21,6 +21,8 @@ class Refused(Exception):
 @dataclass
 class Reservation:
     invitation: c.Invitation = field(repr=False)
+    code: str = field(default_factory=lambda: f"{secrets.randbelow(1_000_000):06d}", repr=False)
+    pin_failures: int = 0
     request: dict | None = field(default=None, repr=False)
     decision: str | None = None
 
@@ -114,6 +116,7 @@ class WifiListener:
             offer = self._current()
             pending = offer.request if offer else None
             return dict(
+                pin_code=offer.code if offer and not pending else "",
                 invitation=c.encode_invitation(offer.invitation) if offer and not pending else "",
                 approval=c.b64encode(offer.invitation.id) if pending else "",
                 pending=pending["label"] if pending else "",
@@ -200,12 +203,44 @@ class WifiListener:
             raise Refused("protocol_error")
         return request
 
+    def _pin_opening(self, peer):
+        offer = self._current()
+        if not offer:
+            raise Refused("expired_invitation")
+        if offer.request and offer.request["peer_id"] != peer:
+            raise Refused("busy")
+        return offer
+
     def _pair(self, stream, req):
+        opening = None
+        if req["type"] == "pin_pair_start":
+            peer = req["peer_id"]
+            with self.cv:
+                opening = self._pin_opening(peer)
+            session, nonce = secrets.token_bytes(16), secrets.token_bytes(32)
+            send(stream, "challenge", session_id=c.b64encode(session), nonce=c.b64encode(nonce))
+            req = self._receive(stream, {"pin_pair_request"})
+            if req["peer_id"] != peer:
+                raise Refused("protocol_error")
+            expected = c.pin_mac(
+                opening.code, self.identity.pin, c.b64decode(peer, 16), session, nonce
+            )
         with self.cv:
             offer = self._current()
-            if not offer or req["invitation_id"] != c.b64encode(offer.invitation.id):
+            if not offer or self.stop.is_set():
                 raise Refused("expired_invitation")
-            if not hmac.compare_digest(offer.invitation.token, c.b64decode(req["token"], 32)):
+            if opening:
+                if offer is not opening:
+                    raise Refused("expired_invitation")
+                self._pin_opening(peer)
+                if not hmac.compare_digest(expected, c.b64decode(req["mac"], 32)):
+                    offer.pin_failures += 1
+                    if offer.pin_failures >= 5:
+                        self.cancel()
+                    raise Refused("invalid_token")
+            elif req["invitation_id"] != c.b64encode(offer.invitation.id):
+                raise Refused("expired_invitation")
+            elif not hmac.compare_digest(offer.invitation.token, c.b64decode(req["token"], 32)):
                 raise Refused("invalid_token")
             if offer.request and (
                 offer.request["peer_id"] != req["peer_id"]
@@ -244,8 +279,8 @@ class WifiListener:
         with self.cv:
             if sum(a == ip and time.monotonic() - at < 60 for a, p, at in self.failures) >= 20:
                 raise Refused("rate_limited")
-        request = self._receive(stream, {"pair_request", "connect_request"})
-        if request["type"] == "pair_request":
+        request = self._receive(stream, {"pin_pair_start", "pair_request", "connect_request"})
+        if request["type"] in ("pin_pair_start", "pair_request"):
             self._pair(stream, request)
             request = self._receive(stream, {"connect_request"})
         peer = request["peer_id"]

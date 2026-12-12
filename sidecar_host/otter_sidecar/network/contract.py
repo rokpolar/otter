@@ -263,6 +263,13 @@ def parse_endpoint(text) -> Endpoint:
 
 # Field kinds: ("b64", n) exact decoded size, "label", "code", ("uint", max).
 SCHEMAS: dict[str, dict[str, object]] = {
+    "pin_pair_start": {"peer_id": ("b64", 16)},
+    "pin_pair_request": {
+        "peer_id": ("b64", 16),
+        "secret": ("b64", 32),
+        "mac": ("b64", 32),
+        "label": "label",
+    },
     "pair_request": {
         "invitation_id": ("b64", 16),
         "token": ("b64", 32),
@@ -345,6 +352,15 @@ def proof_transcript(pin: bytes, peer_id: bytes, session_id: bytes, nonce: bytes
     if any(len(value) != size for value, size in sizes):
         raise ContractError("proof input size")
     return PROOF_DOMAIN + struct.pack("<H", NETWORK_VERSION) + pin + peer_id + session_id + nonce
+
+
+def pin_mac(code: str, pin: bytes, peer_id: bytes, session_id: bytes, nonce: bytes) -> bytes:
+    if not re.fullmatch("[0-9]{6}", code):
+        raise ContractError("invalid PIN format")
+    fields = proof_transcript(pin, peer_id, session_id, nonce)[len(PROOF_DOMAIN) :]
+    return hashlib.pbkdf2_hmac(
+        "sha256", code.encode("ascii"), b"otter-wifi-pin-v1\0" + fields, 100_000, dklen=32
+    )
 
 
 def proof_mac(secret: bytes, pin: bytes, peer_id: bytes, session_id: bytes, nonce: bytes) -> bytes:

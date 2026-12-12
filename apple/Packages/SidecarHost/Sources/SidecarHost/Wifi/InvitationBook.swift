@@ -30,6 +30,8 @@ final class InvitationBook {
         let text: String
         let expires: Date
         let pending: PendingApproval?
+        let code: String
+        var formattedCode: String { code.prefix(3) + " " + code.suffix(3) }
     }
 
     private struct Reservation {
@@ -43,6 +45,8 @@ final class InvitationBook {
         let text: String
         let expires: Date
         var reservation: Reservation?
+        let code = String(format: "%06d", Int.random(in: 0..<1_000_000))
+        var pinFailures = 0
     }
 
     private let commit: (_ peerID: Data, _ secret: Data, _ label: String) throws -> Void
@@ -81,7 +85,7 @@ final class InvitationBook {
             return (
                 Open(
                     text: active.text, expires: active.expires,
-                    pending: active.reservation.map { PendingApproval(label: $0.label) }), changed
+                    pending: active.reservation.map { PendingApproval(label: $0.label) }, code: active.code), changed
             )
         }
         if changed { onChange?() }
@@ -92,6 +96,51 @@ final class InvitationBook {
     func cancel() {
         lock.withLock { closeActive(as: .rejected) }
         onChange?()
+    }
+
+    /// Bind the challenge to this opening, including across cancellation and replacement.
+    func pinInvitation(for peerID: Data) throws -> Data {
+        try lock.withLock {
+            _ = expireIfNeeded(now: Date())
+            guard let active else { throw WifiContract.Failure("closed", code: "expired_invitation") }
+            if let pending = active.reservation, pending.peerID != peerID {
+                throw WifiContract.Failure("reserved", code: "busy")
+            }
+            return active.invitation.id
+        }
+    }
+
+    func reserveWithPin(invitationID: Data, peerID: Data, secret: Data, label: String,
+                        sessionID: Data, nonce: Data, mac: Data) throws -> Bool {
+        let snapshot = try lock.withLock { () -> Active in
+            guard let active, active.invitation.id == invitationID else {
+                throw WifiContract.Failure("closed", code: "expired_invitation")
+            }
+            return active
+        }
+        // Derive outside the lock. Recheck the opening and reservation before counting or admitting.
+        let expected = try WifiContract.pinMAC(code: snapshot.code, pin: snapshot.invitation.pin,
+                                               peerID: peerID, sessionID: sessionID, nonce: nonce)
+        if !constantTimeEqual(mac, expected) {
+            let burned = try lock.withLock { () -> Bool in
+                _ = expireIfNeeded(now: Date())
+                guard var current = active, current.invitation.id == invitationID else {
+                    throw WifiContract.Failure("closed", code: "expired_invitation")
+                }
+                if let pending = current.reservation, pending.peerID != peerID {
+                    throw WifiContract.Failure("reserved", code: "busy")
+                }
+                current.pinFailures += 1
+                active = current
+                if current.pinFailures < 5 { return false }
+                closeActive(as: .rejected)
+                return true
+            }
+            if burned { onChange?() }
+            throw WifiContract.Failure("incorrect code", code: "invalid_token")
+        }
+        return try reserve(invitationID: invitationID, token: snapshot.invitation.token,
+                           peerID: peerID, secret: secret, label: label)
     }
 
     /// Reserves the invitation for this request. Returns true for a new reservation (show the

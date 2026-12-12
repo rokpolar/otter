@@ -129,6 +129,32 @@ final class WifiListenerTests: XCTestCase {
 
     // MARK: - Pairing
 
+    func testPINPairApprovalThenReconnect() throws {
+        try startHost()
+        let consumer = consumer()
+        _ = try openInvitation()
+        let code = try XCTUnwrap(book.current()?.code)
+        let me = Credentials()
+        let tab = try tablet()
+        try tab.send(W.message("pin_pair_start", ["peer_id": .string(W.base64url(me.peerID))]))
+        let challenge = try tab.receive()
+        guard case .string(let session)? = challenge["session_id"],
+              case .string(let nonce)? = challenge["nonce"] else { return XCTFail("expected challenge") }
+        let mac = try W.pinMAC(code: code, pin: pin, peerID: me.peerID,
+                               sessionID: W.decodeBase64url(session), nonce: W.decodeBase64url(nonce))
+        try tab.send(W.message("pin_pair_request", [
+            "peer_id": .string(W.base64url(me.peerID)), "secret": .string(W.base64url(me.secret)),
+            "mac": .string(W.base64url(mac)), "label": .string("Tablet"),
+        ]))
+        XCTAssertEqual(try tab.receive(), W.message("pair_pending"))
+        XCTAssertFalse(peers.isTrusted(me.peerID))
+        book.decide(approve: true)
+        XCTAssertEqual(try tab.receive(), W.message("pair_accepted"))
+        let next = try tablet()
+        XCTAssertEqual(try next.authenticate(peerID: me.peerID, secret: me.secret, pin: pin), W.message("session_ready"))
+        XCTAssertEqual(try consumer.session().peerID, me.peerID)
+    }
+
     func testFreshPairingThenConnectOnTheSameConnectionReachesHello() throws {
         try startHost()
         let consumer = consumer()

@@ -74,6 +74,9 @@ object LocalPrefixes {
  * The result is only where to dial: the saved pin still decides who answers.
  */
 object ManualAddress {
+    fun pairingCode(text: String): String? =
+        text.filterNot { it.isWhitespace() || it == '-' }.takeIf { it.length == 6 && it.all { digit -> digit in '0'..'9' } }
+
     enum class Problem {
         EMPTY,
         NO_LOCAL_NETWORK,

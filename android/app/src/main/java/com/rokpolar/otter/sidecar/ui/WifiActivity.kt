@@ -27,8 +27,11 @@ import com.rokpolar.otter.sidecar.R
 import com.rokpolar.otter.sidecar.diagnostics.Diagnostics
 import com.rokpolar.otter.sidecar.settings.AppSettings
 import com.rokpolar.otter.sidecar.settings.TransportMode
+import com.rokpolar.otter.sidecar.wifi.HostDiscovery
 import com.rokpolar.otter.sidecar.wifi.LocalPrefixes
+import com.rokpolar.otter.sidecar.wifi.OtdcProber
 import com.rokpolar.otter.sidecar.wifi.ManualAddress
+import com.rokpolar.otter.sidecar.wifi.PairingTargets
 import com.rokpolar.otter.sidecar.wifi.PinProbe
 import com.rokpolar.otter.sidecar.wifi.SavedHost
 import com.rokpolar.otter.sidecar.wifi.SubnetScanner
@@ -39,7 +42,7 @@ import com.rokpolar.otter.sidecar.wifi.WifiServices
 import kotlin.concurrent.thread
 
 /**
- * The Wi-Fi screen: choose USB or Wi-Fi, pair by scanning the computer's QR code or pasting its
+ * Choose USB or Wi-Fi, pair by six digits, scanning the QR code or pasting the
  * `otter-pair:` code, connect to, re-address or forget saved computers, opt in to auto-connect,
  * and scan the local network when discovery can't find a computer.
  *
@@ -49,6 +52,14 @@ import kotlin.concurrent.thread
 class WifiActivity : AppCompatActivity() {
     private lateinit var settings: AppSettings
     private lateinit var input: EditText
+    private lateinit var pinInput: EditText
+    private lateinit var pinAddress: EditText
+    private lateinit var pinButton: MaterialButton
+    private lateinit var nearby: RadioGroup
+    private val computers = PairingTargets()
+    private var discovery: AutoCloseable? = null
+    private var quick: OtdcProber? = null
+    private var generation = 0
     private lateinit var pairButton: MaterialButton
     private lateinit var pairStatus: TextView
     private lateinit var hostList: LinearLayout
@@ -90,6 +101,14 @@ class WifiActivity : AppCompatActivity() {
         findViewById<View>(R.id.pasteButton).setOnClickListener {
             val clip = getSystemService(ClipboardManager::class.java)?.primaryClip
             clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.let { input.setText(it) }
+        }
+        pinInput = findViewById(R.id.pinInput)
+        pinAddress = findViewById(R.id.pinAddress)
+        nearby = findViewById(R.id.nearby)
+        pinButton = findViewById(R.id.pinButton)
+        pinButton.setOnClickListener { pairByCode() }
+        pinInput.setOnEditorActionListener { _, action, _ ->
+            if (action != android.view.inputmethod.EditorInfo.IME_ACTION_DONE) false else pinButton.performClick()
         }
         pairButton.setOnClickListener { pair() }
 
@@ -234,6 +253,95 @@ class WifiActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         showHosts()
+        val current = ++generation
+        discovery = HostDiscovery(this).browse { host ->
+            runOnUiThread { if (generation == current) found(host) }
+        }
+    }
+
+    override fun onPause() {
+        generation++
+        discovery?.close()
+        discovery = null
+        quick?.cancel()
+        quick = null
+        pinButton.isEnabled = pairing == null
+        computers.clear()
+        nearby.removeAllViews()
+        super.onPause()
+    }
+
+    private fun found(host: HostDiscovery.Computer) {
+        if (!computers.update(host)) return
+        val choice = computers.choice
+        nearby.removeAllViews()
+        for (computer in computers.rows) {
+            val row = android.widget.RadioButton(this)
+            row.id = View.generateViewId()
+            row.minHeight = dp(48)
+            row.text = getString(if (computer.pairingOpen) R.string.wifi_pin_ready else R.string.wifi_pin_host,
+                computer.label, computer.endpoint.host)
+            row.setTextColor(getColor(if (computer.pairingOpen) R.color.accent else R.color.text_secondary))
+            row.setOnClickListener {
+                computers.selected = computer.id
+                pinAddress.text.clear()
+            }
+            nearby.addView(row)
+            if (choice == computer) nearby.check(row.id)
+        }
+    }
+
+    private fun pairByCode() {
+        if (quick != null || pairing != null) return
+        val code = ManualAddress.pairingCode(pinInput.text.toString())
+        if (code == null) {
+            pinInput.error = getString(R.string.wifi_pin_hint)
+            return
+        }
+        val address = pinAddress.text.toString().trim()
+        val manual = if (address.isEmpty()) null else {
+            when (val result = ManualAddress.parse(address, LocalPrefixes.current())) {
+                is ManualAddress.Result.Endpoints -> result.endpoints
+                is ManualAddress.Result.Invalid -> {
+                    pinAddress.error = getString(if (result.problem == ManualAddress.Problem.NO_LOCAL_NETWORK)
+                        R.string.wifi_address_no_network else R.string.wifi_address_invalid)
+                    return
+                }
+            }
+        }
+        val probe = OtdcProber(scheduleMs = listOf(0, 200), listenAfterLastMs = 350)
+        quick = probe
+        pinButton.isEnabled = false
+        showPairStatus(R.string.wifi_pin_search)
+        thread(name = "OtterPairProbe", isDaemon = true) {
+            runCatching {
+                probe.run { reply, source ->
+                    val endpoint = WifiContract.Endpoint(source.hostAddress ?: return@run, reply.tcpPort)
+                    runOnUiThread {
+                        if (quick === probe) found(HostDiscovery.Computer(reply.hostHint, reply.label, endpoint, reply.pairingOpen))
+                    }
+                }
+            }
+            runOnUiThread {
+                if (quick !== probe) return@runOnUiThread
+                quick = null
+                pinButton.isEnabled = true
+                val matches = manual?.let(computers::matching)
+                if (matches != null && matches.size > 1) {
+                    showPairStatus(R.string.wifi_pin_choose)
+                    return@runOnUiThread
+                }
+                val host = if (manual == null) computers.choice else matches?.singleOrNull()
+                val endpoints = manual ?: host?.let(computers::endpoints)
+                if (endpoints == null) {
+                    showPairStatus(if (computers.rows.isEmpty()) R.string.wifi_pin_missing else R.string.wifi_pin_choose)
+                    return@runOnUiThread
+                }
+                runPair { client ->
+                    client.pairWithCode(endpoints, host?.hint, code, WifiServices.tabletLabel(), host?.label ?: endpoints.first().host)
+                }
+            }
+        }
     }
 
     override fun onDestroy() {
@@ -253,18 +361,26 @@ class WifiActivity : AppCompatActivity() {
                 )
                 return
             }
+        runPair { client -> client.pair(invitation, WifiServices.tabletLabel()) }
+    }
+
+    private fun runPair(operation: (WifiClient) -> SavedHost) {
+        if (pairing != null || quick != null) return
+        pinButton.isEnabled = false
         val client = WifiServices.client(this)
         pairing = client
         pairButton.isEnabled = false
         showPairStatus(R.string.wifi_pairing_wait)
         thread(name = "OtterWifiPairing", isDaemon = true) {
-            val outcome = runCatching { client.pair(invitation, WifiServices.tabletLabel()) }
+            val outcome = runCatching { operation(client) }
             runOnUiThread {
                 if (destroyed) return@runOnUiThread
                 pairing = null
+                pinButton.isEnabled = true
                 pairButton.isEnabled = true
                 outcome
                     .onSuccess { host ->
+                        pinInput.text.clear()
                         input.text.clear()
                         pairStatus.visibility = View.GONE
                         Diagnostics.info(TAG, "Paired with ${host.label}")
@@ -277,7 +393,7 @@ class WifiActivity : AppCompatActivity() {
                             when (kind) {
                                 WifiFailure.Kind.UNREACHABLE -> R.string.wifi_error_unreachable_pairing
                                 // The code's pin didn't match the computer at its address.
-                                WifiFailure.Kind.PIN_MISMATCH -> R.string.wifi_invalid_code
+                                WifiFailure.Kind.PIN_MISMATCH -> R.string.wifi_error_pin
                                 else -> kind.message()
                             }
                         )

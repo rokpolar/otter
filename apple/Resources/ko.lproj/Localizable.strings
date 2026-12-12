@@ -143,6 +143,7 @@
 "On the tablet, type the #number or the full address to find this Mac." = "태블릿에서 #번호나 전체 주소를 입력하면 이 Mac을 찾을 수 있습니다.";
 "Pairing QR code" = "페어링 QR 코드";
 "Saves this Mac on the tablet so it can connect over Wi-Fi. Turns on Wi-Fi sharing." = "태블릿에 이 Mac을 저장해 Wi-Fi로 연결할 수 있게 합니다. Wi-Fi 공유가 켜집니다.";
+"Enter these six digits on the tablet on the same network." = "같은 네트워크에 연결된 태블릿에 아래 여섯 자리를 입력하세요.";
 "Scan this code with Otter on the tablet, or copy the pairing code and paste it there." = "태블릿의 Otter로 이 코드를 스캔하거나, 페어링 코드를 복사해 태블릿에 붙여 넣으세요.";
 "Tablet can't find this Mac? Allow Otter in System Settings > Privacy & Security > Local Network, and let the firewall accept incoming connections for Otter. Then type the #number shown above on the tablet." = "태블릿이 이 Mac을 찾지 못하나요? 시스템 설정 > 개인정보 보호 및 보안 > 로컬 네트워크에서 Otter를 허용하고, 방화벽이 Otter의 수신 연결을 허용하는지 확인하세요. 그런 다음 태블릿에 위의 #번호를 입력하세요.";
 "The selected network interface isn't active. Choose Automatic or another interface." = "선택한 네트워크 인터페이스가 사용 중이 아닙니다. 자동이나 다른 인터페이스를 선택하세요.";

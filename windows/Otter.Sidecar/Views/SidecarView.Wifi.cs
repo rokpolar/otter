@@ -60,6 +60,7 @@ public partial class SidecarView
         }
         catch (ExternalException) { }
         _copied = null;
+        PairPin.Text = "";
         Code.Clear();
         Qr.Source = null;
         InvitationPanel.Visibility = Visibility.Collapsed;
@@ -96,6 +97,7 @@ public partial class SidecarView
         if (Code.Text == status.Invitation) return;
         ClearCode();
         if (status.Invitation.Length == 0) return;
+        PairPin.Text = status.PinCode.Insert(3, " ");
         Code.Text = status.Invitation;
         using var generator = new QRCodeGenerator();
         using var qr = generator.CreateQrCode(Code.Text, QRCodeGenerator.ECCLevel.M);

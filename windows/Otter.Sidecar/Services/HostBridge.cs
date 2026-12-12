@@ -108,7 +108,7 @@ internal sealed class HostBridge : IAsyncDisposable
         try
         {
             while (await process.StandardError.ReadLineAsync() is { } line)
-                if (!line.Contains("otter-pair:") && !line.Contains("secret", StringComparison.OrdinalIgnoreCase)
+                if (!line.Contains("pin_code") && !line.Contains("otter-pair:") && !line.Contains("secret", StringComparison.OrdinalIgnoreCase)
                     && !line.Contains("token", StringComparison.OrdinalIgnoreCase))
                     Log.Add($"python: {line}");
         }
