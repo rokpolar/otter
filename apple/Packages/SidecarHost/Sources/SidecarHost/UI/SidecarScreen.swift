@@ -21,7 +21,11 @@ private struct SidecarScreenBody: View {
             onTransportChange: { SidecarController.shared.changeTransport($0) },
             onStreamSettingsChange: { SidecarController.shared.restartSession() },
             onPlacementChange: SidecarController.shared.changePlacement,
-            onWifiSharingChange: { SidecarController.shared.setWifiSharing($0) }
+            wifiActions: WifiSection.Actions(
+                setSharing: { SidecarController.shared.setWifiSharing($0) },
+                setAutoPairUSB: { SidecarController.shared.setAutoPairUSB($0) },
+                setInterface: { SidecarController.shared.setWifiInterface($0) },
+                enableForUSBTablet: { SidecarController.shared.enableWifiForUSBTablet() })
         )
         .onAppear { SidecarController.shared.start() }
     }

@@ -14,6 +14,7 @@ import com.rokpolar.otter.sidecar.settings.VideoProfile
 import com.rokpolar.otter.sidecar.transport.ClientTransport
 import com.rokpolar.otter.sidecar.transport.DefaultTransportFactory
 import com.rokpolar.otter.sidecar.transport.TransportFactory
+import com.rokpolar.otter.sidecar.wifi.UsbWifiPairing
 import com.rokpolar.otter.sidecar.wifi.WifiFailure
 import java.io.InputStream
 import java.io.OutputStream
@@ -75,6 +76,12 @@ class SessionController(
 
         /** A Wi-Fi attempt failed; terminal failures are not retried. Called on the UI thread. */
         fun showWifiFailure(failure: WifiFailure) {}
+
+        /**
+         * USB-assisted Wi-Fi pairing for a new USB session, or null to never offer it. Called on
+         * the session-control thread; never for Wi-Fi sessions.
+         */
+        fun usbWifiPairing(): UsbWifiPairing? = null
     }
 
     @Volatile private var activeTransport: ClientTransport? = null
@@ -305,6 +312,7 @@ class SessionController(
                     onHostCaps = { current, caps ->
                         updateSessionUi(current) { host.showHostCaps(caps) }
                     },
+                    wifiPairing = if (request is ConnectionRequest.Wifi) null else host.usbWifiPairing(),
                 )
             activeSession = session
             updateSessionUi(session) { host.showConnected() }

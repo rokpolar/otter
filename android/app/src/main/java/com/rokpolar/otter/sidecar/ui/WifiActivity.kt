@@ -1,8 +1,11 @@
 package com.rokpolar.otter.sidecar.ui
 
+import android.Manifest
 import android.content.ClipboardManager
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
+import android.text.InputType
 import android.text.format.DateUtils
 import android.view.Gravity
 import android.view.View
@@ -10,16 +13,25 @@ import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.RadioGroup
 import android.widget.TextView
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.isVisible
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.materialswitch.MaterialSwitch
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import com.rokpolar.otter.sidecar.MainActivity
 import com.rokpolar.otter.sidecar.R
 import com.rokpolar.otter.sidecar.diagnostics.Diagnostics
 import com.rokpolar.otter.sidecar.settings.AppSettings
 import com.rokpolar.otter.sidecar.settings.TransportMode
+import com.rokpolar.otter.sidecar.wifi.LocalPrefixes
+import com.rokpolar.otter.sidecar.wifi.ManualAddress
+import com.rokpolar.otter.sidecar.wifi.PinProbe
 import com.rokpolar.otter.sidecar.wifi.SavedHost
+import com.rokpolar.otter.sidecar.wifi.SubnetScanner
 import com.rokpolar.otter.sidecar.wifi.WifiClient
 import com.rokpolar.otter.sidecar.wifi.WifiContract
 import com.rokpolar.otter.sidecar.wifi.WifiFailure
@@ -27,8 +39,12 @@ import com.rokpolar.otter.sidecar.wifi.WifiServices
 import kotlin.concurrent.thread
 
 /**
- * Minimal Wi-Fi screen (W2): choose USB or Wi-Fi, pair by pasting an `otter-pair:` code, and
- * connect to or forget saved computers. QR scanning and discovery come later (W3).
+ * The Wi-Fi screen: choose USB or Wi-Fi, pair by scanning the computer's QR code or pasting its
+ * `otter-pair:` code, connect to, re-address or forget saved computers, opt in to auto-connect,
+ * and scan the local network when discovery can't find a computer.
+ *
+ * The camera is asked for only when the user taps Scan QR code, after saying why; without it,
+ * pasting the code works the same.
  */
 class WifiActivity : AppCompatActivity() {
     private lateinit var settings: AppSettings
@@ -37,8 +53,23 @@ class WifiActivity : AppCompatActivity() {
     private lateinit var pairStatus: TextView
     private lateinit var hostList: LinearLayout
     private lateinit var noHosts: TextView
+    private lateinit var scanNetworkButton: MaterialButton
+    private lateinit var scanStatus: TextView
     @Volatile private var pairing: WifiClient? = null
+    @Volatile private var scanner: SubnetScanner? = null
     private var destroyed = false
+
+    private val scanQr =
+        registerForActivityResult(ScanContract()) { result ->
+            val text = result.contents ?: return@registerForActivityResult
+            input.setText(text)
+            pair()
+        }
+
+    private val cameraPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) launchScanner() else cameraUnavailable()
+        }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -61,6 +92,143 @@ class WifiActivity : AppCompatActivity() {
             clip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.let { input.setText(it) }
         }
         pairButton.setOnClickListener { pair() }
+
+        val scanQrButton = findViewById<MaterialButton>(R.id.scanQrButton)
+        scanQrButton.isVisible = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+        scanQrButton.setOnClickListener { scanQrCode() }
+
+        findViewById<MaterialSwitch>(R.id.autoConnectSwitch).apply {
+            isChecked = settings.wifiAutoConnect
+            setOnCheckedChangeListener { _, checked -> settings.wifiAutoConnect = checked }
+        }
+        scanNetworkButton = findViewById(R.id.scanNetworkButton)
+        scanStatus = findViewById(R.id.scanStatus)
+        scanNetworkButton.setOnClickListener { if (scanner == null) scanNetwork() else scanner?.cancel() }
+    }
+
+    // ---- QR code ----
+
+    private fun scanQrCode() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            launchScanner()
+            return
+        }
+        // Say why before the system prompt; declining keeps the paste path.
+        AlertDialog.Builder(this)
+            .setTitle(R.string.wifi_camera_title)
+            .setMessage(R.string.wifi_camera_rationale)
+            .setNegativeButton(R.string.wifi_not_now) { _, _ -> cameraUnavailable() }
+            .setPositiveButton(R.string.wifi_continue) { _, _ -> cameraPermission.launch(Manifest.permission.CAMERA) }
+            .show()
+    }
+
+    private fun launchScanner() {
+        scanQr.launch(
+            ScanOptions()
+                .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                .setPrompt(getString(R.string.wifi_scan_prompt))
+                .setBeepEnabled(false)
+                .setOrientationLocked(false)
+        )
+    }
+
+    private fun cameraUnavailable() {
+        showPairStatus(R.string.wifi_camera_denied)
+        input.requestFocus()
+    }
+
+    // ---- Tier 3: user-triggered network scan ----
+
+    private fun scanNetwork() {
+        val prefixes = LocalPrefixes.current()
+        if (prefixes.isEmpty()) {
+            showScanStatus(getString(R.string.wifi_scan_no_network))
+            return
+        }
+        val scan = SubnetScanner()
+        scanner = scan
+        scanNetworkButton.setText(R.string.wifi_scan_stop)
+        showScanStatus(getString(R.string.wifi_scanning, prefixes.joinToString(", ") { "$it.x" }))
+        thread(name = "OtterScanNetwork", isDaemon = true) {
+            val store = WifiServices.store(this)
+            val found = scan.scan(prefixes, LocalPrefixes.ownAddresses())
+            val matched = mutableListOf<Pair<SavedHost, WifiContract.Endpoint>>()
+            var unpaired: WifiContract.Endpoint? = null
+            for (endpoint in found) {
+                val pin = PinProbe.fetch(endpoint) ?: continue
+                val host = store.find(pin)
+                if (host == null) {
+                    unpaired = unpaired ?: endpoint
+                } else {
+                    store.addEndpoints(host.pin, host.peerId, listOf(endpoint))
+                    matched += host to endpoint
+                }
+            }
+            Diagnostics.info(TAG, "Network scan: ${found.size} open, ${matched.size} saved")
+            val firstUnpaired = unpaired
+            runOnUiThread {
+                if (destroyed) return@runOnUiThread
+                scanner = null
+                scanNetworkButton.setText(R.string.wifi_scan_network)
+                showScanStatus(
+                    when {
+                        matched.isNotEmpty() ->
+                            matched.joinToString("\n") { (host, at) -> getString(R.string.wifi_scan_found, host.label, at.host) }
+                        firstUnpaired != null -> getString(R.string.wifi_scan_unpaired, firstUnpaired.host)
+                        else -> getString(R.string.wifi_scan_none)
+                    }
+                )
+                showHosts()
+            }
+        }
+    }
+
+    private fun showScanStatus(text: String) {
+        scanStatus.visibility = View.VISIBLE
+        scanStatus.text = text
+    }
+
+    // ---- #<last-octet> and manual addresses ----
+
+    private fun editAddress(host: SavedHost) {
+        val field =
+            EditText(this).apply {
+                hint = getString(R.string.wifi_address_hint)
+                inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                isSingleLine = true
+                importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO
+            }
+        val frame =
+            LinearLayout(this).apply {
+                setPadding(dp(24), dp(8), dp(24), 0)
+                addView(field, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            }
+        val dialog =
+            AlertDialog.Builder(this)
+                .setTitle(getString(R.string.wifi_address_title, host.label))
+                .setMessage(R.string.wifi_address_help)
+                .setView(frame)
+                .setNegativeButton(R.string.wifi_cancel, null)
+                .setPositiveButton(R.string.wifi_connect, null)
+                .show()
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+            when (val result = ManualAddress.parse(field.text.toString(), LocalPrefixes.current())) {
+                is ManualAddress.Result.Endpoints -> {
+                    WifiServices.store(this).addEndpoints(host.pin, host.peerId, result.endpoints)
+                    dialog.dismiss()
+                    WifiServices.store(this).find(host.pin)?.let(::connect)
+                }
+                is ManualAddress.Result.Invalid ->
+                    field.error =
+                        getString(
+                            if (result.problem == ManualAddress.Problem.NO_LOCAL_NETWORK) {
+                                R.string.wifi_address_no_network
+                            } else {
+                                R.string.wifi_address_invalid
+                            }
+                        )
+            }
+        }
     }
 
     override fun onResume() {
@@ -71,6 +239,7 @@ class WifiActivity : AppCompatActivity() {
     override fun onDestroy() {
         destroyed = true
         pairing?.cancel()
+        scanner?.cancel()
         super.onDestroy()
     }
 
@@ -178,6 +347,13 @@ class WifiActivity : AppCompatActivity() {
             }
         )
         row.addView(text)
+        row.addView(
+            MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
+                setText(R.string.wifi_address)
+                contentDescription = getString(R.string.wifi_address_title, host.label)
+                setOnClickListener { editAddress(host) }
+            }
+        )
         row.addView(
             MaterialButton(this, null, androidx.appcompat.R.attr.borderlessButtonStyle).apply {
                 setText(R.string.wifi_forget)

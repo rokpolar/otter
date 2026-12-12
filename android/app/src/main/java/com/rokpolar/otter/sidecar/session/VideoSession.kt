@@ -12,6 +12,7 @@ import com.rokpolar.otter.sidecar.protocol.PacketType
 import com.rokpolar.otter.sidecar.protocol.ProtocolReader
 import com.rokpolar.otter.sidecar.protocol.ProtocolWriter
 import com.rokpolar.otter.sidecar.video.VideoDecoder
+import com.rokpolar.otter.sidecar.wifi.UsbWifiPairing
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.concurrent.atomic.AtomicBoolean
@@ -28,6 +29,8 @@ class VideoSession(
     private val onRendered: (VideoSession) -> Unit,
     private val onStats: (VideoSession, StreamStats) -> Unit,
     private val onHostCaps: (VideoSession, HostCaps) -> Unit,
+    /** Set on USB sessions only: USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md). */
+    private val wifiPairing: UsbWifiPairing? = null,
 ) {
     private val closed = AtomicBoolean(false)
 
@@ -98,7 +101,19 @@ class VideoSession(
                             touchSender?.hostGestures = caps.gestures
                             Diagnostics.info(TAG, "Host $caps")
                             onHostCaps(this, caps)
+                            wifiPairing?.offerFor(caps)?.let {
+                                touchSender?.sendControl(PacketType.WIFI_OFFER, it)
+                            }
                         }
+                    PacketType.WIFI_PROVISION ->
+                        wifiPairing
+                            ?.handleProvision(
+                                packet.buffer.copyOfRange(
+                                    packet.bodyOffset,
+                                    packet.bodyOffset + packet.bodyLength,
+                                )
+                            )
+                            ?.let { touchSender?.sendControl(PacketType.WIFI_PROVISION_RESULT, it) }
                     // Optional packet types from a newer host are ignored (docs/PROTOCOL.md).
                     else -> Unit
                 }

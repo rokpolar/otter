@@ -13,6 +13,10 @@ object PacketType {
     const val TOUCH: Int = 0x04
     const val CAPS: Int = 0x10
     const val GESTURE: Int = 0x11
+    /** USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md), USB sessions only. */
+    const val WIFI_OFFER: Int = 0x15
+    const val WIFI_PROVISION: Int = 0x16
+    const val WIFI_PROVISION_RESULT: Int = 0x17
 }
 
 /** A packet whose body lives in a reused buffer at [bodyOffset, bodyOffset + bodyLength). */

@@ -3,8 +3,10 @@
 USB 프로토콜([PROTOCOL.md](PROTOCOL.md)) 앞에 붙는 Wi-Fi 연결 단계의 바이트 계약입니다.
 Android 태블릿, macOS 호스트, Python 호스트(Windows·Ubuntu)가 같은 규칙을 따릅니다.
 
-**상태(2026-12-11, W0b):** 계약과 세 구현의 코덱·공통 벡터·TLS 스파이크만 있습니다.
-어느 앱도 아직 Wi-Fi로 연결하지 않습니다. 코덱은 다음 위치에 있고 세션에 연결되어 있지 않습니다.
+**상태(2026-12-12, W3):** macOS 호스트와 Android 태블릿은 Wi-Fi로 페어링하고 연결합니다(W2).
+W3에서 QR 페어링, USB 보조 페어링(CAPS bit 5, 0x15–0x17), mDNS(`_otter._tcp`)와 OTDC UDP 탐색,
+사용자가 누를 때만 하는 `/24` 검색, `#<마지막 옥텟>` 입력, 자동 연결을 붙였습니다. PING·PONG·RECV_REPORT
+(0x12–0x14)는 W4, Python 호스트(Windows·Ubuntu)의 세션 연결은 W5에서 합니다. 코덱 위치는 다음과 같습니다.
 
 | 구현 | 코덱 | 테스트 |
 | --- | --- | --- |

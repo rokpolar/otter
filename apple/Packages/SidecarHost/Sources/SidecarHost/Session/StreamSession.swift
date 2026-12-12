@@ -2,6 +2,15 @@ import CoreGraphics
 import CoreMedia
 import Foundation
 
+/// The session's side of USB-assisted Wi-Fi pairing. Callbacks run on the session's reader
+/// thread; `send` queues a packet and returns at once.
+struct USBPairingHooks {
+    var onOffer: (_ body: Data, _ send: @escaping (PacketType, Data) -> Void) -> Void
+    var onResult: (_ body: Data) -> Void
+    /// The USB session that offered has ended.
+    var onEnded: () -> Void
+}
+
 final class StreamSession {
     typealias VideoSettings = (width: Int, height: Int, fps: Int, bitrateMbps: Int)
     typealias VirtualDisplayFactory = (
@@ -14,7 +23,19 @@ final class StreamSession {
     private let onStopped: (Bool) -> Void
     private let makeVirtualDisplay: VirtualDisplayFactory
     private let makeTransport: () -> any StreamTransport
+    private let wifiPreferences: StreamPreferences?
+    private let usbPairing: USBPairingHooks?
     private let gate = FrameTransmissionGate()
+    /// Frames, CAPS/CONFIG and control packets come from different threads; one at a time.
+    private let writeLock = NSLock()
+    private let controlQueue = DispatchQueue(label: "com.rokpolar.otter.session.control")
+    /// The link this session connected over. In a USB mode with Wi-Fi sharing on, a paired
+    /// tablet may connect over Wi-Fi instead (`RacingTransport`).
+    private var link: TransportMode
+    private var offeredWifi = false
+    /// Counts connections (guarded by `lifecycleLock`), so a control packet queued for one
+    /// connection is never written after it ended, nor marks the next one broken.
+    private var connectionCount = 0
 
     private var preparationStarted = ProcessInfo.processInfo.systemUptime
     private var transport: (any StreamTransport)?
@@ -62,9 +83,14 @@ final class StreamSession {
         onStateChange: @escaping (SessionSnapshot) -> Void,
         onStopped: @escaping (Bool) -> Void,
         makeVirtualDisplay: @escaping VirtualDisplayFactory = VirtualDisplay.create,
-        makeTransport: (() -> any StreamTransport)? = nil
+        makeTransport: (() -> any StreamTransport)? = nil,
+        wifiPreferences: StreamPreferences? = nil,
+        usbPairing: USBPairingHooks? = nil
     ) {
         self.transportMode = transportMode
+        self.link = transportMode
+        self.wifiPreferences = wifiPreferences
+        self.usbPairing = usbPairing
         self.makeTransport = makeTransport ?? { transportMode.makeTransport(wifi: nil) }
         self.preferences = preferences
         self.onStateChange = onStateChange
@@ -164,6 +190,7 @@ final class StreamSession {
 
         let (stream, hello) = try connectTablet()
         let (tabletWidth, tabletHeight) = (Int(hello.width), Int(hello.height))
+        let preferences = link == .wifi ? (wifiPreferences ?? self.preferences) : self.preferences
         let resolved = preferences.resolve(
             tabletWidth: tabletWidth,
             tabletHeight: tabletHeight,
@@ -194,25 +221,30 @@ final class StreamSession {
 
     private func connectTablet() throws -> (any ByteStream, HelloMessage) {
         let transport = makeTransport()
+        link = transportMode
+        offeredWifi = false
         lifecycleLock.lock()
         guard !stopRequested else {
             lifecycleLock.unlock()
             throw CancellationError()
         }
+        connectionCount += 1
         self.transport = transport
         lifecycleLock.unlock()
 
         if transportMode.isUSB { emit(state: .waiting, detail: L("Connecting to the tablet…")) }
         let stream = try transport.connect(timeout: 60)
         guard !shouldStop else { throw CancellationError() }
+        link = transport.connectedLink ?? transportMode
+        if link != transportMode { fputs("Otter: a paired tablet connected over Wi-Fi\n", stderr) }
 
         emit(
             state: .connected,
-            detail: transportMode == .aoa
+            detail: link == .aoa
                 ? L("Open Otter on the tablet. If it asks which app to use, choose Otter…")
                 : L("Matching display settings with the tablet…"))
         let hello = try readHello(
-            from: stream, timeout: transportMode.helloTimeout, isStopped: { self.shouldStop })
+            from: stream, timeout: link.helloTimeout, isStopped: { self.shouldStop })
         guard !shouldStop else { throw CancellationError() }
         try transport.verifySession()
 
@@ -304,6 +336,7 @@ final class StreamSession {
         let canInject = CGPreflightPostEventAccess()
         var flags: CapsMessage.Flags = canInject ? [.input, .pressure, .tilt, .gestures] : []
         if sessionMode == .extend { flags.insert(.extended) }
+        if link.isUSB, usbPairing != nil { flags.insert(.wifiPairing) }
         let capabilities = CapsMessage(flags: flags)
 
         let enc = H264Encoder(
@@ -316,11 +349,13 @@ final class StreamSession {
                     let config = ConfigMessage(
                         sps: sets.sps, pps: sets.pps, width: width, height: height, fps: fps)
                     do {
-                        let timeout = self.transportMode.writeProgressTimeout
-                        try writePacket(
-                            type: .caps, body: capabilities.serialized, to: output, progressTimeout: timeout)
-                        try writePacket(
-                            type: .config, body: config.serialized, to: output, progressTimeout: timeout)
+                        let timeout = self.link.writeProgressTimeout
+                        try self.writeLock.withLock {
+                            try writePacket(
+                                type: .caps, body: capabilities.serialized, to: output, progressTimeout: timeout)
+                            try writePacket(
+                                type: .config, body: config.serialized, to: output, progressTimeout: timeout)
+                        }
                         configDelivered = true
                     } catch {
                         self.transportBroken = true
@@ -427,7 +462,8 @@ final class StreamSession {
         }
     }
 
-    /// Reads tablet -> Mac packets (TOUCH/GESTURE) until the stream breaks.
+    /// Reads tablet -> Mac packets (TOUCH/GESTURE, and the Wi-Fi offer and provision result on
+    /// USB) until the stream breaks.
     private func startTouchReader(stream: any ByteStream, injector: InputInjector) {
         touchReaderGroup.enter()
         let thread = Thread { [weak self] in
@@ -444,6 +480,8 @@ final class StreamSession {
                         injector.handle(touch)
                     } else if type == .gesture, let gesture = GestureMessage(data: body) {
                         injector.handle(gesture)
+                    } else {
+                        self.handleWifiPairing(type: type, body: body, stream: stream)
                     }
                 }
             }
@@ -454,11 +492,50 @@ final class StreamSession {
         thread.start()
     }
 
+    /// Packets 0x15/0x17 count only on a USB session that advertised CAPS bit 5. The tablet may
+    /// offer once; results go to the hooks, which match them to what they sent.
+    private func handleWifiPairing(type: PacketType, body: Data, stream: any ByteStream) {
+        guard link.isUSB, let hooks = usbPairing else { return }
+        switch type {
+        case .wifiOffer:
+            guard !offeredWifi else { return }
+            offeredWifi = true
+            let connection = lifecycleLock.withLock { connectionCount }
+            hooks.onOffer(body) { [weak self] type, body in
+                self?.sendControl(type: type, body: body, output: stream, connection: connection)
+            }
+        case .wifiProvisionResult:
+            guard offeredWifi else { return }
+            hooks.onResult(body)
+        default:
+            return
+        }
+    }
+
+    private func sendControl(type: PacketType, body: Data, output: any ByteStream, connection: Int) {
+        controlQueue.async { [weak self] in
+            guard let self, !self.shouldStop, !self.transportBroken,
+                self.lifecycleLock.withLock({ self.connectionCount == connection && self.transport != nil })
+            else { return }
+            do {
+                try self.writeLock.withLock {
+                    try writePacket(
+                        type: type, body: body, to: output, progressTimeout: self.link.writeProgressTimeout)
+                }
+            } catch {
+                self.transportBroken = true
+                fputs("Otter: control send failed: \(error)\n", stderr)
+            }
+        }
+    }
+
     private func sendFrame(payload: Data, output: any ByteStream, capture: DisplayCapture) {
         guard let started = gate.beginWrite() else { return }
 
         do {
-            try writePacket(payload: payload, to: output, progressTimeout: transportMode.writeProgressTimeout)
+            try writeLock.withLock {
+                try writePacket(payload: payload, to: output, progressTimeout: link.writeProgressTimeout)
+            }
             let isFirstFrame = gate.recordWriteSuccess(
                 wireBytes: payload.count + 4, startedAt: started)
             if isFirstFrame { logPreparation("first video frame sent") }
@@ -481,6 +558,10 @@ final class StreamSession {
         lifecycleLock.unlock()
         activeTransport?.close()
         touchReaderGroup.wait()
+        if offeredWifi {
+            offeredWifi = false
+            usbPairing?.onEnded()
+        }
         injector?.cancel()
         injector = nil
         gate.clearInFlightState()

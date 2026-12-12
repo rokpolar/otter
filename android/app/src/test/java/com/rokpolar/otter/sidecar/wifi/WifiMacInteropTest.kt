@@ -14,13 +14,14 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
- * Real Kotlin/JVM tablet ↔ real Swift `WifiListener` (apple WifiJvmInteropTests): pairing,
- * reconnect, `session_ready`, then HELLO decoded by the Mac's own `readHello`.
+ * Real Kotlin/JVM tablet ↔ real Swift `WifiListener` (apple WifiJvmInteropTests): OTDC
+ * PROBE/REPLY with the Swift responder, pairing, reconnect, `session_ready`, then HELLO decoded
+ * by the Mac's own `readHello`.
  * Opt-in: OTTER_WIFI_MAC_HOST is the path of a test binary that runs that Swift test.
  */
 class WifiMacInteropTest {
     @Test
-    fun pairReconnectAndHelloWithTheSwiftHost() {
+    fun discoverPairReconnectAndHelloWithTheSwiftHost() {
         val command = System.getenv("OTTER_WIFI_MAC_HOST").orEmpty()
         assumeTrue("set OTTER_WIFI_MAC_HOST to run against the Swift host", command.isNotEmpty())
         val process = ProcessBuilder(command).apply { environment()["OTTER_WIFI_SERVE"] = "1" }.redirectErrorStream(true).start()
@@ -34,8 +35,26 @@ class WifiMacInteropTest {
                     if (line.startsWith(prefix)) return line
                 }
             }
+            val (udpPort, tcpPort) = next("otdc ").split(" ").let { it[1].toInt() to it[3].toInt() }
             val text = JSONObject(next("{\"invitation\"")).getString("invitation")
             val invitation = WifiContract.parseInvitation(text, System.currentTimeMillis() / 1000)
+
+            // OTDC: the Kotlin prober against the Swift responder, unicast on loopback.
+            val replies = mutableListOf<Pair<WifiContract.Discovery, java.net.InetAddress>>()
+            OtdcProber(
+                    targets = listOf(java.net.InetSocketAddress("127.0.0.1", udpPort)),
+                    scheduleMs = listOf(0, 200),
+                    listenAfterLastMs = 500,
+                )
+                .run { reply, source -> replies += reply to source }
+            assertEquals(2, replies.size)
+            val (reply, source) = replies.first()
+            assertEquals(WifiContract.DiscoveryKind.REPLY, reply.kind)
+            assertEquals(tcpPort, reply.tcpPort)
+            assertEquals("Swift Host", reply.label)
+            assertTrue(reply.pairingOpen)
+            assertTrue(reply.hostHint.contentEquals(invitation.pin.copyOf(8)))
+            assertEquals("127.0.0.1", source.hostAddress)
             val store = HostTrustStore(MemoryTrustFile(), FakeCipher())
 
             val saved = WifiClient(store).pair(invitation, "JVM Tablet")

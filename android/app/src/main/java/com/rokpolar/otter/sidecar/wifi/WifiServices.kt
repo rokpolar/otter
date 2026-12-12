@@ -31,6 +31,7 @@ object WifiServices {
             store(context),
             newClient = { client(context) },
             locks = WifiLocks.android(context),
+            discovery = { pin, feed -> HostDiscovery(context).start(pin, feed) },
         )
 
     fun request(host: SavedHost) =

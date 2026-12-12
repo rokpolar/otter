@@ -129,10 +129,27 @@ class WifiClient(
      * Dials [endpoints] in order on each route until TLS verifies [pin]. A pin mismatch at one
      * address may just be another device on a reused IP, so the next candidates are still tried;
      * it is reported only if no candidate succeeds.
+     *
+     * With a [feed], addresses that discovery finds meanwhile are dialed next (ahead of older
+     * saved ones), and once the saved ones are used up the dial waits for more until
+     * [discoveryWaitMs] after it began.
      */
-    fun dial(pin: ByteArray, endpoints: List<WifiContract.Endpoint>): AuthChannel {
+    fun dial(
+        pin: ByteArray,
+        endpoints: List<WifiContract.Endpoint>,
+        feed: CandidateFeed? = null,
+        discoveryWaitMs: Long = DISCOVERY_WAIT_MS,
+    ): AuthChannel {
         var failure: WifiFailure? = null
-        for (endpoint in endpoints) {
+        val queue = ArrayDeque(endpoints)
+        val tried = HashSet<WifiContract.Endpoint>()
+        val deadline = System.nanoTime() + discoveryWaitMs * 1_000_000
+        while (true) {
+            if (feed != null) {
+                generateSequence { feed.poll() }.toList().asReversed().forEach(queue::addFirst)
+            }
+            val endpoint = queue.removeFirstOrNull() ?: feed?.let { awaitCandidate(it, deadline) } ?: break
+            if (!tried.add(endpoint)) continue
             for (factory in routes.factories()) {
                 if (cancelled.get()) throw WifiFailure(WifiFailure.Kind.UNREACHABLE)
                 try {
@@ -148,6 +165,15 @@ class WifiClient(
             }
         }
         throw failure ?: WifiFailure(WifiFailure.Kind.UNREACHABLE)
+    }
+
+    private fun awaitCandidate(feed: CandidateFeed, deadline: Long): WifiContract.Endpoint? {
+        while (!cancelled.get()) {
+            val left = (deadline - System.nanoTime()) / 1_000_000
+            if (left <= 0) return null
+            feed.await(minOf(left, 100))?.let { return it }
+        }
+        throw WifiFailure(WifiFailure.Kind.UNREACHABLE)
     }
 
     private fun connect(factory: SocketFactory, pin: ByteArray, endpoint: WifiContract.Endpoint): AuthChannel {
@@ -272,8 +298,8 @@ class WifiClient(
      * TLS has verified the pin. A pending record is promoted by its first successful proof, and a
      * `revoked` answer deletes the saved trust (docs/WIFI-PROTOCOL.md).
      */
-    fun authenticate(host: SavedHost): AuthChannel {
-        val channel = dial(host.pin, host.endpoints)
+    fun authenticate(host: SavedHost, feed: CandidateFeed? = null): AuthChannel {
+        val channel = dial(host.pin, host.endpoints, feed)
         try {
             channel.exchangePrefaces()
             val secret = store.secret(host) ?: throw WifiFailure(WifiFailure.Kind.REVOKED)
@@ -309,5 +335,8 @@ class WifiClient(
 
     private companion object {
         const val RETRY_PAUSE_MS = 1_000L
+
+        /** OTDC probes go out at 0, 1 and 3 s; replies and mDNS usually land well before 5 s. */
+        const val DISCOVERY_WAIT_MS = 5_000L
     }
 }

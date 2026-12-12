@@ -146,6 +146,27 @@ final class WifiListener {
 
     var activePeer: Data? { condition.withLock { slot?.session.peerID } }
 
+    // MARK: - Bonjour
+
+    static let serviceType = "_otter._tcp"
+
+    /// Publishes or updates the `_otter._tcp` record: instance name `label`, TXT `v`, `pair` and
+    /// `hint` (first 8 pin bytes, hex) only. Like UDP discovery it is a hint; the tablet checks
+    /// the pin. Loopback-only listeners (tests) never advertise.
+    func advertise(label: String, pairingOpen: Bool) {
+        guard !configuration.loopbackOnly else { return }
+        let txt = NWTXTRecord([
+            "v": "\(W.networkVersion)",
+            "pair": pairingOpen ? "1" : "0",
+            "hint": identity.pin.prefix(8).map { String(format: "%02x", $0) }.joined(),
+        ])
+        let service = NWListener.Service(name: label, type: Self.serviceType, domain: nil, txtRecord: txt)
+        queue.async { [weak self] in
+            guard let self, let listener = self.condition.withLock({ self.listener }) else { return }
+            listener.service = service
+        }
+    }
+
     // MARK: - Slot (consumer side)
 
     /// Waits for the next authenticated tablet. While a consumer waits, the slot can be granted.

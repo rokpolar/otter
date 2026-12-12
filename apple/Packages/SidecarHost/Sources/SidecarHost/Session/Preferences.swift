@@ -227,25 +227,39 @@ struct StreamPreferences {
 /// Wi-Fi settings kept apart from the USB transport choice and the USB video preferences.
 /// Settings from 1.2.0 have none of these keys, which means sharing off.
 struct WifiSettings: Equatable {
-    /// Listen for paired tablets while Wi-Fi is the connection method. Off until the user turns it on.
+    /// Listen for paired tablets, advertise this Mac on the local network, and allow USB-assisted
+    /// pairing. Off until the user turns it on.
     var sharingEnabled = false
+    /// Give a tablet that offers it over USB a Wi-Fi credential without asking, while sharing is
+    /// on. Off by default; the per-tablet button works either way.
+    var autoPairUSB = false
+    /// The one interface to serve, by BSD name; empty serves every private/hotspot interface.
+    var interface = ""
 
     /// Video defaults for Wi-Fi: long side 1920, 30 fps, 8 Mbps, the same as the tablet's.
     static let defaultVideo = StreamPreferences(resolution: .fit1920, fps: .fps30, bitrate: .mbps8)
 
     enum Keys {
         static let sharingEnabled = "wifiSharingEnabled"
+        static let autoPairUSB = "wifiAutoPairUSB"
+        /// Read by `LocalNetworkPolicy.current()` on any thread.
+        static let interface = "wifiInterface"
         static let resolution = "macWifiResolution"
         static let fps = "macWifiFps"
         static let bitrate = "macWifiBitrate"
     }
 
     static func load(from defaults: UserDefaults) -> Self {
-        Self(sharingEnabled: defaults.bool(forKey: Keys.sharingEnabled))
+        Self(
+            sharingEnabled: defaults.bool(forKey: Keys.sharingEnabled),
+            autoPairUSB: defaults.bool(forKey: Keys.autoPairUSB),
+            interface: defaults.string(forKey: Keys.interface) ?? "")
     }
 
     func save(to defaults: UserDefaults) {
         defaults.set(sharingEnabled, forKey: Keys.sharingEnabled)
+        defaults.set(autoPairUSB, forKey: Keys.autoPairUSB)
+        defaults.set(interface, forKey: Keys.interface)
     }
 
     /// The Wi-Fi video choices, stored separately from USB; missing keys use `defaultVideo`.

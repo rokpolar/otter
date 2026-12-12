@@ -140,6 +140,21 @@ class HostTrustStore(private val file: TrustFile, private val cipher: SecretCiph
             Record(SavedHost(pin, peerId, label, endpoints, committed = false), cipher.seal(secret))
     }
 
+    /**
+     * A credential provisioned over an authenticated USB session (WIFI_PROVISION): the host
+     * commits only after this tablet answers "stored", so it is saved as committed.
+     */
+    fun saveProvisioned(
+        pin: ByteArray,
+        peerId: ByteArray,
+        secret: ByteArray,
+        label: String,
+        endpoints: List<WifiContract.Endpoint>,
+    ) = update { records ->
+        records.filterNot { it.host.matches(pin) } +
+            Record(SavedHost(pin, peerId, label, endpoints, committed = true), cipher.seal(secret))
+    }
+
     /** `pair_accepted` (or a proof the host accepted) arrived. */
     fun promote(pin: ByteArray, peerId: ByteArray) = change(pin, peerId) {
         SavedHost(it.pin, it.peerId, it.label, it.endpoints, committed = true, it.lastConnectedMillis)
@@ -151,6 +166,13 @@ class HostTrustStore(private val file: TrustFile, private val cipher: SecretCiph
             val ordered = (listOf(endpoint) + it.endpoints.filter { e -> e != endpoint })
                 .take(WifiContract.MAX_ENDPOINTS)
             SavedHost(it.pin, it.peerId, it.label, ordered, it.committed, now)
+        }
+
+    /** Puts addresses the user typed or a scan found first, so the next dial tries them first. */
+    fun addEndpoints(pin: ByteArray, peerId: ByteArray, found: List<WifiContract.Endpoint>) =
+        change(pin, peerId) {
+            val ordered = (found + it.endpoints.filter { e -> e !in found }).distinct().take(WifiContract.MAX_ENDPOINTS)
+            SavedHost(it.pin, it.peerId, it.label, ordered, it.committed, it.lastConnectedMillis)
         }
 
     fun forget(pin: ByteArray) = update { records -> records.filterNot { it.host.matches(pin) } }

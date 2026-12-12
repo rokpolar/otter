@@ -3,6 +3,7 @@ package com.rokpolar.otter.sidecar.transport
 import com.rokpolar.otter.sidecar.diagnostics.Diagnostics
 import com.rokpolar.otter.sidecar.session.WifiDestination
 import com.rokpolar.otter.sidecar.wifi.AuthChannel
+import com.rokpolar.otter.sidecar.wifi.CandidateFeed
 import com.rokpolar.otter.sidecar.wifi.HostTrustStore
 import com.rokpolar.otter.sidecar.wifi.WifiClient
 import com.rokpolar.otter.sidecar.wifi.WifiFailure
@@ -24,6 +25,8 @@ class WifiClientTransport(
     private val store: HostTrustStore,
     private val newClient: () -> WifiClient,
     private val locks: WifiLocks?,
+    /** Tier 2 discovery for the saved pin, run alongside the dial of the saved addresses. */
+    private val discovery: ((ByteArray, CandidateFeed) -> AutoCloseable)? = null,
 ) : ClientTransport {
     private val stopped = AtomicBoolean(false)
     @Volatile private var client: WifiClient? = null
@@ -43,13 +46,17 @@ class WifiClientTransport(
         val attempt = newClient()
         client = attempt
         if (stopped.get()) return false
+        val feed = discovery?.let { CandidateFeed() }
+        val search = feed?.let { runCatching { discovery?.invoke(host.pin, it) }.getOrNull() }
         val authenticated =
             try {
-                attempt.authenticate(host)
+                attempt.authenticate(host, feed)
             } catch (failure: WifiFailure) {
                 openFailure = failure
                 if (!stopped.get()) Diagnostics.warn(TAG, "Wi-Fi connect to ${host.label} failed: ${failure.kind}")
                 return false
+            } finally {
+                runCatching { search?.close() }
             }
         channel = authenticated
         if (stopped.get()) {

@@ -14,7 +14,7 @@ public final class SidecarController: ObservableObject {
     private var sessionGeneration = 0
 
     private init() {
-        wifi.onListenerChange = { [weak self] in self?.restartSession() }
+        wifi.onListenerChange = { [weak self] in self?.listenerChanged() }
         wifi.onSharingFailed = { [weak self] in
             guard let self else { return }
             var settings = self.appState.wifi
@@ -58,7 +58,7 @@ public final class SidecarController: ObservableObject {
         restartSession()
     }
 
-    /// Turns Wi-Fi sharing on or off and remembers the choice. Takes effect only in Wi-Fi mode.
+    /// Turns Wi-Fi sharing on or off and remembers the choice.
     func setWifiSharing(_ on: Bool) {
         var settings = appState.wifi
         settings.sharingEnabled = on
@@ -66,9 +66,43 @@ public final class SidecarController: ObservableObject {
         syncWifiSharing()
     }
 
-    /// The listener runs only while the Wi-Fi mode is selected and sharing is on.
+    func setAutoPairUSB(_ on: Bool) {
+        var settings = appState.wifi
+        settings.autoPairUSB = on
+        appState.setWifi(settings)
+        if on, settings.sharingEnabled, let pairing = wifi.usbPairing, pairing.phase == .offered, !pairing.alreadyPaired {
+            wifi.requestUSBProvision()
+        }
+    }
+
+    /// Serves only `name`, or every private interface when empty. Discovery follows within
+    /// seconds; tablets already connected keep their session.
+    func setWifiInterface(_ name: String) {
+        var settings = appState.wifi
+        settings.interface = name
+        appState.setWifi(settings)
+        wifi.refresh()
+    }
+
+    /// The user's **Enable Wi-Fi for this tablet** click: turns sharing on if needed (an explicit
+    /// action, so the saved switch follows), then provisions once the listener is up.
+    func enableWifiForUSBTablet() {
+        if !appState.wifi.sharingEnabled { setWifiSharing(true) }
+        wifi.requestUSBProvision()
+    }
+
+    /// The listener runs whenever sharing is on, in every connection method: in a USB mode it
+    /// serves USB-provisioned tablets after the cable is unplugged (`RacingTransport`).
     private func syncWifiSharing() {
-        wifi.setSharing(started && appState.transportMode == .wifi && appState.wifi.sharingEnabled)
+        wifi.setSharing(started && appState.wifi.sharingEnabled)
+    }
+
+    /// Wi-Fi mode swaps between waiting and listening. A USB mode restarts only a session that
+    /// is still waiting, so an active USB session is never cut by turning sharing on.
+    private func listenerChanged() {
+        if appState.transportMode == .wifi || appState.snapshot.state == .waiting || appState.snapshot.state == .error {
+            restartSession()
+        }
     }
 
     func changePlacement(_ placement: TabletPlacement, displayID: CGDirectDisplayID) -> Bool {
@@ -132,12 +166,43 @@ public final class SidecarController: ObservableObject {
                     self.tick()
                 }
             },
-            makeTransport: { [mode = appState.transportMode, listener = wifi.listener] in
-                mode.makeTransport(wifi: listener)
-            }
+            makeTransport: { [mode = appState.transportMode, wifi] in
+                mode.makeTransport(wifi: wifi.currentListener)
+            },
+            wifiPreferences: appState.preferences(for: .wifi),
+            usbPairing: usbPairingHooks(generation: generation)
         )
         session = newSession
         newSession.start()
+    }
+
+    /// Session-thread callbacks for USB-assisted pairing, delivered on the main thread while the
+    /// session is current. Auto-pair provisions only while sharing is on and the tablet's name
+    /// isn't paired yet; otherwise the offer waits for the user's click.
+    private func usbPairingHooks(generation: Int) -> USBPairingHooks {
+        USBPairingHooks(
+            onOffer: { [weak self] body, send in
+                DispatchQueue.main.async {
+                    guard let self, self.sessionGeneration == generation,
+                        let label = self.wifi.usbOffered(body: body, send: send)
+                    else { return }
+                    let settings = self.appState.wifi
+                    if settings.autoPairUSB, settings.sharingEnabled,
+                        !self.wifi.tablets.contains(where: { $0.label == label })
+                    {
+                        self.wifi.requestUSBProvision()
+                    }
+                }
+            },
+            onResult: { [weak self] body in
+                DispatchQueue.main.async {
+                    guard let self, self.sessionGeneration == generation else { return }
+                    self.wifi.usbResult(body)
+                }
+            },
+            onEnded: { [weak self] in
+                DispatchQueue.main.async { self?.wifi.usbEnded() }
+            })
     }
 
     private func applyStatus(_ snapshot: SessionSnapshot) {

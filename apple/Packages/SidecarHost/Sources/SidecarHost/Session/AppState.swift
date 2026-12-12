@@ -117,6 +117,14 @@ final class AppState: ObservableObject {
             mode: displayMode, displayScale: displayScale)
     }
 
+    /// The saved video choices of `mode`, for a session that connects over a link other than the
+    /// selected one.
+    func preferences(for mode: TransportMode) -> StreamPreferences {
+        let (resolution, fps, bitrate) = Self.loadVideo(for: mode, from: .standard)
+        return StreamPreferences(
+            resolution: resolution, fps: fps, bitrate: bitrate, mode: displayMode, displayScale: displayScale)
+    }
+
     func apply(_ snapshot: SessionSnapshot) {
         // Streaming snapshots repeat every second with new stats; log only what changes.
         if snapshot.state != self.snapshot.state || snapshot.detail != self.snapshot.detail {

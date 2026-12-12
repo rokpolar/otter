@@ -28,12 +28,38 @@ struct LocalNetworkPolicy {
         !name.hasPrefix("lo") && !excludedPrefixes.contains { name.hasPrefix($0) }
     }
 
-    /// The current allowed interfaces of this Mac.
-    static func current() -> LocalNetworkPolicy { serving(allInterfaces()) }
+    /// The current allowed interfaces of this Mac, honouring the saved interface override.
+    static func current() -> LocalNetworkPolicy {
+        serving(allInterfaces(), selected: UserDefaults.standard.string(forKey: WifiSettings.Keys.interface) ?? "")
+    }
 
-    /// Keeps only the interfaces the listener serves.
-    static func serving(_ all: [LocalInterface]) -> LocalNetworkPolicy {
-        LocalNetworkPolicy(interfaces: all.filter { isServed($0.name) })
+    /// Keeps only the interfaces the listener serves: every served interface, or only `selected`
+    /// when the user picked one. A picked interface may be one skipped by default (a VPN or VM
+    /// bridge); if it is gone, nothing is served until it returns or the choice is cleared.
+    static func serving(_ all: [LocalInterface], selected: String = "") -> LocalNetworkPolicy {
+        guard !selected.isEmpty else { return LocalNetworkPolicy(interfaces: all.filter { isServed($0.name) }) }
+        return LocalNetworkPolicy(interfaces: all.filter { $0.name == selected && !$0.name.hasPrefix("lo") })
+    }
+
+    /// Interfaces with a private address, for the override picker: name and first address.
+    static func choices(_ all: [LocalInterface] = allInterfaces()) -> [(name: String, address: String)] {
+        var seen = Set<String>()
+        var result: [(name: String, address: String)] = []
+        let usable = all.filter { !$0.name.hasPrefix("lo") && isPrivate($0.address) && !isLinkLocal($0.address) }
+        for interface in usable.filter({ $0.address.count == 4 }) + usable.filter({ $0.address.count == 16 }) {
+            guard seen.insert(interface.name).inserted, let text = format(interface.address) else { continue }
+            result.append((interface.name, text))
+        }
+        return result.sorted { $0.name < $1.name }
+    }
+
+    /// The served private IPv4 addresses, for discovery and the `#<last-octet>` display.
+    var ipv4Interfaces: [LocalInterface] {
+        var seen = Set<[UInt8]>()
+        return interfaces.filter {
+            $0.address.count == 4 && Self.isPrivate($0.address) && !Self.isLinkLocal($0.address)
+                && seen.insert($0.address).inserted
+        }
     }
 
     /// True when a tablet at `host` (as Network.framework reports it) may connect.

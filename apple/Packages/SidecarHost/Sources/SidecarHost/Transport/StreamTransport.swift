@@ -10,15 +10,25 @@ protocol StreamTransport: AnyObject {
     func verifySession() throws
     func close()
     func usbLinkInfo() -> USBLinkInfo?
+    /// The link that connected, when it can differ from the selected mode (`RacingTransport`).
+    var connectedLink: TransportMode? { get }
+}
+
+extension StreamTransport {
+    var connectedLink: TransportMode? { nil }
 }
 
 extension TransportMode {
     /// Wi-Fi uses the app's listener; without one (sharing off or no identity) the session
     /// waits on `IdleTransport` until settings change and the session restarts.
+    ///
+    /// In a USB mode with Wi-Fi sharing on, the session waits for the USB tablet and a paired
+    /// Wi-Fi tablet at once, so a tablet provisioned over USB can reconnect over Wi-Fi as soon as
+    /// the cable is unplugged.
     func makeTransport(wifi: WifiListener?) -> any StreamTransport {
         switch self {
-        case .adb: return AdbTransport()
-        case .aoa: return AoaTransport()
+        case .adb: return wifi.map { RacingTransport(usb: AdbTransport(), usbMode: self, wifi: $0) } ?? AdbTransport()
+        case .aoa: return wifi.map { RacingTransport(usb: AoaTransport(), usbMode: self, wifi: $0) } ?? AoaTransport()
         case .wifi: return wifi.map { WifiTransport(listener: $0) } ?? IdleTransport()
         }
     }

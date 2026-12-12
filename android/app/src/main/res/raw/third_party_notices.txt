@@ -15,6 +15,12 @@ Copyright JetBrains s.r.o. and Kotlin Programming Language contributors
 JSpecify annotations
 Copyright The JSpecify Authors
 
+ZXing ("Zebra Crossing") core, used to read pairing QR codes
+Copyright ZXing authors
+
+ZXing Android Embedded
+Copyright ZXing authors and Journey Mobile
+
 --------------------------------------------------------------------------------
 
                                  Apache License

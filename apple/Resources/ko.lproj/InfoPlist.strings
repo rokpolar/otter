@@ -1,2 +1,2 @@
 "NSScreenCaptureUsageDescription" = "태블릿을 보조 디스플레이로 쓰기 위해 화면을 공유합니다.";
-"NSLocalNetworkUsageDescription" = "페어링한 Android 태블릿이 Wi-Fi로 연결할 수 있도록 로컬 네트워크에서 연결을 받습니다.";
+"NSLocalNetworkUsageDescription" = "페어링한 Android 태블릿이 이 Mac을 찾아 Wi-Fi로 연결할 수 있도록 로컬 네트워크에서 연결을 받고 이 Mac을 알립니다.";

@@ -1,21 +1,30 @@
 import SwiftUI
 
-/// Wi-Fi sharing controls: the on/off switch, the pairing invitation and its approval prompt,
-/// and the list of paired tablets. Shown only in Wi-Fi mode.
+/// Wi-Fi sharing controls: the on/off switch, USB-assisted pairing, served addresses with the
+/// `#<last-octet>` shorthand, the interface override, the pairing invitation (QR and text) and
+/// its approval prompt, and the list of paired tablets. Shown in every connection method.
 struct WifiSection: View {
+    struct Actions {
+        var setSharing: (Bool) -> Void
+        var setAutoPairUSB: (Bool) -> Void
+        var setInterface: (String) -> Void
+        var enableForUSBTablet: () -> Void
+    }
+
     @ObservedObject var wifi: WifiService
-    let sharingEnabled: Bool
-    var onSharingChange: (Bool) -> Void
+    let settings: WifiSettings
+    let actions: Actions
     @State private var copied = false
     @State private var tabletToRevoke: PairedTablet?
+    @State private var interfaceChoices: [(name: String, address: String)] = []
 
     var body: some View {
         Section {
             Toggle(
                 L("Wi-Fi sharing"),
-                isOn: Binding(get: { sharingEnabled }, set: onSharingChange))
+                isOn: Binding(get: { settings.sharingEnabled }, set: actions.setSharing))
             Text(
-                sharingEnabled
+                settings.sharingEnabled
                     ? L("Paired tablets on this network can connect. Pause or turn this off to stop.")
                     : L("Turn this on to pair a tablet or let paired tablets connect.")
             )
@@ -28,9 +37,15 @@ struct WifiSection: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            usbPairingControls
+            Toggle(
+                L("Auto-pair USB tablets for Wi-Fi"),
+                isOn: Binding(get: { settings.autoPairUSB }, set: actions.setAutoPairUSB))
+                .help(L("While Wi-Fi sharing is on, a tablet connected by USB gets Wi-Fi access without a pairing code."))
+
             if wifi.isSharing && wifi.port != 0 {
-                LabeledContent(L("Addresses"), value: wifi.addresses.joined(separator: "\n"))
-                    .textSelection(.enabled)
+                addressList
+                interfacePicker
                 invitationControls
             }
             if wifi.activePeer != nil {
@@ -38,6 +53,11 @@ struct WifiSection: View {
                     .buttonStyle(.bordered)
             }
             tabletList
+            if settings.sharingEnabled {
+                Text(L("Tablet can't find this Mac? Allow Otter in System Settings > Privacy & Security > Local Network, and let the firewall accept incoming connections for Otter. Then type the #number shown above on the tablet."))
+                    .font(.caption).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         } header: {
             Text(L("Wi-Fi"))
         }
@@ -50,6 +70,87 @@ struct WifiSection: View {
         } message: { tablet in
             Text(String(format: L("%@ will be disconnected and must be paired again."), tablet.label))
         }
+    }
+
+    @ViewBuilder
+    private var usbPairingControls: some View {
+        if let pairing = wifi.usbPairing {
+            VStack(alignment: .leading, spacing: 8) {
+                switch pairing.phase {
+                case .offered, .failed:
+                    Text(String(format: L("%@ is connected by USB."), pairing.tabletLabel)).font(.headline)
+                    if case .failed(let reason) = pairing.phase {
+                        Label(reason, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                            .fixedSize(horizontal: false, vertical: true)
+                    } else if pairing.alreadyPaired {
+                        Text(L("A tablet with this name is already paired. Enabling again gives it a new Wi-Fi key."))
+                            .font(.callout).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Button(L("Enable Wi-Fi for This Tablet"), systemImage: "wifi") { actions.enableForUSBTablet() }
+                        .buttonStyle(.borderedProminent)
+                        .help(L("Saves this Mac on the tablet so it can connect over Wi-Fi. Turns on Wi-Fi sharing."))
+                case .waitingForSharing, .sending:
+                    HStack {
+                        ProgressView().controlSize(.small)
+                        Text(String(format: L("Enabling Wi-Fi for %@…"), pairing.tabletLabel))
+                    }
+                case .stored:
+                    Label(
+                        String(format: L("%@ can now connect over Wi-Fi. Unplug the cable and choose Wi-Fi on the tablet."), pairing.tabletLabel),
+                        systemImage: "checkmark.circle"
+                    )
+                    .foregroundStyle(.green)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var addressList: some View {
+        let rows = wifi.addresses
+        if rows.isEmpty {
+            Text(settings.interface.isEmpty
+                ? L("This Mac has no local network address. Connect it to Wi-Fi or Ethernet, or turn on Internet Sharing.")
+                : L("The selected network interface isn't active. Choose Automatic or another interface."))
+                .font(.callout).foregroundStyle(.red)
+                .fixedSize(horizontal: false, vertical: true)
+        } else {
+            LabeledContent(L("Addresses")) {
+                VStack(alignment: .trailing, spacing: 2) {
+                    ForEach(rows) { row in
+                        HStack(spacing: 8) {
+                            if let shorthand = row.shorthand {
+                                Text(shorthand).font(.title3.monospacedDigit().bold())
+                                    .foregroundStyle(Color.accentColor)
+                            }
+                            Text(row.full).font(.callout.monospacedDigit()).foregroundStyle(.secondary)
+                        }
+                        .textSelection(.enabled)
+                    }
+                }
+            }
+            .help(L("On the tablet, type the #number or the full address to find this Mac."))
+        }
+    }
+
+    private var interfacePicker: some View {
+        Picker(
+            L("Network interface"),
+            selection: Binding(get: { settings.interface }, set: actions.setInterface)
+        ) {
+            Text(L("Automatic")).tag("")
+            ForEach(interfaceChoices, id: \.name) { choice in
+                Text("\(choice.name) · \(choice.address)").tag(choice.name)
+            }
+            if !settings.interface.isEmpty, !interfaceChoices.contains(where: { $0.name == settings.interface }) {
+                Text(String(format: L("%@ (not active)"), settings.interface)).tag(settings.interface)
+            }
+        }
+        .help(L("On a Mac with several networks, choose the one the tablet uses. Automatic skips VPN and virtual machine networks."))
+        .onAppear { interfaceChoices = LocalNetworkPolicy.choices() }
+        .onChange(of: wifi.port) { interfaceChoices = LocalNetworkPolicy.choices() }
     }
 
     @ViewBuilder
@@ -68,8 +169,18 @@ struct WifiSection: View {
                 }
             } else {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(L("Copy this pairing code and paste it in Otter on the tablet."))
+                    Text(L("Scan this code with Otter on the tablet, or copy the pairing code and paste it there."))
                         .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let qr = wifi.invitationQR {
+                        Image(decorative: qr, scale: 1)
+                            .interpolation(.none)
+                            .resizable()
+                            .frame(width: 220, height: 220)
+                            .padding(8)
+                            .background(Color.white)
+                            .accessibilityLabel(L("Pairing QR code"))
+                    }
                     Text(invitation.text)
                         .font(.caption.monospaced())
                         .textSelection(.enabled)

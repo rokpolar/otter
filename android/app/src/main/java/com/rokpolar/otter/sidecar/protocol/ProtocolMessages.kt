@@ -114,7 +114,7 @@ data class HostCaps(
     val tilt: Boolean,
     /** The host turns GESTURE packets into scrolling and secondary clicks. */
     val gestures: Boolean = false,
-    /** The host offers USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md). Not acted on yet. */
+    /** The host offers USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md); USB sessions only. */
     val wifiPairing: Boolean = false,
 ) {
     /** The CAPS body this was parsed from; parse(body()) gives back an equal value. */

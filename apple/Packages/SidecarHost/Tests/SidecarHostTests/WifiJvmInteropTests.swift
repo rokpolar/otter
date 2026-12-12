@@ -6,7 +6,8 @@ import XCTest
 /// Host half of the Kotlin/JVM ↔ Swift end-to-end check (android WifiMacInteropTest). Opt-in:
 /// OTTER_WIFI_SERVE=1 serves the real `WifiListener` on loopback, prints the invitation, approves
 /// the pairing request, then takes the reconnected tablet through `WifiTransport` and `readHello`
-/// exactly as `StreamSession` does, and prints what arrived.
+/// exactly as `StreamSession` does, and prints what arrived. It also runs the real OTDC
+/// `DiscoveryResponder` on a loopback port for the Kotlin `OtdcProber` (unicast, no group).
 final class WifiJvmInteropTests: XCTestCase {
     private func emit(_ line: String) {
         FileHandle.standardOutput.write(Data((line + "\n").utf8))
@@ -32,6 +33,16 @@ final class WifiJvmInteropTests: XCTestCase {
         listener.log = { [self] in emit("log \($0)") }
         let port = try listener.start()
         defer { listener.stop() }
+        var discovery = DiscoveryResponder.Configuration()
+        discovery.port = 0
+        discovery.joinGroup = false
+        discovery.announceDelays = []
+        let responder = DiscoveryResponder(
+            advert: .init(tcpPort: port, hostHint: identity.pin.prefix(8), label: "Swift Host", pairingOpen: true),
+            configuration: discovery, policy: { LocalNetworkPolicy(interfaces: []) })
+        let udpPort = try responder.start()
+        defer { responder.stop() }
+        emit("otdc \(udpPort) tcp \(port)")
         let text = try book.create(
             pin: identity.pin, endpoints: [try WifiContract.parseEndpoint("127.0.0.1:\(port)")], label: "Swift Host")
         emit(#"{"invitation":"\#(text)"}"#)

@@ -7,6 +7,10 @@ enum PacketType: UInt8 {
     case touch = 0x04
     case caps = 0x10
     case gesture = 0x11
+    /// USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md): USB sessions only, after CAPS bit 5.
+    case wifiOffer = 0x15
+    case wifiProvision = 0x16
+    case wifiProvisionResult = 0x17
 }
 
 struct HelloMessage {
@@ -76,7 +80,7 @@ struct CapsMessage {
         static let pressure = Flags(rawValue: 1 << 2)
         static let tilt = Flags(rawValue: 1 << 3)
         static let gestures = Flags(rawValue: 1 << 4)
-        /// USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md). Reserved; not advertised yet.
+        /// USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md). Advertised only on USB sessions.
         static let wifiPairing = Flags(rawValue: 1 << 5)
     }
 

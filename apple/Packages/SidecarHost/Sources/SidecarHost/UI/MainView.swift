@@ -14,7 +14,7 @@ struct MainView: View {
     var onTransportChange: (TransportMode) -> Void
     var onStreamSettingsChange: () -> Void
     var onPlacementChange: (TabletPlacement, CGDirectDisplayID) -> Bool
-    var onWifiSharingChange: (Bool) -> Void
+    var wifiActions: WifiSection.Actions
 
     var body: some View {
         Form {
@@ -22,11 +22,7 @@ struct MainView: View {
             displaySection
             qualitySection
             transportSection
-            if state.transportMode == .wifi {
-                WifiSection(
-                    wifi: wifi, sharingEnabled: state.wifi.sharingEnabled,
-                    onSharingChange: onWifiSharingChange)
-            }
+            WifiSection(wifi: wifi, settings: state.wifi, actions: wifiActions)
             instructionsSection
         }
         .formStyle(.grouped)
@@ -59,12 +55,12 @@ struct MainView: View {
             ("Input events", CGPreflightPostEventAccess() ? "allowed" : "not allowed"),
             ("USB link", link),
         ]
-        if state.transportMode == .wifi {
-            // States and counts only: no pins, peer IDs, secrets or invitation text.
-            facts.append(("Wi-Fi sharing", wifi.isSharing ? "on, port \(wifi.port)" : "off"))
-            facts.append(("Wi-Fi paired tablets", "\(wifi.tablets.count)"))
-            facts.append(("Wi-Fi local addresses", "\(wifi.addresses.count)"))
-        }
+        // States and counts only: no pins, peer IDs, secrets, addresses or invitation text.
+        facts.append(("Wi-Fi sharing", wifi.isSharing ? "on, port \(wifi.port)" : "off"))
+        facts.append(("Wi-Fi paired tablets", "\(wifi.tablets.count)"))
+        facts.append(("Wi-Fi local addresses", "\(wifi.addresses.count)"))
+        facts.append(("Wi-Fi interface", state.wifi.interface.isEmpty ? "automatic" : "selected"))
+        facts.append(("Wi-Fi USB auto-pair", state.wifi.autoPairUSB ? "on" : "off"))
         return DiagnosticsReport.build(facts: facts, events: DiagnosticsLog.shared.recent())
     }
 
