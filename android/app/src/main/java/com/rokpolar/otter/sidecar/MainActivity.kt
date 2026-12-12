@@ -29,6 +29,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.isVisible
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.snackbar.Snackbar
+import com.rokpolar.otter.sidecar.wifi.NetworkChanges
 import com.rokpolar.otter.sidecar.input.SurfaceInput
 import com.rokpolar.otter.sidecar.protocol.HostCaps
 import com.rokpolar.otter.sidecar.session.ConnectionRequest
@@ -139,7 +141,24 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
     }
 
+    private var congestion: Snackbar? = null
+
+    override fun suggestLowerQuality() {
+        val current = sessions.activeSession ?: return
+        val choice = wifiChoice ?: return
+        congestion = Snackbar.make(surfaceView, R.string.wifi_congested, 15_000)
+            .setAction(R.string.wifi_lower_quality) {
+                if (ready && sessions.activeSession === current && wifiChoice == choice) {
+                    val lower = choice.copy(lowerQuality = true)
+                    wifiChoice = lower
+                    sessions.open(lower)
+                }
+            }.also { it.show() }
+    }
+
     override fun showWaiting(@StringRes detail: Int?) {
+        congestion?.dismiss()
+        congestion = null
         // Between connections the screen turns freely; the next connection uses the new orientation.
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         setUiState(UiState.WAITING)
@@ -250,6 +269,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
     private fun updateWifiControls() {
         disconnectButton.isVisible = wifiChoice != null
         wifiBack.isEnabled = wifiChoice != null
+        if (resumed && wifiChoice != null) networkChanges.start() else networkChanges.stop()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -323,9 +343,14 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         }
     }
 
+    private val networkChanges by lazy {
+        NetworkChanges(this) { sessions.networkChanged() }
+    }
+
     override fun onResume() {
         super.onResume()
         resumed = true
+        if (wifiChoice != null) networkChanges.start()
         updateConfigLabel()
         enterImmersive()
         startWhenReady()
@@ -338,6 +363,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
 
     override fun onStop() {
         resumed = false
+        networkChanges.stop()
         sessions.stop()
         super.onStop()
     }

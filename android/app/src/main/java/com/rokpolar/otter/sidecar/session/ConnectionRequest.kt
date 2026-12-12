@@ -22,7 +22,7 @@ sealed interface ConnectionRequest {
      * not gated on `NetworkCapabilities.TRANSPORT_WIFI`: the endpoint may sit on client Wi-Fi,
      * Ethernet, or a hotspot/tethering interface this tablet is serving (docs/WIFI-PROTOCOL.md).
      */
-    data class Wifi(val destination: WifiDestination) : ConnectionRequest
+    data class Wifi(val destination: WifiDestination, val lowerQuality: Boolean = false) : ConnectionRequest
 
     companion object {
         /** The USB request for an attached accessory, or the ADB listener when there is none. */

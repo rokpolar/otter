@@ -59,6 +59,18 @@ final class WifiJvmInteropTests: XCTestCase {
         defer { transport.close() }
         let stream = try transport.connect(timeout: 30)
         let hello = try readHello(from: stream, timeout: TransportMode.wifi.helloTimeout, isStopped: { false })
+        let features = try XCTUnwrap((stream as? NetworkByteStream)?.features)
+        XCTAssertEqual(features, WifiContract.knownFeatures)
+        let writer = WifiWriter(output: stream, gate: FrameTransmissionGate(), features: features)
+        let ping = WifiContract.serialize(WifiContract.Ping(seq: 42, timeMicros: 1234))
+        writer.control(.ping, ping)
+        let limit = ProcessInfo.processInfo.systemUptime + 5
+        let pong = try readPacket(from: stream, deadline: limit)
+        XCTAssertEqual(pong.0, .pong)
+        XCTAssertEqual(pong.1, ping)
+        let report = try readPacket(from: stream, deadline: limit)
+        XCTAssertEqual(report.0, .recvReport)
+        XCTAssertEqual(WifiContract.parseRecvReport(report.1)?.framesDecoded, 7)
         emit(
             "outcome hello \(hello.width)x\(hello.height) fps \(hello.fps) bitrate \(hello.bitrateMbps)"
                 + " tablet \(transport.peerLabel ?? "?") trusted \(peers.tablets.count)")

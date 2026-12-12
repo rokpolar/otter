@@ -2,6 +2,7 @@ package com.rokpolar.otter.sidecar.wifi
 
 import com.rokpolar.otter.sidecar.protocol.HelloMessage
 import com.rokpolar.otter.sidecar.protocol.ProtocolWriter
+import com.rokpolar.otter.sidecar.protocol.ProtocolReader
 import com.rokpolar.otter.sidecar.session.WifiDestination
 import com.rokpolar.otter.sidecar.transport.WifiClientTransport
 import java.util.concurrent.CountDownLatch
@@ -70,8 +71,18 @@ class WifiMacInteropTest {
                     newClient = { WifiClient(store) },
                     locks = null,
                 )
-            val opened = transport.start { _, output ->
+            val opened = transport.start { input, output ->
                 ProtocolWriter.writePacket(0x01, HelloMessage(1, 1920, 1200, 320, 30, 8).serialize(), output)
+                assertEquals(WifiContract.KNOWN_FEATURES, transport.wifiFeatures)
+                val packet = checkNotNull(ProtocolReader(input).readPacket())
+                assertEquals(WifiContract.PING, packet.type)
+                val health = WifiHealth(transport.wifiFeatures, 0)
+                val body = packet.buffer.copyOfRange(packet.bodyOffset, packet.bodyOffset + packet.bodyLength)
+                health.receive(packet.type, body, 10) { type, bytes -> ProtocolWriter.writePacket(type, bytes, output) }
+                repeat(7) { health.frame(it.toLong(), 100) }
+                health.tick(2_000_000, 7, 0) { type, bytes ->
+                    if (type == WifiContract.RECV_REPORT) ProtocolWriter.writePacket(type, bytes, output)
+                }
                 thread { ended.await(10, TimeUnit.SECONDS) }
             }
             assertTrue("authenticated reconnect; transcript:\n$transcript", opened)
@@ -82,6 +93,7 @@ class WifiMacInteropTest {
             ended.countDown()
             transport.stop()
             assertTrue(process.waitFor(20, TimeUnit.SECONDS))
+            assertEquals(0, process.exitValue())
             println(transcript)
         } finally {
             process.destroy()

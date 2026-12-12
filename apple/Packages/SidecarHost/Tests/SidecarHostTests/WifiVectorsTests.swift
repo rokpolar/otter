@@ -70,9 +70,8 @@ final class WifiVectorsTests: XCTestCase {
         XCTAssertEqual(types["wifiProvision"], Int(W.ControlType.wifiProvision.rawValue))
         XCTAssertEqual(types["wifiProvisionResult"], Int(W.ControlType.wifiProvisionResult.rawValue))
         XCTAssertEqual(k["capsWifiPairing"] as? Int, Int(CapsMessage.Flags.wifiPairing.rawValue))
-        // USB-assisted pairing (W3) is wired into the media protocol; the rest stay unclaimed
-        // until their milestone, and no media packet type reuses a control value.
         let wired: [W.ControlType: PacketType] = [
+            .ping: .ping, .pong: .pong, .recvReport: .recvReport,
             .wifiOffer: .wifiOffer, .wifiProvision: .wifiProvision, .wifiProvisionResult: .wifiProvisionResult,
         ]
         for type in W.ControlType.allCases {

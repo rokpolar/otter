@@ -1,6 +1,9 @@
+import AppKit
 import ApplicationServices
+import Combine
 import CoreGraphics
 import Foundation
+import Network
 
 /// Coordinates session generations, permission refreshes, and status bar updates on macOS.
 public final class SidecarController: ObservableObject {
@@ -13,7 +16,33 @@ public final class SidecarController: ObservableObject {
     private var started = false
     private var sessionGeneration = 0
 
+    private var recovery = WifiRecovery()
+    private let paths = NWPathMonitor()
+    private var observers = Set<AnyCancellable>()
+
     private init() {
+        let center = NSWorkspace.shared.notificationCenter
+        center.publisher(for: NSWorkspace.willSleepNotification).sink { [weak self] _ in
+            guard let self else { return }
+            self.recovery.sleep()
+            self.sessionGeneration += 1
+            self.session?.stop()
+            self.wifi.setSharing(false)
+        }.store(in: &observers)
+        center.publisher(for: NSWorkspace.didWakeNotification).sink { [weak self] _ in
+            guard let self else { return }
+            self.recovery.wake()
+            self.syncWifiSharing()
+            self.tick()
+        }.store(in: &observers)
+        paths.pathUpdateHandler = { [weak self] _ in
+            DispatchQueue.main.async { self?.checkInterfaces() }
+        }
+        paths.start(queue: DispatchQueue(label: "com.rokpolar.otter.paths"))
+        // DHCP renewals on the same path need not change NWPath.
+        Timer.publish(every: 3, on: .main, in: .common).autoconnect().sink { [weak self] _ in
+            self?.checkInterfaces()
+        }.store(in: &observers)
         wifi.onListenerChange = { [weak self] in self?.listenerChanged() }
         wifi.onSharingFailed = { [weak self] in
             guard let self else { return }
@@ -21,6 +50,12 @@ public final class SidecarController: ObservableObject {
             settings.sharingEnabled = false
             self.appState.setWifi(settings)
         }
+    }
+
+    private func checkInterfaces() {
+        guard recovery.changed(LocalNetworkPolicy.current().interfaces), wifi.isSharing else { return }
+        wifi.setSharing(false)
+        syncWifiSharing()
     }
 
     public func start() {
@@ -75,12 +110,12 @@ public final class SidecarController: ObservableObject {
         }
     }
 
-    /// Serves only `name`, or every private interface when empty. Discovery follows within
-    /// seconds; tablets already connected keep their session.
+    /// Rebind discovery and the listener when the served interfaces change.
     func setWifiInterface(_ name: String) {
         var settings = appState.wifi
         settings.interface = name
         appState.setWifi(settings)
+        checkInterfaces()
         wifi.refresh()
     }
 
@@ -94,7 +129,7 @@ public final class SidecarController: ObservableObject {
     /// The listener runs whenever sharing is on, in every connection method: in a USB mode it
     /// serves USB-provisioned tablets after the cable is unplugged (`RacingTransport`).
     private func syncWifiSharing() {
-        wifi.setSharing(started && appState.wifi.sharingEnabled)
+        wifi.setSharing(started && !recovery.sleeping && appState.wifi.sharingEnabled)
     }
 
     /// Wi-Fi mode swaps between waiting and listening. A USB mode restarts only a session that
@@ -135,7 +170,7 @@ public final class SidecarController: ObservableObject {
     }
 
     private func tick() {
-        guard started, appState.isSessionRunning, session == nil else { return }
+        guard started, !recovery.sleeping, appState.isSessionRunning, session == nil else { return }
         guard appState.screenRecordingAllowed else {
             applyStatus(SessionSnapshot(state: .error, detail: CaptureError.permissionRequired.localizedDescription))
             return
@@ -208,5 +243,23 @@ public final class SidecarController: ObservableObject {
     private func applyStatus(_ snapshot: SessionSnapshot) {
         appState.apply(snapshot)
         statusBar.update(with: snapshot)
+    }
+}
+
+/// Main-thread state. Repeated path notifications and changes during sleep must not start listeners.
+struct WifiRecovery {
+    private(set) var sleeping = false
+    private var interfaces = LocalNetworkPolicy.current().interfaces
+
+    mutating func sleep() { sleeping = true }
+    mutating func wake() {
+        interfaces = LocalNetworkPolicy.current().interfaces
+        sleeping = false
+    }
+
+    mutating func changed(_ next: [LocalInterface]) -> Bool {
+        guard !sleeping, interfaces != next else { return false }
+        interfaces = next
+        return true
     }
 }

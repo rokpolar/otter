@@ -20,6 +20,9 @@ interface ClientTransport {
     /** Waits briefly for any internal accept thread to terminate. */
     fun awaitStopped(): Boolean
 
+    val wifiFeatures: Int
+        get() = 0
+
     /** Why the last [start] returned false, when the transport knows (Wi-Fi auth errors). */
     val openFailure: WifiFailure?
         get() = null

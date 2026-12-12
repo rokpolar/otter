@@ -22,6 +22,7 @@ struct SessionSnapshot {
     var usbLink: USBLinkInfo?
     var framesDropped: Int = 0
     var displayID: UInt32 = 0
+    var wifiCongested = false
 
     var resolutionLabel: String {
         if width > 0 && height > 0 { return "\(width)×\(height)" }

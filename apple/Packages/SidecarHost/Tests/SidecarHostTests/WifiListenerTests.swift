@@ -61,7 +61,7 @@ final class WifiListenerTests: XCTestCase {
         let client = try SpikeClient.connect(port: listener.port, pin: pin ?? self.pin)
         addTeardownBlock { client.cancel() }
         try client.write(W.preface(features: 0))
-        XCTAssertEqual(try W.parsePreface(client.read(W.prefaceSize)).features, 0)
+        XCTAssertEqual(try W.parsePreface(client.read(W.prefaceSize)).features, W.knownFeatures)
         return client
     }
 
@@ -284,6 +284,7 @@ final class WifiListenerTests: XCTestCase {
         XCTAssertEqual(try tab.authenticate(peerID: me.peerID, secret: me.secret, pin: pin), W.message("session_ready"))
         let session = try consumer.session()
         XCTAssertEqual(session.label, "Saved Tab")
+        XCTAssertEqual(session.stream.features, 0)
         try tab.write(SpikeHost.hello)
         XCTAssertEqual(try session.stream.readExact(count: SpikeHost.hello.count, deadline: nil, isCancelled: { false }), SpikeHost.hello)
         // Released sessions free the slot and close the stream.

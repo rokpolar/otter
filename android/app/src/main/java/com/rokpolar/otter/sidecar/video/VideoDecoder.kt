@@ -20,6 +20,8 @@ class VideoDecoder(
     private val onOutputFailure: () -> Unit,
     private val onFirstFrameRendered: (VideoDecoder) -> Unit,
 ) {
+    val framesDecoded = java.util.concurrent.atomic.AtomicLong()
+    val backlog: Int get() = queued.size
     private var codec: MediaCodec? = null
     /** Presentation time -> System.nanoTime() when the frame went into the decoder. */
     private val queued = ConcurrentHashMap<Long, Long>()
@@ -158,6 +160,7 @@ class VideoDecoder(
                         Log.d(TAG, "Output format changed")
                     index >= 0 -> {
                         if (outputInfo.size > 0) {
+                            framesDecoded.incrementAndGet()
                             intervals
                                 .rendered(System.nanoTime(), queued.remove(outputInfo.presentationTimeUs))
                                 ?.let { Log.i(TAG, it.line()) }
@@ -191,6 +194,7 @@ class VideoDecoder(
             }
         }
         outputThread = null
+        queued.clear()
         val previous = codec
         codec = null
         try {

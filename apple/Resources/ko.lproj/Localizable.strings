@@ -150,3 +150,4 @@
 "The tablet didn't accept the Wi-Fi pairing." = "태블릿이 Wi-Fi 페어링을 받아들이지 않았습니다.";
 "The tablet didn't answer. Try again." = "태블릿이 응답하지 않았습니다. 다시 시도하세요.";
 "While Wi-Fi sharing is on, a tablet connected by USB gets Wi-Fi access without a pairing code." = "Wi-Fi 공유가 켜져 있으면 USB로 연결한 태블릿이 페어링 코드 없이 Wi-Fi 연결 권한을 받습니다.";
+"Wi-Fi is congested. Restart at 4 Mbps" = "Wi-Fi가 혼잡합니다. 4 Mbps로 다시 시작";

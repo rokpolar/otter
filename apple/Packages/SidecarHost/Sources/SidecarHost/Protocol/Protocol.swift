@@ -7,6 +7,9 @@ enum PacketType: UInt8 {
     case touch = 0x04
     case caps = 0x10
     case gesture = 0x11
+    case ping = 0x12
+    case pong = 0x13
+    case recvReport = 0x14
     /// USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md): USB sessions only, after CAPS bit 5.
     case wifiOffer = 0x15
     case wifiProvision = 0x16

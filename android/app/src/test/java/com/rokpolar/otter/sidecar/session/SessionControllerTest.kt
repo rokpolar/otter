@@ -126,6 +126,30 @@ class SessionControllerTest {
     }
 
     @Test
+    fun lowerQualityIsExplicitAndSurvivesOnlyTheSelectedRequest() {
+        val wifi = ConnectionRequest.Wifi(TestRequests.destination())
+        val sessions = controller(60_000)
+        val lower = wifi.copy(lowerQuality = true)
+        assertEquals(4, sessions.profileFor(lower).bitrateMbps)
+        assertEquals(1280 to 800, sessions.profileFor(lower).resolution.landscapeSize)
+        assertEquals(8, sessions.profileFor(wifi).bitrateMbps)
+    }
+
+    @Test
+    fun networkChangeCancelsBackoffAndStopSuppressesRecovery() {
+        val wifi = ConnectionRequest.Wifi(TestRequests.destination())
+        val sessions = controller(60_000)
+        sessions.open(wifi)
+        waitFor { created.size == 1 }
+        sessions.networkChanged()
+        waitFor { created.size == 2 }
+        sessions.stop()
+        sessions.networkChanged()
+        assertNull(sessions.activeRequest)
+        assertEquals(listOf(wifi, wifi), created.toList())
+    }
+
+    @Test
     fun wifiFailuresRetryTheSameDestinationAndNeverAdb() {
         val wifi = ConnectionRequest.Wifi(TestRequests.destination())
         val sessions = controller(5, 10)

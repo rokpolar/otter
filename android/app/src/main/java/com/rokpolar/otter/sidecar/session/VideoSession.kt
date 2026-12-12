@@ -13,8 +13,12 @@ import com.rokpolar.otter.sidecar.protocol.ProtocolReader
 import com.rokpolar.otter.sidecar.protocol.ProtocolWriter
 import com.rokpolar.otter.sidecar.video.VideoDecoder
 import com.rokpolar.otter.sidecar.wifi.UsbWifiPairing
+import com.rokpolar.otter.sidecar.wifi.WifiContract
+import com.rokpolar.otter.sidecar.wifi.WifiHealth
 import java.io.InputStream
 import java.io.OutputStream
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 private const val TAG = "Otter.VideoSession"
@@ -29,6 +33,8 @@ class VideoSession(
     private val onRendered: (VideoSession) -> Unit,
     private val onStats: (VideoSession, StreamStats) -> Unit,
     private val onHostCaps: (VideoSession, HostCaps) -> Unit,
+    private val onCongested: (VideoSession) -> Unit = {},
+    private val wifiFeatures: Int = 0,
     /** Set on USB sessions only: USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md). */
     private val wifiPairing: UsbWifiPairing? = null,
 ) {
@@ -43,6 +49,9 @@ class VideoSession(
             VideoDecoder(surface, onOutputFailure = { close() }) {
                 if (!closed.get()) onRendered(this)
             }
+        val timer = if (wifiFeatures != 0) Executors.newSingleThreadScheduledExecutor() else null
+        fun micros() = System.nanoTime() / 1000
+        val health = WifiHealth(wifiFeatures, micros())
         try {
             if (closed.get()) return
             ProtocolWriter.writePacket(PacketType.HELLO, hello.serialize(), output)
@@ -53,6 +62,13 @@ class VideoSession(
                 touchSender = null
                 return
             }
+            timer?.scheduleWithFixedDelay({
+                if (closed.get()) return@scheduleWithFixedDelay
+                if (!health.tick(micros(), decoder.framesDecoded.get(), decoder.backlog, sender::sendControl)) {
+                    Diagnostics.info(TAG, "Wi-Fi heartbeat timed out")
+                    close()
+                } else if (health.shouldSuggest()) onCongested(this)
+            }, 100, 100, TimeUnit.MILLISECONDS)
             val reader = ProtocolReader(input)
             val meter = StreamThroughputMeter(SystemClock.elapsedRealtime())
             var width = hello.width
@@ -61,6 +77,12 @@ class VideoSession(
             while (!closed.get()) {
                 val packet = reader.readPacket() ?: break
                 when (packet.type) {
+                    WifiContract.PING, WifiContract.PONG -> if (timer != null && packet.bodyLength >= 12) {
+                        val body = packet.buffer.copyOfRange(packet.bodyOffset, packet.bodyOffset + 12)
+                        health.receive(packet.type, body, micros(), sender::sendControl)?.let {
+                            Diagnostics.info(TAG, "Wi-Fi RTT ${it / 1000.0} ms")
+                        }
+                    }
                     PacketType.CONFIG -> {
                         val config =
                             ConfigMessage.parse(
@@ -85,6 +107,7 @@ class VideoSession(
                                 packet.bodyOffset,
                                 packet.bodyLength,
                             ) ?: error("Invalid video frame")
+                        if (timer != null) health.frame(frame.ptsMicros, packet.bodyLength + 5)
                         decoder.decode(frame)
                         meter
                             .recordFrame(
@@ -122,6 +145,7 @@ class VideoSession(
             if (!closed.get()) Diagnostics.warn(TAG, "Connection ended", e)
         } finally {
             close()
+            timer?.shutdownNow()
             decoder.release()
         }
     }

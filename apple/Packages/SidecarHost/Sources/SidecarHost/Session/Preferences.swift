@@ -107,6 +107,7 @@ enum FpsChoice: String, CaseIterable, Identifiable {
 
 enum BitrateChoice: String, CaseIterable, Identifiable {
     case followTablet
+    case mbps4
     case mbps8
     case mbps18
     case mbps30
@@ -116,6 +117,7 @@ enum BitrateChoice: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .followTablet: return L("Follow tablet")
+        case .mbps4: return "4 Mbps"
         case .mbps8: return "8 Mbps"
         case .mbps18: return "18 Mbps"
         case .mbps30: return "30 Mbps"
@@ -125,6 +127,7 @@ enum BitrateChoice: String, CaseIterable, Identifiable {
     var value: Int? {
         switch self {
         case .followTablet: return nil
+        case .mbps4: return 4
         case .mbps8: return 8
         case .mbps18: return 18
         case .mbps30: return 30

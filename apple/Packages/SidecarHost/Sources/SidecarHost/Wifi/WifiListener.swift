@@ -22,7 +22,7 @@ final class WifiListener {
         /// Tests bind 127.0.0.1 only.
         var loopbackOnly = false
         var stageTimeout: TimeInterval = 10
-        var writeTimeout: TimeInterval = 5
+        var writeTimeout: TimeInterval = 2
         var maxPendingHandshakes = 8
         var maxPendingPerAddress = 2
         var maxProofFailuresPerPeerPerMinute = 5
@@ -308,9 +308,11 @@ final class WifiListener {
         do {
             stream.start()
             try stream.waitUntilReady(deadline: deadline(), isCancelled: stopped)
-            try stream.writeAll(W.preface(features: 0), progressTimeout: configuration.writeTimeout)
+            try stream.writeAll(W.preface(features: W.knownFeatures), progressTimeout: configuration.writeTimeout)
+            try stream.drain(progressTimeout: configuration.writeTimeout)
             do {
-                _ = try W.parsePreface(stream.readExact(count: W.prefaceSize, deadline: deadline(), isCancelled: stopped))
+                stream.features = try W.parsePreface(
+                    stream.readExact(count: W.prefaceSize, deadline: deadline(), isCancelled: stopped)).features
             } catch let failure as W.Failure where failure.code == "not_otter" {
                 return  // not an Otter tablet: say nothing more
             }
@@ -338,6 +340,7 @@ final class WifiListener {
 
     private func write(_ message: W.Object, to stream: NetworkByteStream) throws {
         try stream.writeAll(W.encodeMessage(message), progressTimeout: configuration.writeTimeout, isCancelled: stopped)
+        try stream.drain(progressTimeout: configuration.writeTimeout)
     }
 
     /// Sends `error` and lets it drain before the connection closes (TLS close_notify follows).

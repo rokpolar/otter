@@ -55,6 +55,13 @@ final class FrameTransmissionGate {
         needsCaptureRetry = false
     }
 
+    func dropEncoded() {
+        lock.withLock {
+            totalDropped += 1
+            windowDropped += 1
+        }
+    }
+
     func startStreamingClock(now: TimeInterval = ProcessInfo.processInfo.systemUptime) {
         lock.lock()
         lastStatsTime = now

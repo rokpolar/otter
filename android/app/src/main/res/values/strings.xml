@@ -123,4 +123,6 @@
     <string name="usb_switch_message">Switch from Wi-Fi to USB? The Wi-Fi connection ends first.</string>
     <string name="usb_switch_confirm">Switch to USB</string>
     <string name="usb_switch_keep">Keep Wi-Fi</string>
+    <string name="wifi_congested">Wi-Fi is congested. Reconnect and request lower quality?</string>
+    <string name="wifi_lower_quality">Try 1280 × 800</string>
 </resources>

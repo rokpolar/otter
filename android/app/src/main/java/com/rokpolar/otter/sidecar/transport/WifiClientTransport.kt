@@ -36,6 +36,8 @@ class WifiClientTransport(
     override var openFailure: WifiFailure? = null
         private set
 
+    override val wifiFeatures: Int get() = channel?.features ?: 0
+
     override fun start(onConnected: (InputStream, OutputStream) -> Thread?): Boolean {
         val host =
             store.find(destination.hostPin)?.takeIf { it.peerId.contentEquals(destination.peerId) }

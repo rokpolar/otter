@@ -25,6 +25,9 @@ final class StreamSession {
     private let makeTransport: () -> any StreamTransport
     private let wifiPreferences: StreamPreferences?
     private let usbPairing: USBPairingHooks?
+    private var wifiWriter: WifiWriter?
+    private var heartbeat: DispatchSourceTimer?
+    private var congested = false
     private let gate = FrameTransmissionGate()
     /// Frames, CAPS/CONFIG and control packets come from different threads; one at a time.
     private let writeLock = NSLock()
@@ -120,7 +123,8 @@ final class StreamSession {
                 transferMbps: transferMbps,
                 usbLink: usbLink,
                 framesDropped: gate.framesDropped,
-                displayID: displayID
+                displayID: displayID,
+                wifiCongested: state == .streaming && congested
             ))
     }
 
@@ -210,6 +214,20 @@ final class StreamSession {
         let inputInjector = InputInjector(targetDisplayID: targetDisplayID)
         injector = inputInjector
         transportBroken = false
+        if link == .wifi {
+            let writer = WifiWriter(output: stream, gate: gate, features: (stream as? NetworkByteStream)?.features ?? 0)
+            wifiWriter = writer
+            if let network = stream as? NetworkByteStream,
+                network.features & WifiContract.featureHeartbeat != 0 {
+                let timer = DispatchSource.makeTimerSource(queue: controlQueue)
+                timer.schedule(deadline: .now() + 2, repeating: .milliseconds(100))
+                timer.setEventHandler {
+                    if !stream.isFinished { writer.heartbeat(now: ProcessInfo.processInfo.systemUptime) }
+                }
+                heartbeat = timer
+                timer.resume()
+            }
+        }
         startTouchReader(stream: stream, injector: inputInjector)
 
         let cap = makeCapture(displayID: targetDisplayID, video: video)
@@ -344,6 +362,14 @@ final class StreamSession {
             onFailure: { [weak self] in self?.transportBroken = true }
         ) { [weak self] framePayload, isKeyframe in
             guard let self, !self.shouldStop, !self.transportBroken else { return }
+            if let writer = self.wifiWriter {
+                let config = isKeyframe ? self.encoder?.takeParameterSets().map {
+                    ConfigMessage(sps: $0.sps, pps: $0.pps, width: width, height: height, fps: fps).serialized
+                } : nil
+                writer.frame(framePayload, idr: isKeyframe, config: config, caps: capabilities.serialized,
+                    force: { self.encoder?.forceKeyframe() }, retry: { capture.retryPendingFrame() })
+                return
+            }
             if !configDelivered {
                 if let sets = self.encoder?.takeParameterSets(), isKeyframe {
                     let config = ConfigMessage(
@@ -445,6 +471,7 @@ final class StreamSession {
                         report.elapsed, report.captured, report.sent, report.skipped,
                         report.avgWriteMs, report.maxWriteMs),
                     stderr)
+                congested = wifiWriter?.health.congested(report) ?? false
                 announcedStreaming = true
                 emit(
                     state: .streaming,
@@ -481,6 +508,18 @@ final class StreamSession {
                     } else if type == .gesture, let gesture = GestureMessage(data: body) {
                         injector.handle(gesture)
                     } else {
+                        if let writer = self.wifiWriter {
+                            switch type {
+                            case .ping:
+                                if let echo = writer.health.echo(body) { writer.control(.pong, echo) }
+                            case .pong:
+                                if let ms = writer.health.reply(body, now: ProcessInfo.processInfo.systemUptime) {
+                                    DiagnosticsLog.shared.add(String(format: "Wi-Fi RTT %.1f ms", ms))
+                                }
+                            case .recvReport: writer.health.report(body)
+                            default: break
+                            }
+                        }
                         self.handleWifiPairing(type: type, body: body, stream: stream)
                     }
                 }
@@ -556,7 +595,10 @@ final class StreamSession {
         let activeTransport = transport
         transport = nil
         lifecycleLock.unlock()
+        heartbeat?.cancel()
+        heartbeat = nil
         activeTransport?.close()
+        controlQueue.sync {}
         touchReaderGroup.wait()
         if offeredWifi {
             offeredWifi = false
@@ -564,7 +606,6 @@ final class StreamSession {
         }
         injector?.cancel()
         injector = nil
-        gate.clearInFlightState()
 
         let cap = capture
         capture = nil
@@ -580,6 +621,10 @@ final class StreamSession {
 
         encoder?.stop()
         encoder = nil
+        wifiWriter?.finish()
+        wifiWriter = nil
+        congested = false
+        gate.clearInFlightState()
 
         virtualDisplay?.destroy()
         virtualDisplay = nil

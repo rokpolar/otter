@@ -54,16 +54,21 @@ fun interface WifiRoutes {
 }
 
 /** One TLS connection to a host, before or after authentication. */
-class AuthChannel internal constructor(val socket: SSLSocket, val endpoint: WifiContract.Endpoint) :
-    AutoCloseable {
+class AuthChannel internal constructor(
+    val socket: SSLSocket,
+    val endpoint: WifiContract.Endpoint,
+    private val raw: Socket = socket,
+) : AutoCloseable {
     private val input = DataInputStream(socket.inputStream)
-    private val output = socket.outputStream
+    private val output = DeadlineOutput(socket.outputStream) { runCatching { raw.close() } }
 
-    /** Exchanges prefaces. W2 sends no feature bits (heartbeats arrive in W4). */
+    var features = 0
+        private set
+
     fun exchangePrefaces() {
-        write(WifiContract.preface(0))
+        write(WifiContract.preface(WifiContract.KNOWN_FEATURES))
         val preface = ByteArray(WifiContract.PREFACE_SIZE).also { input.readFully(it) }
-        WifiContract.parsePreface(preface)
+        features = WifiContract.parsePreface(preface).features
     }
 
     fun send(message: Map<String, Json>) = write(WifiContract.encodeMessage(message))
@@ -180,6 +185,7 @@ class WifiClient(
         val plain = factory.createSocket()
         open = plain
         try {
+            if (cancelled.get()) throw IOException("cancelled")
             plain.tcpNoDelay = true
             // Literal addresses only (the endpoint grammar forbids names), so no DNS lookup happens.
             plain.connect(InetSocketAddress(InetAddress.getByName(endpoint.host), endpoint.port), connectTimeoutMs)
@@ -187,12 +193,12 @@ class WifiClient(
                 SpkiPinTrustManager.context(pin)
                     .socketFactory
                     .createSocket(plain, endpoint.host, endpoint.port, true) as SSLSocket
-            open = tls
+            if (cancelled.get()) throw IOException("cancelled")
             SpkiPinTrustManager.restrict(tls).soTimeout = stageTimeoutMs
             tls.startHandshake()
             if (tls.session.protocol != "TLSv1.3") throw SSLException("not TLS 1.3")
             if (cancelled.get()) throw IOException("cancelled")
-            return AuthChannel(tls, endpoint)
+            return AuthChannel(tls, endpoint, plain)
         } catch (e: IOException) {
             runCatching { plain.close() }
             throw e

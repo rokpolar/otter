@@ -117,4 +117,6 @@
     <string name="usb_switch_message">Wi-Fi에서 USB로 전환할까요? 먼저 Wi-Fi 연결을 끝내요.</string>
     <string name="usb_switch_confirm">USB로 전환</string>
     <string name="usb_switch_keep">Wi-Fi 유지</string>
+    <string name="wifi_congested">Wi-Fi가 혼잡합니다. 다시 연결해 화질을 낮출까요?</string>
+    <string name="wifi_lower_quality">1280 × 800 요청</string>
 </resources>

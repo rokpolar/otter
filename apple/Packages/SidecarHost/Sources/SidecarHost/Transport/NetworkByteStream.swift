@@ -20,6 +20,8 @@ final class NetworkByteStream: ByteStream {
         case closed
     }
 
+    // Set during authentication, immutable after handoff.
+    var features: UInt16 = 0
     let connection: NWConnection
     private let queue: DispatchQueue
     private let sendBufferLimit: Int
@@ -126,6 +128,19 @@ final class NetworkByteStream: ByteStream {
         condition.lock()
         defer { condition.unlock() }
         try waitLocked(deadline: deadline, isCancelled: { false }) { unconfirmed == 0 }
+    }
+
+    /// Include the final partial buffer in the write deadline, even on an idle desktop.
+    func drain(progressTimeout: TimeInterval = 2) throws {
+        condition.lock()
+        defer { condition.unlock() }
+        while unconfirmed > 0 {
+            let previous = unconfirmed
+            try waitLocked(deadline: ProcessInfo.processInfo.systemUptime + progressTimeout, isCancelled: { false }) {
+                unconfirmed < previous
+            }
+        }
+        if case .failed(let error) = state { throw error }
     }
 
     func close() {

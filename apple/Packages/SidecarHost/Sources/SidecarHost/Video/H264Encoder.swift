@@ -15,6 +15,7 @@ final class H264Encoder {
     private let bitrateMbps: Int
     fileprivate let onFailure: () -> Void
     private let handler: EncodedHandler
+    private let keyLock = NSLock()
     private var pendingKeyframe = true
     private var parameterSets: (sps: Data, pps: Data)?
 
@@ -91,7 +92,7 @@ final class H264Encoder {
             value: kCFBooleanTrue)
 
         VTCompressionSessionPrepareToEncodeFrames(session)
-        pendingKeyframe = true
+        keyLock.withLock { pendingKeyframe = true }
     }
 
     func stop() {
@@ -104,7 +105,7 @@ final class H264Encoder {
     }
 
     func forceKeyframe() {
-        pendingKeyframe = true
+        keyLock.withLock { pendingKeyframe = true }
     }
 
     func takeParameterSets() -> (sps: Data, pps: Data)? {
@@ -118,9 +119,12 @@ final class H264Encoder {
 
         var flags = VTEncodeInfoFlags()
         var frameProps: CFDictionary?
-        if pendingKeyframe {
+        let force = keyLock.withLock {
+            defer { pendingKeyframe = false }
+            return pendingKeyframe
+        }
+        if force {
             frameProps = [kVTEncodeFrameOptionKey_ForceKeyFrame: true] as CFDictionary
-            pendingKeyframe = false
         }
 
         let status = VTCompressionSessionEncodeFrame(
@@ -146,9 +150,16 @@ final class H264Encoder {
     }
 
     fileprivate func handleEncoded(_ sampleBuffer: CMSampleBuffer) {
-        guard CMSampleBufferDataIsReady(sampleBuffer) else { return }
+        guard CMSampleBufferDataIsReady(sampleBuffer) else { onFailure(); return }
 
-        if parameterSets == nil, let format = CMSampleBufferGetFormatDescription(sampleBuffer) {
+        let attachments =
+            CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false)
+            as? [[CFString: Any]]
+        let notSync = attachments?.first?[kCMSampleAttachmentKey_NotSync] as? Bool ?? false
+        let isKeyframe = !notSync
+
+        if isKeyframe, let format = CMSampleBufferGetFormatDescription(sampleBuffer) {
+            parameterSets = nil
             var spsSize = 0
             var spsCount = 0
             var spsPointer: UnsafePointer<UInt8>?
@@ -165,7 +176,7 @@ final class H264Encoder {
                 parameterSetPointerOut: &ppsPointer, parameterSetSizeOut: &ppsSize,
                 parameterSetCountOut: &ppsCount, nalUnitHeaderLengthOut: nil
             )
-            if let spsPointer, let ppsPointer {
+            if let spsPointer, let ppsPointer, spsSize <= 65535, ppsSize <= 65535 {
                 parameterSets = (
                     Data(bytes: spsPointer, count: spsSize),
                     Data(bytes: ppsPointer, count: ppsSize)
@@ -173,13 +184,7 @@ final class H264Encoder {
             }
         }
 
-        let attachments =
-            CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false)
-            as? [[CFString: Any]]
-        let notSync = attachments?.first?[kCMSampleAttachmentKey_NotSync] as? Bool ?? false
-        let isKeyframe = !notSync
-
-        guard let source = CMSampleBufferGetDataBuffer(sampleBuffer) else { return }
+        guard let source = CMSampleBufferGetDataBuffer(sampleBuffer) else { onFailure(); return }
         let blockBuffer: CMBlockBuffer
         if CMBlockBufferIsRangeContiguous(source, atOffset: 0, length: 0) {
             blockBuffer = source
@@ -202,14 +207,21 @@ final class H264Encoder {
                 blockBuffer, atOffset: 0, lengthAtOffsetOut: nil, totalLengthOut: &length,
                 dataPointerOut: &dataPointer) == noErr,
             let dataPointer
-        else { return }
+        else { onFailure(); return }
 
         let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         guard
             let payload = Self.buildFramePayload(
                 avcc: dataPointer, length: length, pts: pts, isKeyframe: isKeyframe)
-        else { return }
-        handler(payload, isKeyframe)
+        else { onFailure(); return }
+        // A sync attachment alone does not prove an IDR. Check the AVCC NAL types too.
+        var offset = 12
+        var idr = false
+        while isKeyframe && offset + 4 < payload.count {
+            if payload[offset + 4] & 0x1f == 5 { idr = true; break }
+            offset += 4 + Int(payload.readUInt32LE(at: offset))
+        }
+        handler(payload, idr)
     }
 
     /// Serializes the FRAME packet body straight from the encoder's AVCC output

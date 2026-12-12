@@ -135,6 +135,17 @@ struct MainView: View {
                 .fixedSize(horizontal: false, vertical: true)
             }
             if state.snapshot.state == .streaming {
+                if state.snapshot.wifiCongested && state.snapshot.bitrateMbps > 4 {
+                    Button(L("Wi-Fi is congested. Restart at 4 Mbps")) {
+                        // Wi-Fi can also win a race while USB is selected.
+                        if state.transportMode == .wifi {
+                            state.setBitrate(.mbps4)
+                        } else {
+                            UserDefaults.standard.set(BitrateChoice.mbps4.rawValue, forKey: WifiSettings.Keys.bitrate)
+                        }
+                        onStreamSettingsChange()
+                    }
+                }
                 LabeledContent(L("Resolution"), value: state.snapshot.resolutionLabel)
                 LabeledContent(
                     L("Frame rate"),

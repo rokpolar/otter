@@ -10,6 +10,7 @@ import com.rokpolar.otter.sidecar.input.TouchSender
 import com.rokpolar.otter.sidecar.protocol.HelloMessage
 import com.rokpolar.otter.sidecar.protocol.HostCaps
 import com.rokpolar.otter.sidecar.settings.AppSettings
+import com.rokpolar.otter.sidecar.settings.ResolutionPreset
 import com.rokpolar.otter.sidecar.settings.VideoProfile
 import com.rokpolar.otter.sidecar.transport.ClientTransport
 import com.rokpolar.otter.sidecar.transport.DefaultTransportFactory
@@ -67,6 +68,8 @@ class SessionController(
         fun showConfigured(width: Int, height: Int)
 
         fun showStreaming()
+
+        fun suggestLowerQuality() {}
 
         fun showStats(stats: StreamStats)
 
@@ -126,8 +129,11 @@ class SessionController(
                 if (!stopSessionBlocking()) {
                     host.runOnUi {
                         if (version == generation.get() && host.alive) {
-                            connectionRequested = false
+                            connectionRequested = request is ConnectionRequest.Wifi
                             host.showWaiting(R.string.cleaning_up_previous)
+                            if (request is ConnectionRequest.Wifi) {
+                                retry(version, policy.afterSessionEnd(request))
+                            }
                         }
                     }
                     return@execute
@@ -161,6 +167,11 @@ class SessionController(
         } catch (_: RejectedExecutionException) {
             // The activity may have shut down while an old connection was finishing.
         }
+    }
+
+    fun networkChanged() {
+        val request = activeRequest as? ConnectionRequest.Wifi ?: return
+        if (host.ready) open(request)
     }
 
     fun stop() {
@@ -254,14 +265,19 @@ class SessionController(
     }
 
     /** Wi-Fi requests use the separate Wi-Fi video profile; USB keeps the existing settings. */
-    private fun profileFor(request: ConnectionRequest): VideoProfile =
-        if (request is ConnectionRequest.Wifi) settings.wifiProfile else settings.usbProfile
+    internal fun profileFor(request: ConnectionRequest): VideoProfile {
+        if (request !is ConnectionRequest.Wifi) return settings.usbProfile
+        val profile = settings.wifiProfile
+        return if (request.lowerQuality) {
+            VideoProfile(ResolutionPreset.P1280, minOf(30, profile.fps), minOf(4, profile.bitrateMbps))
+        } else profile
+    }
 
     private fun closeTransport() =
         synchronized(sessionLock) {
+            activeTransport?.stop()
             activeSession?.close()
             activeSession = null
-            activeTransport?.stop()
         }
 
     private fun stopSessionBlocking(): Boolean {
@@ -283,6 +299,9 @@ class SessionController(
     ): Thread? {
         // Outside sessionLock: the UI thread takes that lock in stop().
         val prepared = hello(version, profileFor(request))
+        if (prepared == null && request is ConnectionRequest.Wifi) {
+            retry(version, policy.afterSessionEnd(request))
+        }
         return synchronized(sessionLock) {
             if (prepared == null || !host.alive || version != generation.get() || activeSession != null) {
                 runCatching { input.close() }
@@ -312,6 +331,12 @@ class SessionController(
                     onHostCaps = { current, caps ->
                         updateSessionUi(current) { host.showHostCaps(caps) }
                     },
+                    onCongested = { current ->
+                        if (request is ConnectionRequest.Wifi && !request.lowerQuality) {
+                            updateSessionUi(current) { host.suggestLowerQuality() }
+                        }
+                    },
+                    wifiFeatures = activeTransport?.wifiFeatures ?: 0,
                     wifiPairing = if (request is ConnectionRequest.Wifi) null else host.usbWifiPairing(),
                 )
             activeSession = session

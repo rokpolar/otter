@@ -102,7 +102,7 @@ class WifiClientTest {
                             it.startHandshake()
                             val peer = Tablet(it)
                             peer.write(WifiContract.preface(0))
-                            WifiContract.parsePreface(peer.read(8))
+                            assertEquals(WifiContract.KNOWN_FEATURES, WifiContract.parsePreface(peer.read(8)).features)
                             val next = scripts.poll(5, TimeUnit.SECONDS) ?: error("no script")
                             next(peer)
                         } catch (e: Throwable) {
@@ -538,6 +538,7 @@ class WifiClientTest {
         val ended = CountDownLatch(1)
         val transport = transport(saved, locks)
         assertTrue(transport.start { _, output ->
+            assertEquals(0, transport.wifiFeatures)
             output.write(HELLO)
             output.flush()
             thread { ended.await(2, TimeUnit.SECONDS) }
