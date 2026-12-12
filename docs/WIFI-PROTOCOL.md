@@ -3,10 +3,10 @@
 USB 프로토콜([PROTOCOL.md](PROTOCOL.md)) 앞에 붙는 Wi-Fi 연결 단계의 바이트 계약입니다.
 Android 태블릿, macOS 호스트, Python 호스트(Windows·Ubuntu)가 같은 규칙을 따릅니다.
 
-**상태(2026-12-12, W4):** macOS 호스트와 Android 태블릿은 Wi-Fi로 페어링하고 연결합니다(W2).
+**상태(2026-12-12, W5):** macOS 호스트와 Android 태블릿은 Wi-Fi로 페어링하고 연결합니다(W2).
 W3에서 QR 페어링, USB 보조 페어링(CAPS bit 5, 0x15–0x17), mDNS(`_otter._tcp`)와 OTDC UDP 탐색,
 사용자가 누를 때만 하는 `/24` 검색, `#<마지막 옥텟>` 입력, 자동 연결을 붙였습니다. W4에서 PING·PONG·RECV_REPORT
-(0x12–0x14), 혼잡 시 화질 낮추기, 네트워크 변경 및 절전 복구를 추가했습니다. Python 호스트(Windows·Ubuntu)의 세션 연결은 W5에서 합니다. 코덱 위치는 다음과 같습니다.
+(0x12–0x14), 혼잡 시 화질 낮추기, 네트워크 변경 및 절전 복구를 추가했습니다. Python 호스트(Windows·Ubuntu)의 세션 연결과 WPF·GTK 4 제어는 W5에서 구현했습니다. 코덱 위치는 다음과 같습니다.
 
 | 구현 | 코덱 | 테스트 |
 | --- | --- | --- |
@@ -244,7 +244,7 @@ USB 프로토콜의 예약 구간 `0x10–0x3F`에 할당합니다. `0x10 CAPS`,
 - 받는 쪽은 길이가 모자라거나 version·status·label·endpoint가 잘못된 본문을 **무시**합니다(세션은 유지). 뒤에 붙은 바이트는 무시합니다.
 - 협상되지 않은 세션이나 조건에 맞지 않는 전송(예: Wi-Fi 세션의 0x15–0x17)도 무시합니다.
 
-macOS·Android는 협상된 기능에 따라 2초마다 PING을 보내고 Android는 같은 주기로 RECV_REPORT를 보냅니다.
+macOS·Android·Python 호스트는 협상된 기능에 따라 2초마다 PING을 보내고 Android는 같은 주기로 RECV_REPORT를 보냅니다.
 보낸 seq와 sendTimeMicros가 일치하는 PONG으로 RTT를 계산합니다. 6초 동안 유효한 응답이 없거나
 쓰기가 2초 동안 진행되지 않으면 연결을 닫습니다. 재연결하면 HELLO부터 다시 시작합니다.
 호스트는 전송 중인 프레임과 대기 중인 프레임을 각각 최대 한 개(각 4 MiB)만 유지합니다.
@@ -273,11 +273,11 @@ W0b에서 정한 기본값입니다. 버전 고정과 라이선스 고지는 실
 | 영역 | Android | macOS | Windows | Ubuntu |
 | --- | --- | --- | --- | --- |
 | TLS | 플랫폼 `SSLSocket`(Conscrypt, API 29+에서 TLS 1.3) + `SpkiPinTrustManager` | Network.framework `NWListener` | Python `ssl`(python.org 빌드의 OpenSSL 3) | Python `ssl`(시스템 OpenSSL 3) |
-| 호스트 신원 생성 | 해당 없음(클라이언트) | `SecKeyCreateRandomKey` P-256 + 직접 만든 DER 인증서(의존성 없음, 스파이크로 확인) | `cryptography`(Apache-2.0 OR BSD-3-Clause, PyPI 51.x). 사용자 Python에 설치하거나 wheel 번들(W5에서 결정) | `python3-cryptography`(deb `Depends`) |
+| 호스트 신원 생성 | 해당 없음(클라이언트) | `SecKeyCreateRandomKey` P-256 + 직접 만든 DER 인증서(의존성 없음, 스파이크로 확인) | .NET 8 ECDsa + CertificateRequest | OpenSSL CLI |
 | HMAC·난수 | `javax.crypto.Mac`, `SecureRandom` | CryptoKit, `SystemRandomNumberGenerator` | `hmac`, `secrets` | 같음 |
-| 비밀 저장 | Android Keystore AES-GCM 키로 secret 암호화, 핀·메타데이터는 앱 전용 저장소. `allowBackup=false`가 이미 설정됨 | Keychain | DPAPI(`CryptProtectData`, CurrentUser, `ctypes`)와 제한된 파일 ACL | Secret Service(libsecret GI, `gir1.2-secret-1`). 없으면 세션 한정 페어링 |
+| 비밀 저장 | Android Keystore AES-GCM 키로 secret 암호화, 핀·메타데이터는 앱 전용 저장소. `allowBackup=false`가 이미 설정됨 | Keychain | DPAPI(ProtectedData, CurrentUser)로 암호화한 사용자별 파일 | Secret Service(libsecret GI, `gir1.2-secret-1`). 없으면 세션 한정 페어링 |
 | TLS 개인 키 보관 | 해당 없음 | Keychain 항목(내보내기 불가) | Python `ssl`은 파일 경로로만 키를 읽으므로, 암호화된 PKCS#8 PEM과 DPAPI로 보호한 암호 | 같은 방식, 암호는 Secret Service |
-| 발견 | `NsdManager`, `MulticastSocket` + `WifiManager.MulticastLock`(`CHANGE_WIFI_MULTICAST_STATE` 권한) | Bonjour(`NWListener.service`/`NWBrowser`, `NSBonjourServices`), UDP는 BSD 소켓 또는 `NWConnectionGroup`. `NSLocalNetworkUsageDescription` 필요 | 표준 `socket` UDP. mDNS는 선택: `DnsServiceRegister`(dnsapi, `ctypes`) 또는 python-zeroconf(LGPL-2.1) | 표준 `socket` UDP. mDNS는 선택: Avahi(D-Bus) |
+| 발견 | `NsdManager`, `MulticastSocket` + `WifiManager.MulticastLock`(`CHANGE_WIFI_MULTICAST_STATE` 권한) | Bonjour(`NWListener.service`/`NWBrowser`, `NSBonjourServices`), UDP는 BSD 소켓 또는 `NWConnectionGroup`. `NSLocalNetworkUsageDescription` 필요 | 표준 `socket` UDP. mDNS는 선택: python-zeroconf(LGPL-2.1) | 표준 `socket` UDP. mDNS는 선택: python-zeroconf |
 | QR | 스캔: ZXing core 3.5.4(Apache-2.0) + CameraX, 또는 zxing-android-embedded 4.3.0(Apache-2.0, 카메라 포함). Play services 없음 | 생성: CoreImage `CIQRCodeGenerator` | 생성: QRCoder(MIT) 등 | 생성: `python3-qrcode`(BSD) 등 |
 
 **스파이크에서 확인한 제약**

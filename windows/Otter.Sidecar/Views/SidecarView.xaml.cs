@@ -37,7 +37,8 @@ public partial class SidecarView : UserControl, IAsyncDisposable
         SelectedTag(Resolution),
         int.Parse(SelectedTag(Fps)),
         int.Parse(SelectedTag(Bitrate)),
-        InputEnabled.IsChecked == true);
+        InputEnabled.IsChecked == true,
+        new TransportOptions(UseWifi.IsChecked == true ? "wifi" : "usb"));
 
     private async void ApplyPendingSettings(object? sender, EventArgs e)
     {
@@ -55,6 +56,7 @@ public partial class SidecarView : UserControl, IAsyncDisposable
         SelectByTag(Fps, options.Fps.ToString());
         SelectByTag(Bitrate, options.Bitrate.ToString());
         InputEnabled.IsChecked = options.InputEnabled;
+        UseWifi.IsChecked = options.Transport?.Kind == "wifi";
     }
 
     private static void SelectByTag(ComboBox box, string value)
@@ -108,6 +110,16 @@ public partial class SidecarView : UserControl, IAsyncDisposable
     {
         if (_disposed)
             return;
+        if (value.Wifi is { } wifi) { ShowWifi(wifi); return; }
+        if (value.State == "error" && (value.Detail == Strings.Get("Str.HostExited") ||
+            value.Detail == Strings.Get("Str.HostClosed")))
+        {
+            ClearCode();
+            _wifi = null;
+            Sharing.IsChecked = false;
+            WifiPanel.Visibility = Visibility.Collapsed;
+        }
+        LowerQuality.Visibility = Visible(value.Congested && value.Bitrate > 4);
         if (value.Active.HasValue)
             _active = value.Active.Value;
         StatusTitle.Text = value.Title;
@@ -153,6 +165,7 @@ public partial class SidecarView : UserControl, IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
+        ClearCode();
         _disposed = true;
         _changes.Stop();
         await _host.DisposeAsync();

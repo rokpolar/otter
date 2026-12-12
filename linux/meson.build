@@ -16,6 +16,7 @@ python.install_sources(
   [
     'otter/ui/__init__.py',
     'otter/ui/sidecar_page.py',
+    'otter/ui/wifi.py',
   ],
   pure: true,
   subdir: 'otter/ui',
@@ -77,6 +78,13 @@ python.install_sources(
     '../sidecar_host/otter_sidecar/network/__init__.py',
     '../sidecar_host/otter_sidecar/network/adapter.py',
     '../sidecar_host/otter_sidecar/network/contract.py',
+    '../sidecar_host/otter_sidecar/network/identity.py',
+    '../sidecar_host/otter_sidecar/network/stores.py',
+    '../sidecar_host/otter_sidecar/network/listener.py',
+    '../sidecar_host/otter_sidecar/network/stream.py',
+    '../sidecar_host/otter_sidecar/network/service.py',
+    '../sidecar_host/otter_sidecar/network/discovery.py',
+
   ],
   pure: true,
   subdir: 'otter_sidecar/network',

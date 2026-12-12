@@ -16,6 +16,7 @@
                     </DockPanel>
                     <ProgressBar x:Name="Preparation" IsIndeterminate="True" Height="4" Margin="0,16,0,0" Visibility="Collapsed" AutomationProperties.Name="{DynamicResource Str.Preparing}"/>
                     <TextBlock x:Name="Statistics" Style="{StaticResource SecondaryText}" Margin="0,12,0,0" Visibility="Collapsed"/>
+                    <Button x:Name="LowerQuality" Content="{DynamicResource Str.Lower}" Visibility="Collapsed" Click="LowerClicked" Margin="0,10"/>
                     <WrapPanel Margin="0,14,0,0">
                         <Button Content="{DynamicResource Str.OpenDisplaySettings}" Click="OpenDisplays" Margin="0,0,8,0"/>
                         <Button Content="{DynamicResource Str.SetupGuide}" Click="OpenGuide" Margin="0,0,8,0"/>
@@ -55,7 +56,7 @@
                     <TextBlock Text="{DynamicResource Str.Bitrate}" Margin="0,16,0,8"/>
                     <ComboBox x:Name="Bitrate" SelectedIndex="0" SelectionChanged="SettingsChanged" AutomationProperties.Name="{DynamicResource Str.Bitrate}">
                         <ComboBoxItem Tag="0" Content="{DynamicResource Str.FollowTablet}"/><ComboBoxItem Tag="8" Content="8 Mbps"/>
-                        <ComboBoxItem Tag="18" Content="18 Mbps"/><ComboBoxItem Tag="30" Content="30 Mbps"/>
+                        <ComboBoxItem Tag="18" Content="18 Mbps"/><ComboBoxItem Tag="30" Content="30 Mbps"/><ComboBoxItem Tag="4" Content="4 Mbps"/>
                     </ComboBox>
                     <TextBlock Text="{DynamicResource Str.QualityHint}" Style="{StaticResource SecondaryText}" Margin="0,12,0,0"/>
                 </StackPanel>
@@ -63,7 +64,38 @@
             <TextBlock Text="{DynamicResource Str.ConnectionMethod}" FontWeight="SemiBold" Margin="0,0,0,8"/>
             <Border Background="{DynamicResource SurfaceBrush}" CornerRadius="12" Padding="20" Margin="0,0,0,24">
                 <StackPanel>
-                    <TextBlock Text="{DynamicResource Str.AdbUsbDebugging}" FontWeight="SemiBold"/>
+                    <CheckBox x:Name="UseWifi" Content="{DynamicResource Str.WifiMode}" Click="SettingsChanged"/>
+                    <CheckBox x:Name="Sharing" Content="{DynamicResource Str.Sharing}" Click="SharingClicked" Margin="0,10"/>
+                    <TextBlock Text="{DynamicResource Str.WifiHint}" Style="{StaticResource SecondaryText}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="NetworkProblem" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/>
+                    <StackPanel x:Name="WifiPanel" Visibility="Collapsed">
+                        <ComboBox x:Name="Interface" SelectionChanged="InterfaceChanged" Margin="0,8" AutomationProperties.Name="{DynamicResource Str.AutoNic}"/>
+                        <TextBlock x:Name="Addresses" FontWeight="Bold" TextWrapping="Wrap"/>
+                        <WrapPanel Margin="0,8">
+                            <Button x:Name="Invite" Content="{DynamicResource Str.Invite}" Tag="invite" Click="WifiClicked"/>
+                            <Button x:Name="Disconnect" Content="{DynamicResource Str.Disconnect}" Tag="disconnect" Click="WifiClicked"/>
+                        </WrapPanel>
+                        <StackPanel x:Name="InvitationPanel" Visibility="Collapsed">
+                            <Image x:Name="Qr" Width="280" Height="280" RenderOptions.BitmapScalingMode="NearestNeighbor"/>
+                            <TextBox x:Name="Code" IsUndoEnabled="False" IsReadOnly="True" MaxHeight="80" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+                            <WrapPanel>
+                                <Button Content="{DynamicResource Str.CopyCode}" Click="CopyCode"/>
+                                <Button Content="{DynamicResource Str.CancelCode}" Tag="cancel" Click="WifiClicked"/>
+                            </WrapPanel>
+                        </StackPanel>
+                        <StackPanel x:Name="ApprovalPanel" Visibility="Collapsed">
+                            <TextBlock Text="{DynamicResource Str.Incoming}" FontWeight="Bold"/>
+                            <TextBlock x:Name="Pending" TextWrapping="Wrap"/>
+                            <WrapPanel>
+                                <Button Content="{DynamicResource Str.Accept}" Tag="approve" Click="WifiClicked"/>
+                                <Button Content="{DynamicResource Str.Decline}" Tag="decline" Click="WifiClicked"/>
+                            </WrapPanel>
+                        </StackPanel>
+                        <TextBlock x:Name="UsbTablet"/>
+                        <Button x:Name="EnableTablet" Content="{DynamicResource Str.Provision}" Tag="provision" Click="WifiClicked"/>
+                        <StackPanel x:Name="Trusted"/>
+                    </StackPanel>
+                    <TextBlock Margin="0,14,0,0" Text="{DynamicResource Str.AdbUsbDebugging}" FontWeight="SemiBold"/>
                     <TextBlock Text="{DynamicResource Str.AdbHint}" Style="{StaticResource SecondaryText}" Margin="0,8,0,16"/>
                     <CheckBox x:Name="InputEnabled" IsChecked="True" Content="{DynamicResource Str.UsePointer}" Click="SettingsChanged"/>
                     <TextBlock Text="{DynamicResource Str.PointerHint}" Style="{StaticResource SecondaryText}" Margin="0,8,0,0"/>

@@ -16,6 +16,11 @@ class EventLog:
         self._lock = threading.Lock()
 
     def add(self, text: str) -> None:
+        if any(
+            field in text.casefold()
+            for field in ("otter-pair:", "secret", "token", "password", "private key")
+        ):
+            return
         stamp = time.strftime("%H:%M:%S")
         with self._lock:
             self._lines.append(f"{stamp} {text}")

@@ -1,6 +1,6 @@
 # Windows·Ubuntu 사이드카 호스트
 
-Android 태블릿의 기존 Otter 화면을 USB 보조 디스플레이로 사용합니다.
+Android 태블릿의 기존 Otter 화면을 USB 또는 Wi-Fi 보조 디스플레이로 사용합니다.
 Mac은 기존 ScreenCaptureKit·VideoToolbox 호스트를 유지합니다. 새 호스트도 같은 버전 1의
 HELLO·CONFIG·FRAME·TOUCH 패킷을 사용하므로 태블릿 앱을 호스트별로 바꿀 필요가 없습니다.
 iPad는 지원 대상에 포함하지 않습니다.
@@ -9,7 +9,7 @@ iPad는 지원 대상에 포함하지 않습니다.
 
 Mac과 같은 순서로 연결 상태, 디스플레이 모드·배치, 화면 품질, 연결 방식을 표시합니다.
 화면 확장/미러링, 왼쪽/오른쪽/위/아래 배치, 긴 쪽 1920(기기 비율, 기본)/태블릿 설정/고정 해상도, 세로로 연결한 기기(스마트폰)는 세로 화면,
-태블릿 설정/30/60 fps, 태블릿 설정/8/18/30 Mbps를 선택합니다.
+태블릿 설정/30/60 fps, 태블릿 설정/4/8/18/30 Mbps를 선택합니다.
 준비 단계에는 진행 표시와 안내가 나오고 첫 영상 프레임 전송 후 공유 중으로 바뀝니다.
 Android의 준비 화면은 기존과 같이 실제 첫 프레임 표시 뒤 닫힙니다.
 
@@ -19,6 +19,38 @@ Android의 준비 화면은 기존과 같이 실제 첫 프레임 표시 뒤 닫
 - 새 호스트는 ‘다시 시작’을 누른 뒤 화면 공유를 시작합니다. 앱 실행 시 화면을 자동 캡처하지 않습니다.
 - 시스템의 공유 표시·보안 화면·권한을 우회하지 않습니다. 드라이버·커널 모듈 설치와 보안 설정 변경도 자동 수행하지 않습니다.
 - 연결이 안 될 때는 **진단 정보 복사**를 누릅니다. 앱·OS 버전, 설정, 최근 연결 기록 200줄이 클립보드에 복사됩니다. 어디로도 자동 전송하지 않습니다. 태블릿은 설정 화면의 **진단 정보 공유**를 씁니다.
+
+## Wi-Fi 연결 (W5)
+
+1. 컴퓨터와 태블릿을 신뢰하는 같은 사설망에 연결합니다. 인터넷이 없는 휴대폰·컴퓨터 핫스팟도 가능합니다. 게스트망의 기기 간 통신 차단을 확인하세요.
+2. 호스트에서 **Wi-Fi 공유**를 켭니다. 시작할 때는 꺼져 있습니다. 자동 선택은 VPN과 가상 브리지를 기본 제외합니다. 필요하면 사용할 인터페이스를 직접 선택합니다.
+3. 초대를 만들고 2분 안에 태블릿으로 QR을 스캔하거나 `otter-pair:` 코드를 직접 전달합니다. 요청한 기기를 확인하고 컴퓨터에서 승인합니다. 네트워크 변경으로 주소가 바뀌면 초대를 다시 만드세요.
+4. 연결 방식을 Wi-Fi로 선택하고 **다시 시작**을 누릅니다. 연결을 기다리는 호스트에는 인증된 태블릿 한 대만 연결됩니다. 다른 태블릿이 연결되어 있거나 호스트가 일시 정지 상태면 사용 중으로 응답합니다.
+5. 다시 연결할 때 자동 탐색이 안 되면 표시된 주소와 실제 포트를 씁니다. 같은 /24 망에서 `192.168.1.42`는 `#42`로도 입력할 수 있습니다. 혼잡 안내가 계속 나오면 4 Mbps·30 fps로 다시 시작할 수 있습니다. Windows FFmpeg는 다음 주기적 키 프레임에서 영상을 복구합니다.
+6. 연결 해제는 스트리밍을 멈춥니다. 신뢰 목록에서 취소하면 해당 기기의 연결을 끊고 다음 인증도 막습니다. 탐색과 수신을 모두 끄려면 공유를 끄세요.
+
+**USB로 등록**하려면 공유를 켜고 ADB로 연결한 뒤 **이 태블릿에 Wi-Fi 사용**을 누릅니다. 태블릿이 저장을 확인한 뒤 신뢰 목록에 나타나면 Wi-Fi로 전환합니다. 이 기능을 지원하지 않는 태블릿은 기존 USB 연결을 유지합니다.
+
+Windows 앱은 .NET과 사용자별 DPAPI를 사용합니다. Python에 암호화 패키지를 추가할 필요가 없습니다. Windows에서 CLI를 별도로 실행할 때는 `OTTER_WIFI_HELPER`에 설치된 Otter.exe 절대 경로를 지정합니다. Ubuntu에서 Secret Service가 없거나 잠겨 임시 보관 안내가 나오면 앱 종료 시 키와 등록 정보가 사라집니다. 키 모음을 잠금 해제한 뒤 앱을 다시 열고 페어링하세요.
+
+### 방화벽과 탐색
+
+Otter는 방화벽을 변경하지 않습니다. TCP 기본 포트 27184가 사용 중이면 화면에 표시된 대체 포트를 허용합니다. OTDC는 UDP 27185와 멀티캐스트 224.0.0.184를 사용합니다. 선택 기능인 mDNS(`_otter._tcp`, UDP 5353, python-zeroconf)가 없어도 OTDC와 주소 입력을 쓸 수 있습니다.
+
+Windows에서는 **신뢰하는 개인 네트워크**에서만 관리자 PowerShell로 아래 예를 적용합니다. 변수에 호스트를 실행하는 실제 python.exe 경로를 넣으세요. Otter.exe나 py.exe 경로를 넣으면 수신 연결이 차단됩니다. 같은 Python 실행 파일을 쓰는 다른 프로그램에도 적용되므로 공용 프로필로 확대하지 마세요.
+
+```powershell
+$python = 'C:\Path\To\python.exe'
+New-NetFirewallRule -DisplayName 'Otter video' -Program $python -Direction Inbound -Action Allow -Profile Private -RemoteAddress LocalSubnet -Protocol TCP -LocalPort 27184
+New-NetFirewallRule -DisplayName 'Otter discovery' -Program $python -Direction Inbound -Action Allow -Profile Private -RemoteAddress LocalSubnet -Protocol UDP -LocalPort 27185
+```
+
+Ubuntu에서 UFW를 쓰면 실제 인터페이스와 사설 대역으로 범위를 제한합니다. 예를 들어 `sudo ufw allow in on wlan0 from 192.168.1.0/24 to any port 27184 proto tcp`와 `sudo ufw allow in on wlan0 from 192.168.1.0/24 to any port 27185 proto udp`를 사용합니다. 핫스팟에서 멀티캐스트가 차단되면 QR이나 주소를 쓰세요.
+
+### 로컬 제어
+
+NDJSON으로 한 줄에 한 명령을 전달합니다. 예시는 `{"action":"sharing","value":true}`, `{"action":"invite"}`, `{"action":"start","options":{"transport":{"kind":"wifi"}}}`입니다.
+`status` 응답과 변경 이벤트는 `state=wifi`의 `wifi` 객체입니다. `interface`의 value는 인터페이스 이름(자동은 빈 문자열), `approve`·`decline`은 현재 approval, `provision`은 usbToken, `revoke`는 peers 항목의 id입니다. `cancel`은 초대를 취소합니다. `disconnect`, `lower`, `pause`, `quit`에는 값이 필요 없습니다. 초대가 담긴 이벤트를 로그에 저장하지 마세요.
 
 ## 설치 파일
 
@@ -80,14 +112,14 @@ apt show otter
 adb devices -l
 ```
 
-ADB 목록에 USB 기기가 `device`로 나와야 합니다. 시험한 GDM 로그인 사용자는 기기 ACL로 접근했고
+USB 연결 시 ADB 목록에 USB 기기가 `device`로 나와야 합니다. 시험한 GDM 로그인 사용자는 기기 ACL로 접근했고
 추가 udev 규칙이 필요하지 않았습니다. `no permissions`이면 해당 기기의 udev/활성 사용자 권한부터
 확인해야 합니다. VM의 USB 패스스루는 호스트의 MTP 마운트와 충돌할 수 있으며 일반 USB 직결 조건과 다릅니다.
 
 소스에서 빌드하는 경우:
 
 ```bash
-sudo apt-get install adb python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 \
+sudo apt-get install adb iproute2 openssl gir1.2-secret-1 python3-qrcode python3-zeroconf python3-gi gir1.2-gtk-4.0 gir1.2-adw-1 \
   gir1.2-gstreamer-1.0 gir1.2-gst-plugins-base-1.0 \
   gstreamer1.0-pipewire gstreamer1.0-plugins-base gstreamer1.0-plugins-good \
   gstreamer1.0-plugins-bad gstreamer1.0-plugins-ugly gstreamer1.0-x libxtst6 x11-xserver-utils

@@ -15,24 +15,24 @@ import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /**
- * Real Kotlin/JVM tablet ↔ real Swift `WifiListener` (apple WifiJvmInteropTests): OTDC
- * PROBE/REPLY with the Swift responder, pairing, reconnect, `session_ready`, then HELLO decoded
- * by the Mac's own `readHello`.
- * Opt-in: OTTER_WIFI_MAC_HOST is the path of a test binary that runs that Swift test.
+ * Real Kotlin/JVM tablet against either platform listener. Set OTTER_WIFI_MAC_HOST
+ * to the Swift test binary or OTTER_WIFI_PYTHON_HOST to tests/wifi_listener_host.py.
  */
 class WifiMacInteropTest {
     @Test
     fun discoverPairReconnectAndHelloWithTheSwiftHost() {
-        val command = System.getenv("OTTER_WIFI_MAC_HOST").orEmpty()
-        assumeTrue("set OTTER_WIFI_MAC_HOST to run against the Swift host", command.isNotEmpty())
+        val python = System.getenv("OTTER_WIFI_PYTHON_HOST").orEmpty()
+        val label = if (python.isEmpty()) "Swift Host" else "Python Host"
+        val command = python.ifEmpty { System.getenv("OTTER_WIFI_MAC_HOST").orEmpty() }
+        assumeTrue("set OTTER_WIFI_MAC_HOST or OTTER_WIFI_PYTHON_HOST", command.isNotEmpty())
         val process = ProcessBuilder(command).apply { environment()["OTTER_WIFI_SERVE"] = "1" }.redirectErrorStream(true).start()
         try {
             val lines = process.inputStream.bufferedReader()
             val transcript = StringBuilder()
             fun next(prefix: String): String {
                 while (true) {
-                    val line = lines.readLine() ?: error("Swift host exited:\n$transcript")
-                    transcript.appendLine(line)
+                    val line = lines.readLine() ?: error("Host exited:\n$transcript")
+                    if (!line.contains("otter-pair:")) transcript.appendLine(line)
                     if (line.startsWith(prefix)) return line
                 }
             }
@@ -40,7 +40,7 @@ class WifiMacInteropTest {
             val text = JSONObject(next("{\"invitation\"")).getString("invitation")
             val invitation = WifiContract.parseInvitation(text, System.currentTimeMillis() / 1000)
 
-            // OTDC: the Kotlin prober against the Swift responder, unicast on loopback.
+            // OTDC: the Kotlin prober against the host responder, unicast on loopback.
             val replies = mutableListOf<Pair<WifiContract.Discovery, java.net.InetAddress>>()
             OtdcProber(
                     targets = listOf(java.net.InetSocketAddress("127.0.0.1", udpPort)),
@@ -52,7 +52,7 @@ class WifiMacInteropTest {
             val (reply, source) = replies.first()
             assertEquals(WifiContract.DiscoveryKind.REPLY, reply.kind)
             assertEquals(tcpPort, reply.tcpPort)
-            assertEquals("Swift Host", reply.label)
+            assertEquals(label, reply.label)
             assertTrue(reply.pairingOpen)
             assertTrue(reply.hostHint.contentEquals(invitation.pin.copyOf(8)))
             assertEquals("127.0.0.1", source.hostAddress)
@@ -60,7 +60,7 @@ class WifiMacInteropTest {
 
             val saved = WifiClient(store).pair(invitation, "JVM Tablet")
             assertTrue(saved.committed)
-            assertEquals("Swift Host", saved.label)
+            assertEquals(label, saved.label)
             assertEquals("event pending JVM Tablet", next("event pending"))
 
             val ended = CountDownLatch(1)

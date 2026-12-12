@@ -46,6 +46,20 @@ class NdjsonHostBridge:
             action = command.get("action")
             if action == "start":
                 self._controller.start(command.get("options", {}))
+            elif action in (
+                "sharing",
+                "interface",
+                "status",
+                "invite",
+                "cancel",
+                "approve",
+                "decline",
+                "revoke",
+                "disconnect",
+                "provision",
+                "lower",
+            ):
+                self._controller.wifi_command(action, command.get("value"))
             elif action == "pause":
                 self._controller.pause()
             elif action == "quit":

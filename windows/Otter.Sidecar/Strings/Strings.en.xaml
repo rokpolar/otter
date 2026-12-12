@@ -30,12 +30,12 @@
     <sys:String x:Key="Str.QualityHint">Changes close the current connection and reconnect.</sys:String>
     <sys:String x:Key="Str.ConnectionMethod">Connection method</sys:String>
     <sys:String x:Key="Str.AdbUsbDebugging">ADB · USB debugging</sys:String>
-    <sys:String x:Key="Str.AdbHint">Turn on USB debugging in the tablet's developer options. The Windows host uses ADB.</sys:String>
+    <sys:String x:Key="Str.AdbHint">Turn on USB debugging in the tablet's developer options. USB connections use ADB.</sys:String>
     <sys:String x:Key="Str.UsePointer">Use touch and pen as a pointer</sys:String>
     <sys:String x:Key="Str.PointerHint">On this host the pen clicks and drags like a pointer. Pressure and tilt are supported on Mac.</sys:String>
     <sys:String x:Key="Str.HowToConnect">How to connect a tablet</sys:String>
     <sys:String x:Key="Str.Step1">1. Install Python 3.10 or later, Android platform-tools and FFmpeg with libx264.</sys:String>
-    <sys:String x:Key="Str.Step2">2. Connect one Android tablet with a USB cable and allow USB debugging.</sys:String>
+    <sys:String x:Key="Str.Step2">2. Pair over Wi-Fi or connect a tablet by USB and allow USB debugging.</sys:String>
     <sys:String x:Key="Str.Step3">3. Open Otter's sidecar screen on the tablet, then press Resume here.</sys:String>
     <sys:String x:Key="Str.Step4">4. Extend needs a signed virtual display driver and one virtual monitor. Mirror works without a driver.</sys:String>
     <sys:String x:Key="Str.SaveFailed">Couldn't save the settings. They apply to this connection.</sys:String>
@@ -53,4 +53,18 @@
     <sys:String x:Key="Str.PythonRequired">Python 3.10 or later is required. Install it and restart the app. You can also set the executable with OTTER_PYTHON.</sys:String>
     <sys:String x:Key="Str.HostExited">The sidecar host exited. Check the setup guide and resume.</sys:String>
     <sys:String x:Key="Str.HostClosed">The host connection closed.</sys:String>
+    <sys:String x:Key="Str.WifiMode">Use Wi-Fi for video</sys:String>
+    <sys:String x:Key="Str.Sharing">Wi-Fi sharing</sys:String>
+    <sys:String x:Key="Str.AutoNic">Automatic interfaces</sys:String>
+    <sys:String x:Key="Str.Invite">Create pairing code</sys:String>
+    <sys:String x:Key="Str.CopyCode">Copy code</sys:String>
+    <sys:String x:Key="Str.CancelCode">Cancel pairing</sys:String>
+    <sys:String x:Key="Str.Accept">Approve</sys:String>
+    <sys:String x:Key="Str.Decline">Decline</sys:String>
+    <sys:String x:Key="Str.ForgetPeer">Revoke</sys:String>
+    <sys:String x:Key="Str.Disconnect">Disconnect tablet</sys:String>
+    <sys:String x:Key="Str.Provision">Enable Wi-Fi for this tablet</sys:String>
+    <sys:String x:Key="Str.Lower">Wi-Fi is congested. Restart at 4 Mbps</sys:String>
+    <sys:String x:Key="Str.WifiHint">Use a trusted LAN or hotspot. Choose Wi-Fi and Resume to stream. If blocked, check the firewall and the setup guide.</sys:String>
+    <sys:String x:Key="Str.Incoming">Pairing request</sys:String>
 </ResourceDictionary>

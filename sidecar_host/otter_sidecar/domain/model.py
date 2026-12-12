@@ -13,7 +13,7 @@ RESOLUTIONS = ("fit1920", "followTablet", "1920x1200", "1600x1000", "1280x800")
 MODES = ("extend", "mirror")
 POSITIONS = ("left", "right", "above", "below")
 VALID_FPS = (0, 30, 60)
-VALID_BITRATES = (0, 8, 18, 30)
+VALID_BITRATES = (0, 4, 8, 18, 30)
 TRANSPORTS = ("usb", "wifi")
 # Preferred Wi-Fi listener port (docs/WIFI-PROTOCOL.md); 0 lets the OS pick a free one.
 WIFI_PORT = 27184
@@ -69,8 +69,7 @@ class Video:
 class TransportConfig:
     """How the host reaches the tablet. Absent from older settings and IPC, which means USB.
 
-    USB keeps using `Options.serial` to pick the tablet. Wi-Fi listens on `port`; pairing and
-    the listener itself arrive in W2.
+    USB keeps using `Options.serial` to pick the tablet. Wi-Fi listens on `port` only when sharing is enabled.
     """
 
     kind: str = "usb"

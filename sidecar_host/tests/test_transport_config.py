@@ -88,10 +88,10 @@ class TransportRoutingTests(unittest.TestCase):
         self.assertEqual(errors[0]["detail"], "wifi stub")
         self.assertFalse(self.controller.enabled, "a setup error waits for the user")
 
-    def test_default_wifi_factory_asks_for_usb_until_pairing_exists(self):
+    def test_disabled_sharing_requires_explicit_enable(self):
         errors = self.start(Options(transport=TransportConfig(kind="wifi")))
         self.assertEqual(
-            errors[0]["detail"], _("Wi-Fi connections aren't available yet. Connect the USB cable.")
+            errors[0]["detail"], _("Turn on Wi-Fi sharing and select an available local interface.")
         )
         self.assertEqual(self.usb, [])
 

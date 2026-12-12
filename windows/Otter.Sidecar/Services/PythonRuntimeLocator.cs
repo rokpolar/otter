@@ -31,6 +31,7 @@ internal static class PythonRuntimeLocator
             var info = CreateProcessInfo(executable, prefix.Concat(new[] { "-u", runtime }));
             info.Environment["PYTHONUTF8"] = "1";
             info.Environment["PYTHONIOENCODING"] = "utf-8";
+            info.Environment["OTTER_WIFI_HELPER"] = Environment.ProcessPath;
             info.Environment["OTTER_LANG"] = Strings.Language;
             return info;
         }

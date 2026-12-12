@@ -1,0 +1,477 @@
+"""Fault injection at the real listener, session, storage and IPC boundaries."""
+
+import io
+import json
+import secrets
+import shutil
+import socket
+import threading
+import time
+import unittest
+from unittest.mock import Mock
+
+from otter_sidecar.application.streaming import VideoSender
+from otter_sidecar.cli import NdjsonHostBridge
+from otter_sidecar.domain.model import Video
+from otter_sidecar.network import contract as c
+from otter_sidecar.network.adapter import SocketStream, WriteStalled
+from otter_sidecar.network.discovery import Discovery, Interface
+from otter_sidecar.network.identity import HostIdentity
+from otter_sidecar.network.listener import WifiListener
+from otter_sidecar.network.service import WifiService
+from otter_sidecar.network.stores import MemoryVault, PeerStore
+from otter_sidecar.network.stream import Health, SerializedOutput, WifiWriter
+from otter_sidecar.protocol.packets import packet, read_exact, read_packet
+from otter_sidecar.transport.wifi import WifiConnection
+from test_wifi_tls_spike import HELLO, client_context, receive, send
+
+LO = Interface("lo", "127.0.0.1", 8)
+
+
+def wait(check, seconds=4):
+    deadline = time.monotonic() + seconds
+    while not check():
+        if time.monotonic() > deadline:
+            raise AssertionError("timed out")
+        time.sleep(0.01)
+
+
+@unittest.skipUnless(shutil.which("openssl"), "needs openssl")
+class ListenerTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.identity = HostIdentity(PeerStore(MemoryVault()))
+
+    def setUp(self):
+        self.store = PeerStore(MemoryVault())
+        self.now = time.time()
+        self.host = WifiListener(
+            self.identity, self.store, [LO], "Test", 0, timeout=1, clock=lambda: self.now
+        )
+        self.addCleanup(self.host.close)
+        self.stop = threading.Event()
+        self.peer = c.b64encode(secrets.token_bytes(16))
+        self.secret = secrets.token_bytes(32)
+
+    def tablet(self, features=3):
+        raw = socket.create_connection((LO.address, self.host.port), timeout=3)
+        sock = client_context().wrap_socket(raw)
+        self.addCleanup(sock.close)
+        self.assertEqual(c.spki_pin(sock.getpeercert(True)), self.identity.pin)
+        sock.sendall(c.preface(features))
+        self.assertEqual(read_exact(sock, 8, self.stop), c.preface(3))
+        return sock
+
+    def request(self):
+        invite = c.parse_invitation(self.host.invite(), int(self.now))
+        return c.message(
+            "pair_request",
+            invitation_id=c.b64encode(invite.id),
+            token=c.b64encode(invite.token),
+            peer_id=self.peer,
+            secret=c.b64encode(self.secret),
+            label="Tab <one>",
+        )
+
+    def recv(self, sock):
+        return receive(sock, self.stop, time.monotonic() + 3)
+
+    def pair(self, sock, req):
+        send(sock, req)
+        self.assertEqual(self.recv(sock), c.message("pair_pending"))
+
+    def auth(self, sock, valid=True):
+        send(sock, c.message("connect_request", peer_id=self.peer))
+        reply = self.recv(sock)
+        if reply["type"] == "error":
+            return reply
+        mac = c.proof_mac(
+            self.secret,
+            self.identity.pin,
+            c.b64decode(self.peer),
+            c.b64decode(reply["session_id"]),
+            c.b64decode(reply["nonce"]),
+        )
+        send(sock, c.message("proof", mac=c.b64encode(mac if valid else bytes(32))))
+        return self.recv(sock)
+
+    def waiter(self):
+        conn = WifiConnection(self.host)
+        self.addCleanup(conn.close)
+        thread = threading.Thread(
+            target=conn.connect, args=(self.stop, lambda *args: None), daemon=True
+        )
+        thread.start()
+        wait(lambda: self.host.waiter is conn)
+        return conn
+
+    def test_reservation_competition_idempotent_retry_and_durable_commit(self):
+        req = self.request()
+        first = self.tablet()
+        self.pair(first, req)
+        self.assertEqual(self.host.status()["invitation"], "")
+        other = self.tablet()
+        send(other, dict(req, peer_id=c.b64encode(bytes(16))))
+        self.assertEqual(self.recv(other)["code"], "busy")
+        wait(lambda: len(self.host.pending) == 1)
+        retry = self.tablet()
+        self.pair(retry, req)
+        self.host.decide("stale", True)
+        self.assertIsNone(self.store.secret(self.peer))
+        self.host.decide(req["invitation_id"], True)
+        self.assertEqual(PeerStore(self.store.vault).secret(self.peer), self.secret)
+        for sock in (first, retry):
+            self.assertEqual(self.recv(sock)["type"], "pair_accepted")
+
+    def test_failed_commit_never_accepts(self):
+        req = self.request()
+        sock = self.tablet()
+        self.pair(sock, req)
+        self.store.vault.save = Mock(side_effect=OSError())
+        with self.assertRaises(OSError):
+            self.host.decide(req["invitation_id"], True)
+        self.assertIsNone(self.store.secret(self.peer))
+        self.host.cancel()
+        self.assertEqual(self.recv(sock)["code"], "rejected")
+
+    def test_decline_expiry_and_cancel(self):
+        for reason in ("decline", "expiry", "cancel"):
+            req = self.request()
+            sock = self.tablet()
+            self.pair(sock, req)
+            if reason == "expiry":
+                self.now += 121
+            elif reason == "cancel":
+                self.host.cancel()
+            else:
+                self.host.decide(req["invitation_id"], False)
+            self.assertEqual(self.recv(sock)["code"], "rejected")
+            self.assertIsNone(self.store.secret(self.peer))
+            wait(lambda: not self.host.pending)
+        req = self.request()
+        self.now += 121
+        sock = self.tablet()
+        send(sock, req)
+        self.assertEqual(self.recv(sock)["code"], "expired_invitation")
+
+    def test_proof_slot_revocation_and_legacy_features(self):
+        self.store.put(self.peer, self.secret, "Tab")
+        conn = self.waiter()
+        sock = self.tablet(0)
+        self.assertEqual(self.auth(sock)["type"], "session_ready")
+        wait(lambda: conn.stream is not None)
+        self.assertEqual(conn.features, 0)
+        reply = self.auth(self.tablet())
+        self.assertEqual(reply["code"], "busy")
+        self.assertGreater(reply["retry_after_ms"], 0)
+        sock.sendall(HELLO)
+        self.assertEqual(read_exact(conn.stream, len(HELLO), self.stop), HELLO)
+        self.host.revoke(self.peer)
+        self.assertEqual(sock.recv(1), b"")
+        self.assertEqual(self.auth(self.tablet())["code"], "revoked")
+
+    def test_invalid_proof_rate_limit(self):
+        self.store.put(self.peer, self.secret, "Tab")
+        for index in range(6):
+            result = self.auth(self.tablet(), False)
+            self.assertEqual(result["code"], "invalid_proof" if index < 5 else "rate_limited")
+            wait(lambda: not self.host.pending)
+
+    def test_stalled_tls_and_premature_media(self):
+        with socket.create_connection((LO.address, self.host.port), timeout=3) as raw:
+            self.assertEqual(raw.recv(1), b"")
+        sock = self.tablet()
+        sock.sendall(HELLO)
+        self.assertEqual(self.recv(sock)["code"], "protocol_error")
+
+    def test_interface_loss_rebind_and_disable(self):
+        from unittest.mock import patch
+
+        nics = [LO]
+        service = WifiService(Mock(), lambda: list(nics), self.store)
+        service.port = self.host.port
+        with patch("otter_sidecar.network.service.Discovery"):
+            try:
+                service.command("sharing", True)
+                wait(lambda: service.listener)
+                listener = service.listener
+                self.assertNotEqual(listener.port, self.host.port)
+                service.command("invite")
+                wait(lambda: listener.status()["invitation"])
+                nics.clear()
+                service.command("interface", "lo")
+                wait(listener.stop.is_set)
+                self.assertFalse(listener.status()["invitation"])
+                with self.assertRaises(ConnectionError):
+                    service.connection(None)
+                nics.append(LO)
+                service.command("interface", "")
+                wait(lambda: service.listener)
+                rebound = service.listener
+                service.command("sharing", False)
+                wait(rebound.stop.is_set)
+            finally:
+                service.close(True)
+        self.assertFalse(service.worker.is_alive())
+
+    def test_live_video_heartbeat_loss_closes_capture_and_slot(self):
+        from otter_sidecar.application.streaming import StreamingSession
+        from otter_sidecar.domain.model import Options, TransportConfig
+
+        self.store.put(self.peer, self.secret, "Tab")
+        capture = Mock()
+        capture.prepare.return_value = Video(1280, 800, 30, 8)
+        session = StreamingSession(
+            Options(transport=TransportConfig("wifi")),
+            self.stop,
+            Mock(),
+            None,
+            lambda *args: capture,
+            lambda _: WifiConnection(self.host),
+        )
+
+        def frames():
+            yield [b"\x67a", b"\x68b", b"\x65c"]
+            session.stop.wait(10)
+
+        capture.frames.side_effect = frames
+        errors = []
+
+        def run():
+            try:
+                session.run()
+            except Exception as error:
+                errors.append(error)
+
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        self.addCleanup(self.stop.set)
+        wait(lambda: self.host.waiter)
+        sock = self.tablet()
+        self.assertEqual(self.auth(sock)["type"], "session_ready")
+        sock.sendall(HELLO)
+        self.assertEqual([read_packet(sock, self.stop)[0] for _ in range(3)], [16, 2, 3])
+        ping = c.ping(9, 1)
+        sock.sendall(packet(c.PING, ping))
+        self.assertEqual(read_packet(sock, self.stop), (c.PONG, ping))
+        self.assertEqual(read_packet(sock, self.stop)[0], c.PING)
+        thread.join(7)
+        self.assertFalse(thread.is_alive())
+        self.assertIsInstance(errors[0], ConnectionError)
+        capture.close.assert_called_once()
+        self.assertIsNone(self.host.slot)
+        self.assertFalse(session.writer.thread.is_alive())
+
+    def test_renewal_preserves_pin(self):
+        store = PeerStore(MemoryVault())
+        old = HostIdentity(store)
+        cert = store.data["identity"]["cert"]
+        store.data["identity"]["expires"] = 0
+        self.assertEqual(old.pin, HostIdentity(store).pin)
+        self.assertNotEqual(cert, store.data["identity"]["cert"])
+
+    def test_adb_wire_provision_and_legacy_skip(self):
+        from otter_sidecar.application.streaming import StreamingSession
+        from otter_sidecar.domain.model import Options
+        from otter_sidecar.transport.adb import AdbConnection
+
+        ui = []
+        service = WifiService(ui.append, store=self.store)
+        service.listener = self.host
+        service.enabled = True
+        service.identity = self.identity
+        server, tablet = socket.socketpair()
+        self.addCleanup(tablet.close)
+        self.addCleanup(server.close)
+        server.settimeout(0.2)
+        tablet.settimeout(0.2)
+        adb = Mock(spec=AdbConnection)
+        adb.connect.return_value = server
+        capture = Mock()
+        capture.prepare.return_value = Video(1280, 800, 30, 8)
+        session = StreamingSession(
+            Options(), self.stop, Mock(), lambda _: adb, lambda *args: capture, wifi=service
+        )
+
+        def frames():
+            yield [b"\x67a", b"\x68b", b"\x65c"]
+            session.stop.wait(5)
+
+        capture.frames.side_effect = frames
+        thread = threading.Thread(target=session.run, daemon=True)
+        thread.start()
+        self.addCleanup(self.stop.set)
+        tablet.sendall(HELLO)
+
+        def receive_media():
+            return read_packet(tablet, self.stop, time.monotonic() + 2)
+
+        kind, caps = receive_media()
+        adb.verify.assert_called_once()
+        self.assertEqual(kind, 16)
+        self.assertTrue(caps[3] & 32)
+        self.assertEqual([receive_media()[0] for _ in range(2)], [2, 3])
+        # Legacy clients send no offer, even with the host switch on.
+        service.handle("provision")
+        with self.assertRaises(socket.timeout):
+            tablet.recv(1)
+        tablet.sendall(packet(c.WIFI_OFFER, c.wifi_offer("Tablet")))
+        wait(lambda: service.usb)
+        service.publish()
+        service.handle("provision", ui[-1]["usbToken"])
+        kind, body = receive_media()
+        self.assertEqual(kind, c.WIFI_PROVISION)
+        data = c.parse_control(kind, body)
+        self.assertFalse(self.store.peers())
+        reply = c.wifi_provision_result(c.b64decode(data["peerId"]), 0)
+        tablet.sendall(packet(c.WIFI_PROVISION_RESULT, reply))
+        wait(self.store.peers)
+        self.assertEqual(self.store.secret(data["peerId"]), c.b64decode(data["secret"]))
+        self.stop.set()
+        thread.join(2)
+        self.assertFalse(thread.is_alive())
+        self.assertIsNone(service.usb)
+
+    def test_usb_explicit_only_and_confirmed_before_trusting(self):
+        ui = []
+        service = WifiService(ui.append, store=self.store)
+        session = Mock()
+        service.offer(session, "Tablet")
+        service.handle("provision", None)
+        session.provision.assert_not_called()
+        service.listener = self.host
+        service.identity = self.identity
+        service.publish()
+        service.handle("provision", "stale")
+        session.provision.assert_not_called()
+        service.handle("provision", ui[-1]["usbToken"])
+        body = session.provision.call_args.args[0]
+        provision = c.parse_control(c.WIFI_PROVISION, body)
+        service.result(session, dict(status=0, peerId=self.peer))
+        self.assertFalse(self.store.peers())
+        service.result(session, dict(status=0, peerId=provision["peerId"]))
+        self.assertEqual(self.store.secret(provision["peerId"]), c.b64decode(provision["secret"]))
+        service.end_usb(session)
+        service.handle("provision", None)
+        self.assertEqual(session.provision.call_count, 1)
+
+    def test_bridge_does_not_record_invitation_or_proof_secret(self):
+        stdout = io.StringIO()
+        bridge = NdjsonHostBridge(io.StringIO(), stdout)
+        controller = bridge._controller
+        self.addCleanup(controller.close)
+        service = controller.wifi
+        service.listener = self.host
+        service.store = self.store
+        req = self.request()
+        service.publish()
+        self.assertIn(
+            req["token"],
+            c.b64decode(json.loads(stdout.getvalue())["wifi"]["invitation"].split(":")[1]).decode(),
+        )
+        self.pair(self.tablet(), req)
+        service.publish()
+        self.assertNotIn(req["secret"], stdout.getvalue())
+        controller.log.add("otter-pair:" + req["token"])
+        controller.log.add("secret=" + req["secret"])
+        log = controller.diagnostics(controller.options)
+        for item in ("otter-pair:", req["secret"], req["token"]):
+            self.assertNotIn(item, log)
+
+
+class NetworkTests(unittest.TestCase):
+    def test_subnets(self):
+        self.assertTrue(Interface("eth", "192.168.1.2", 24).allows("192.168.1.3"))
+        self.assertFalse(Interface("eth", "192.168.1.2", 24).allows("192.168.2.1"))
+        self.assertTrue(Interface("eth", "fd00::1", 64).allows("fd00::2"))
+        self.assertFalse(Interface("eth", "fd00::1", 64).allows("fd00:1::2"))
+
+    def test_discovery_probe_reply(self):
+        discovery = Discovery([LO], 27184, bytes(32), "Test", lambda: True, 0)
+        self.addCleanup(discovery.close)
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.bind((LO.address, 0))
+            sock.settimeout(2)
+            sock.setsockopt(socket.IPPROTO_IP, socket.IP_MULTICAST_IF, socket.inet_aton(LO.address))
+            probe = c.Discovery("probe", secrets.token_bytes(8))
+            sock.sendto(c.encode_discovery(probe), (c.DISCOVERY_GROUP, discovery.port))
+            response = c.parse_discovery(sock.recv(512))
+            self.assertEqual(
+                response, c.Discovery("reply", probe.request_id, True, 27184, bytes(8), "Test")
+            )
+
+    def test_negotiation_echo_timeout_and_congestion(self):
+        old = Health(0, 0)
+        self.assertIsNone(old.tick(10))
+        self.assertIsNone(old.receive(c.PING, bytes(12), 10))
+        health = Health(3, 0)
+        ping = health.tick(2)[5:]
+        self.assertEqual(health.receive(c.PING, ping, 2), packet(c.PONG, ping))
+        health.receive(c.PONG, ping, 2.125)
+        self.assertEqual(health.rtt, 125)
+        health.receive(c.PONG, ping, 6)
+        self.assertRaises(TimeoutError, health.tick, 8.125)
+        reports = Health(2, 0)
+        for n in range(1, 4):
+            reports.receive(c.RECV_REPORT, c.recv_report(12, 6, 1, 99, 5, 2000), n * 2)
+            reports.tick(n * 2)
+            self.assertEqual(reports.snapshot()["congested"], n == 3)
+
+    def test_stall_aborts_and_releases_worker(self):
+        left, right = socket.socketpair()
+        self.addCleanup(right.close)
+        left.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
+        stream = SocketStream(left, send_limit=8192)
+        self.addCleanup(stream.close)
+        start = time.monotonic()
+        with self.assertRaises(WriteStalled):
+            stream.sendall(bytes(8 << 20))
+        self.assertTrue(1.9 < time.monotonic() - start < 4)
+        stream.close()
+        self.assertFalse(stream.thread.is_alive())
+
+    def test_blocked_video_concurrent_pong_and_idr_recovery(self):
+        ready, resume = threading.Event(), threading.Event()
+        wire = bytearray()
+
+        class Slow:
+            def sendall(self, data):
+                if not wire:
+                    ready.set()
+                    resume.wait(2)
+                wire.extend(data)
+
+        stop = threading.Event()
+        output = SerializedOutput(Slow())
+        errors = []
+        writer = WifiWriter(output, Health(3, 0), stop, errors.append)
+        self.addCleanup(writer.close)
+        sender = VideoSender(
+            output,
+            Video(1280, 800, 30, 8),
+            Mock(),
+            time.monotonic(),
+            threading.Event(),
+            packet(16, b""),
+        )
+        force = Mock()
+        key = [b"\x67a", b"\x68b", b"\x65c"]
+        dependent = [b"\x41d"]
+        writer.submit(sender, key, force)
+        self.assertTrue(ready.wait(1))
+        writer.submit(sender, dependent, force)
+        writer.control(packet(c.PONG, bytes(12)))
+        writer.submit(sender, dependent, force)
+        force.assert_called_once()
+        resume.set()
+        wait(lambda: sender.frames_sent == 1)
+        writer.submit(sender, dependent, force)
+        writer.submit(sender, key, force)
+        wait(lambda: sender.frames_sent == 2)
+        writer.close()
+        self.assertFalse(errors)
+        sock = Mock()
+        sock.recv = io.BytesIO(wire).read
+        self.assertEqual(
+            [read_packet(sock, threading.Event())[0] for i in range(7)], [16, 2, 3, 19, 3, 2, 3]
+        )

@@ -9,6 +9,8 @@ import threading
 import time
 
 from ..i18n import _
+from ..network import contract as c
+from ..network.stream import Health, SerializedOutput, WifiWriter
 from ..protocol.packets import (
     CapsFlag,
     Gesture,
@@ -19,8 +21,10 @@ from ..protocol.packets import (
     caps,
     config,
     frame,
+    packet,
     read_packet,
 )
+from ..transport.adb import AdbConnection
 from ..transport.wifi import wifi_unavailable
 
 NAL_TYPE_NON_IDR = 1
@@ -112,7 +116,12 @@ class StreamingSession:
         connection_factory,
         backend_factory,
         wifi_connection_factory=wifi_unavailable,
+        wifi=None,
     ):
+        self.wifi = wifi
+        self.writer = None
+        self.usb_pairing = False
+        self.input_ready = False
         self.options = options
         self.cancel = cancel
         self.emit = emit
@@ -144,29 +153,65 @@ class StreamingSession:
             if self._cancelled():
                 return
             video = self._handshake(sock)
+            self.output = SerializedOutput(sock)
+            self.usb_pairing = bool(
+                self.wifi
+                and isinstance(self.connection, AdbConnection)
+                and not self.options.transport.is_wifi
+            )
+            if self.options.transport.is_wifi:
+                self.health = Health(getattr(self.connection, "features", 0), time.monotonic())
+                self.writer = WifiWriter(self.output, self.health, self.stop, self._fail)
+                self._start_reader(sock)
             self.capture = self.backend_factory(self.options, video, self.stop, self.emit)
             video = self.capture.prepare()
             if self._cancelled():
                 return
             self.ready_time = time.monotonic()
             self.emit("preparing", _("Preparing screen capture and video…"))
-            self.reader = threading.Thread(
-                target=self._receive_input, args=(sock,), name="OtterInput", daemon=True
-            )
-            self.reader.start()
+            self.input_ready = True
+            if not self.reader:
+                self._start_reader(sock)
             sender = VideoSender(
-                sock, video, self.emit, started, self.first_frame, self._capabilities()
+                self.output,
+                video,
+                self._video_event,
+                started,
+                self.first_frame,
+                self._capabilities(),
             )
             for nals in self.capture.frames():
                 if self._cancelled():
                     break
-                sender.send(nals)
+                if self.writer:
+                    self.writer.submit(
+                        sender,
+                        nals,
+                        getattr(getattr(self.capture, "gst", None), "force_keyframe", None),
+                    )
+                else:
+                    sender.send(nals)
             self._raise_failure()
         except Exception:
             self._raise_failure()
             raise
         finally:
             self._close()
+
+    def _video_event(self, state, detail, **values):
+        if self.writer:
+            values.update(self.health.snapshot())
+        self.emit(state, detail, **values)
+
+    def _start_reader(self, sock):
+        self.reader = threading.Thread(
+            target=self._receive_input, args=(sock,), name="OtterInput", daemon=True
+        )
+        self.reader.start()
+
+    def provision(self, body):
+        if self.usb_pairing and not self._cancelled():
+            self.output.sendall(packet(c.WIFI_PROVISION, body))
 
     def _create_connection(self):
         """USB factories keep their 1.2.0 signature (the serial); Wi-Fi gets its own config."""
@@ -180,6 +225,8 @@ class StreamingSession:
         flags = CapsFlag.EXTENDED if self.options.mode == "extend" else CapsFlag.NONE
         if self.options.input_enabled:
             flags |= CapsFlag.INPUT | CapsFlag.GESTURES
+        if self.usb_pairing:
+            flags |= CapsFlag.WIFI_PAIRING
         host_os = HostOs.WINDOWS if sys.platform == "win32" else HostOs.LINUX
         return caps(host_os, flags)
 
@@ -215,6 +262,11 @@ class StreamingSession:
 
     def _watch(self) -> None:
         while not self.watch_done.wait(0.1):
+            if self.writer:
+                try:
+                    self.writer.control(self.health.tick(time.monotonic()))
+                except (TimeoutError, ConnectionError):
+                    self._fail(ConnectionError(_("Wi-Fi stopped responding. Reconnecting…")))
             if self.ready_time and not self.first_frame.is_set():
                 if time.monotonic() - self.ready_time > self.FIRST_FRAME_TIMEOUT:
                     self._fail(
@@ -237,7 +289,21 @@ class StreamingSession:
         try:
             while not self._cancelled():
                 kind, body = read_packet(sock, self.stop)
-                if kind not in (PacketType.TOUCH, PacketType.GESTURE) or not input_active:
+                if self._cancelled():
+                    return
+                if self.writer and kind in (c.PING, c.PONG, c.RECV_REPORT):
+                    self.writer.control(self.health.receive(kind, body, time.monotonic()))
+                if self.usb_pairing and kind in (c.WIFI_OFFER, c.WIFI_PROVISION_RESULT):
+                    control = c.parse_control(kind, body)
+                    if control and kind == c.WIFI_OFFER:
+                        self.wifi.offer(self, control["label"])
+                    elif control:
+                        self.wifi.result(self, control)
+                if (
+                    not self.input_ready
+                    or kind not in (PacketType.TOUCH, PacketType.GESTURE)
+                    or not input_active
+                ):
                     continue
                 try:
                     if kind == PacketType.TOUCH:
@@ -260,8 +326,12 @@ class StreamingSession:
     def _close(self) -> None:
         self.stop.set()
         self.interrupt()
+        if self.writer:
+            self.writer.close()
         if self.reader:
             self.reader.join(timeout=2)
+        if self.usb_pairing:
+            self.wifi.end_usb(self)
         self.watch_done.set()
         if self.watchdog:
             self.watchdog.join(timeout=3)

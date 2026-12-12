@@ -1,14 +1,15 @@
 """Serialize connection requests, retries, and cleanup outside the UI thread."""
 
 import threading
+from dataclasses import replace
 from functools import partial
 
 from ..backends import create_platform_backend
 from ..domain.errors import SetupRequired
 from ..domain.model import TITLES, Options
 from ..i18n import _
+from ..network.service import WifiService
 from ..transport.adb import AdbConnection
-from ..transport.wifi import wifi_unavailable
 from .diagnostics import DiagnosticsReport, EventLog
 from .streaming import StreamingSession
 
@@ -21,11 +22,12 @@ class HostController:
         callback,
         connection_factory=AdbConnection,
         backend_factory=create_platform_backend,
-        wifi_connection_factory=wifi_unavailable,
+        wifi_connection_factory=None,
     ):
         self.callback = callback
         self.connection_factory = connection_factory
-        self.wifi_connection_factory = wifi_connection_factory
+        self.wifi = WifiService(self._wifi_status)
+        self.wifi_connection_factory = wifi_connection_factory or self.wifi.connection
         self.backend_factory = backend_factory
         self.condition = threading.Condition(threading.RLock())
         self.publish_lock = threading.RLock()
@@ -39,6 +41,21 @@ class HostController:
         self.log = EventLog()
         self.thread = threading.Thread(target=self._run, name="OtterSidecarHost", daemon=True)
         self.thread.start()
+
+    def _wifi_status(self, status):
+        # Invitations are confined to the UI channel. Never append the status payload to EventLog.
+        with self.publish_lock:
+            if not self.shutting_down:
+                self.callback(dict(state="wifi", wifi=status))
+
+    def wifi_command(self, action, value=None):
+        if action == "disconnect" and self.options.transport.is_wifi:
+            self.pause()
+        if action == "lower":
+            if self.enabled and self.options.transport.is_wifi:
+                self.start(replace(self.options, bitrate=4, fps=30))
+        else:
+            self.wifi.command(action, value)
 
     def _emit(self, state: str, detail: str, generation: int | None = None, **values) -> None:
         with self.publish_lock:
@@ -54,6 +71,10 @@ class HostController:
                     generation=self.generation,
                     active=self.enabled,
                     **values,
+                )
+            if "rtt" in values:
+                self.log.add(
+                    f"Wi-Fi RTT {values['rtt']} ms, queue {values['queueMs']} ms, write {values['writeMs']} ms, drops {values['dropped']}, receive {values['report']}"
                 )
             self.log.add(f"{state}: {event['title']} | {detail}")
             try:
@@ -77,6 +98,8 @@ class HostController:
         parsed = options if isinstance(options, Options) else Options.parse(options)
         with self.condition:
             self.options = parsed
+            if parsed.transport.is_wifi and parsed.transport.port != self.wifi.port:
+                self.wifi.command("port", parsed.transport.port)
             self.enabled = True
             self.generation += 1
             generation = self.generation
@@ -84,6 +107,8 @@ class HostController:
         self._emit("preparing", _("Applying display settings…"), generation)
 
     def pause(self) -> None:
+        if self.wifi.worker:
+            self.wifi.command("cancel")
         with self.condition:
             self.enabled = False
             self.generation += 1
@@ -95,6 +120,7 @@ class HostController:
         with self.condition:
             self.shutting_down = True
             self.condition.notify_all()
+        self.wifi.close(wait)
         if wait:
             self.thread.join(timeout=12)
 
@@ -114,6 +140,7 @@ class HostController:
                     self.connection_factory,
                     self.backend_factory,
                     self.wifi_connection_factory,
+                    self.wifi,
                 )
             try:
                 runtime.run()

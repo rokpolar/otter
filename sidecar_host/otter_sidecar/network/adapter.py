@@ -27,7 +27,7 @@ from ..i18n import _
 
 SEND_LIMIT = 4 * 1024 * 1024
 RECEIVE_LIMIT = 1024 * 1024
-WRITE_TIMEOUT = 5.0
+WRITE_TIMEOUT = 2.0
 CHUNK = 64 * 1024
 
 
@@ -154,6 +154,19 @@ class SocketStream:
         view = memoryview(data).cast("B")
         while view:
             view = view[self.send(view) :]
+
+    def drain(self):
+        """Wait for the event-loop writer, including the tail of the last packet."""
+        with self._cond:
+            while self._queued:
+                self._raise_if_done()
+                self._cond.wait()
+            self._raise_if_done()
+
+    @property
+    def pending_input(self):
+        with self._cond:
+            return bool(self._inbox)
 
     def shutdown(self, how: int = socket.SHUT_RDWR) -> None:
         """Stops the stream and wakes every waiter; the loop thread exits right after."""

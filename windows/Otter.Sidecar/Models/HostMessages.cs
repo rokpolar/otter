@@ -8,7 +8,14 @@ public sealed record SidecarOptions(
     [property: JsonPropertyName("resolution")] string Resolution = "fit1920",
     [property: JsonPropertyName("fps")] int Fps = 0,
     [property: JsonPropertyName("bitrate")] int Bitrate = 0,
-    [property: JsonPropertyName("input_enabled")] bool InputEnabled = true);
+    [property: JsonPropertyName("input_enabled")] bool InputEnabled = true,
+    [property: JsonPropertyName("transport")] TransportOptions? Transport = null);
+
+public sealed record TransportOptions([property: JsonPropertyName("kind")] string Kind = "usb");
+public sealed record Tablet(string Id, string Label);
+public sealed record WifiStatus(bool Enabled, string Interface, string[] Interfaces, string[] Addresses,
+    int Port, string Problem, Tablet[] Peers, string Pending, string Approval, string Invitation,
+    string ActivePeer, string Usb, string UsbToken);
 
 public sealed record HostEvent(
     [property: JsonPropertyName("state")] string State = "paused",
@@ -21,4 +28,8 @@ public sealed record HostEvent(
     [property: JsonPropertyName("fps")] int Fps = 0,
     [property: JsonPropertyName("bitrate")] int Bitrate = 0,
     [property: JsonPropertyName("measuredFps")] int MeasuredFps = 0,
-    [property: JsonPropertyName("elapsed")] double Elapsed = 0);
+    [property: JsonPropertyName("elapsed")] double Elapsed = 0,
+    [property: JsonPropertyName("wifi")] WifiStatus? Wifi = null,
+    [property: JsonPropertyName("congested")] bool Congested = false,
+    [property: JsonPropertyName("rtt")] double? Rtt = null,
+    [property: JsonPropertyName("report")] System.Text.Json.JsonElement? Report = null);

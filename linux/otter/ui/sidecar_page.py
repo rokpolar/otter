@@ -5,11 +5,12 @@ import threading
 
 from gi.repository import Adw, GLib, Gtk, Pango
 from otter_sidecar.application.controller import HostController
-from otter_sidecar.domain.model import Options
+from otter_sidecar.domain.model import Options, TransportConfig
 from otter_sidecar.i18n import _
 
 from ..packages import INSTALL_COMMAND
 from ..settings import SidecarSettingsStore
+from .wifi import WifiPanel
 
 
 class SidecarPage(Gtk.ScrolledWindow):
@@ -41,6 +42,8 @@ class SidecarPage(Gtk.ScrolledWindow):
         content.append(self.mode_hint)
         content.append(self._build_quality_group())
         content.append(self._build_transport_group())
+        self.wifi = WifiPanel(self.controller.wifi_command, self._lower)
+        content.append(self.wifi)
         content.append(self._build_help_group())
 
         clamp = Adw.Clamp(maximum_size=780, tightening_threshold=560)
@@ -140,8 +143,8 @@ class SidecarPage(Gtk.ScrolledWindow):
         self.bitrate = self._combo(
             group,
             _("Bitrate"),
-            [_("Follow tablet"), "8 Mbps", "18 Mbps", "30 Mbps"],
-            [0, 8, 18, 30],
+            [_("Follow tablet"), "8 Mbps", "18 Mbps", "30 Mbps", "4 Mbps"],
+            [0, 8, 18, 30, 4],
         )
         return group
 
@@ -149,10 +152,13 @@ class SidecarPage(Gtk.ScrolledWindow):
         group = Adw.PreferencesGroup(
             title=_("Connection method"),
             description=_(
-                "The Ubuntu host uses ADB. Turn on USB debugging in the tablet's developer options."
+                "USB connections use ADB. Turn on USB debugging in the tablet's developer options."
             ),
         )
         group.add(Adw.ActionRow(title=_("USB connection"), subtitle=_("ADB · USB debugging")))
+        self.use_wifi = Adw.SwitchRow(title=_("Use Wi-Fi for video"))
+        self.use_wifi.connect("notify::active", self._changed)
+        group.add(self.use_wifi)
         self.input_enabled = Adw.SwitchRow(
             title=_("Use touch and pen as a pointer"),
             subtitle=_("Pressure and tilt are supported on Mac."),
@@ -216,6 +222,7 @@ class SidecarPage(Gtk.ScrolledWindow):
             fps=self.fps.values[self.fps.get_selected()],
             bitrate=self.bitrate.values[self.bitrate.get_selected()],
             input_enabled=self.input_enabled.get_active(),
+            transport=TransportConfig("wifi" if self.use_wifi.get_active() else "usb"),
         )
 
     def _load(self) -> None:
@@ -226,6 +233,7 @@ class SidecarPage(Gtk.ScrolledWindow):
             row, value = getattr(self, key), getattr(loaded, key)
             row.set_selected(row.values.index(value))
         self.input_enabled.set_active(loaded.input_enabled)
+        self.use_wifi.set_active(loaded.transport.is_wifi)
 
     def _changed(self, *_args) -> None:
         if not self.ready or self.closed:
@@ -272,9 +280,17 @@ class SidecarPage(Gtk.ScrolledWindow):
         else:
             self.controller.pause()
 
+    def _lower(self, button):
+        self.fps.set_selected(self.fps.values.index(30))
+        self.bitrate.set_selected(self.bitrate.values.index(4))
+
     def _apply(self, event: dict) -> bool:
         if self.closed:
             return GLib.SOURCE_REMOVE
+        if event.get("wifi") is not None:
+            self.wifi.apply(event["wifi"])
+            return GLib.SOURCE_REMOVE
+        self.wifi.lower.set_visible(bool(event.get("congested") and event.get("bitrate", 0) > 4))
         self.active = event.get("active", self.active)
         self.status_row.set_title(event["title"])
         self.status_row.set_subtitle(event["detail"])

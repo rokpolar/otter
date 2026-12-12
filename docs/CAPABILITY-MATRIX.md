@@ -1,6 +1,6 @@
 # 플랫폼 기능 매트릭스
 
-기준: 2026-12-09 `main`(`0f57c25`, PR #88 병합)의 코드와 실기 기록.
+기준: 2026-12-12 `feat/wifi` W5의 코드와 실기 기록.
 상태는 **코드가 있는지**를 뜻하며, "실기" 열은 실제 기기에서 확인한 기록이 있는지를 뜻합니다.
 
 - ✅ 구현됨 · 🟡 부분 구현(조건·제약 있음) · ❌ 미지원 · 📋 계획(코드 없음)
@@ -12,6 +12,7 @@
 | 미러링 | ✅ ScreenCaptureKit | ✅ FFmpeg gdigrab | ✅ Mutter ScreenCast | ✅ ximagesrc |
 | 화면 확장(가상 디스플레이) | 🟡 비공개 CGVirtualDisplay API(만들지 못하면 미러링으로 표시) | 🟡 사용자가 설치한 서명된 IDD 드라이버 필요(Virtual Display Driver 26.12.3로 실기 확인) | ✅ RecordVirtual | 🟡 미리 구성한 VIRTUAL/DUMMY 출력 필요 |
 | 배치(좌/우/위/아래) | ✅ 드래그 배치도 | ✅ | 🟡 단순 배치만 | 🟡 |
+| Wi-Fi (TLS 1.3, QR·USB 등록, 탐색, 재연결, 혼잡 안내) | ✅ | ✅ WPF·DPAPI | ✅ GTK 4·Secret Service | ✅ GTK 4·Secret Service |
 | USB: ADB | ✅ (이번에 단일 기기 선택·`-s` 적용) | ✅ | ✅ | ✅ |
 | USB: AOA(USB 디버깅 불필요) | 🟡 IOKit. USB 2.0(High Speed) 연결에서 동작: Galaxy A17, TB710FU(USB 2.0 허브 경유, 56fps, USB 디버깅을 끈 상태 포함). USB 3(SuperSpeed) 직결에서는 TB710FU의 데이터가 오가지 않음(SIDECAR-TEST 2026-12-03·04) | ❌ 📋 | ❌ 📋 | ❌ 📋 |
 | 하드웨어 인코딩 | ✅ VideoToolbox(실시간 모드) | ❌ libx264 📋 | ❌ x264enc 📋 | ❌ x264enc 📋 |
@@ -27,6 +28,8 @@
 | CI 빌드·테스트 | ✅ macos-26 | ✅ windows-latest | ✅ 헤드리스 GNOME | ✅ Xvfb |
 | 실기 확인 기록 | ✅ 2026-10 (ADB, Lenovo TB710FU) | 🟡 2026-12 (ADB, TB710FU, Python 호스트로 확인. 12월 5일 공식 Android v1.1.1 설치·서명 대조. WPF 화면·설정·클립보드는 Windows Server CI에서 확인. Smart App Control On은 미지원(#63). WPF+USB 실기는 하지 않음(2026-12-08)) | ✅ 2026-12 (ADB, TB710FU·Galaxy A17, 26.04 실제 PC. 설치 `.deb`로 미러링·확장·탭·재연결) | 🟡 2026-12 (26.04.1 VM의 Xorg, 실제 USB) |
 
+Wi-Fi는 Kotlin/JVM과 Python 호스트 간 루프백으로 탐색·인증·HELLO·하트비트를 확인했습니다. Windows와 Ubuntu의 실제 무선망, 화면·입력, 키 저장소, 핫스팟 및 방화벽은 실기 검증 전입니다. 아래 USB 기록과 구분합니다.
+
 Ubuntu는 26.04 GNOME Wayland 실제 PC와 26.04.1 Openbox/Xorg VM에서 USB로 화면을 확인했습니다. X11 확장에는 모드를 갖춘 VIRTUAL/DUMMY 출력 한 개가 필요합니다.
 2026-12-06 시험(#87)에서 나온 X11 없는 모드 재시도, 배율 150·200% 미러링 입력 좌표, 독 아이콘, 영어 해상도 문구 잘림, 확장 커서 갱신은 PR #88에서 고쳤습니다. 1초 단위 프레임 몰림도 줄였지만 긴 간격이 가끔 남습니다.
 GNOME Wayland의 알려진 문제는 두 가지입니다. 공유 중 화면을 잠그면 GNOME Shell이 종료될 수 있고, 배율 150%에서 확장하면 공유 중 기본 모니터가 100%로 바뀝니다.
@@ -38,6 +41,7 @@ Ubuntu 24.04, 실물 펜, 두 기기 동시 연결, 절전은 확인하지 않�
 | --- | --- | --- |
 | H.264 하드웨어 디코딩 | ✅ | MediaCodec, Android 11+ `KEY_LOW_LATENCY` |
 | 단일 복사 디코더 입력 | ✅ | 읽기 버퍼 → 코덱 버퍼 직접 복사 |
+| Wi-Fi | ✅ | TLS 1.3, QR 및 USB 보조 등록 |
 | ADB(루프백 TCP) / AOA | ✅ / ✅ | |
 | 터치 모드(전체/펜만/끔) | ✅ | |
 | 펜 필압·기울기 전송 | ✅ | 호스트 주입은 macOS만 |

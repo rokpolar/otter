@@ -26,11 +26,16 @@ internal sealed class HostBridge : IAsyncDisposable
 
     private void Publish(HostEvent value)
     {
-        Log.Add($"{value.State}: {value.Title} | {value.Detail}");
+        if (value.Wifi is null)
+            Log.Add($"{value.State}: {value.Title} | {value.Detail} {value.Rtt} {value.Report}");
         Changed?.Invoke(value);
     }
 
-    private async Task SendCommandAsync(string action, SidecarOptions? options)
+    internal Task WifiAsync(string action, object? value = null) => SendCommandAsync(action, null, value);
+
+    private static readonly JsonSerializerOptions Wire = new() { PropertyNameCaseInsensitive = true };
+
+    private async Task SendCommandAsync(string action, SidecarOptions? options, object? value = null)
     {
         await _gate.WaitAsync();
         try
@@ -46,6 +51,7 @@ internal sealed class HostBridge : IAsyncDisposable
             await _process!.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new
             {
                 action,
+                value,
                 options,
             }));
             await _process.StandardInput.FlushAsync();
@@ -77,11 +83,11 @@ internal sealed class HostBridge : IAsyncDisposable
         {
             while (await process.StandardOutput.ReadLineAsync() is { } line)
             {
-                if (line.Length > 16384)
+                if (line.Length > 65536)
                     continue;
                 try
                 {
-                    var value = JsonSerializer.Deserialize<HostEvent>(line);
+                    var value = JsonSerializer.Deserialize<HostEvent>(line, Wire);
                     if (!_disposed && ReferenceEquals(_process, process) && value != null)
                         Publish(value);
                 }
@@ -102,7 +108,9 @@ internal sealed class HostBridge : IAsyncDisposable
         try
         {
             while (await process.StandardError.ReadLineAsync() is { } line)
-                Log.Add($"python: {line}");
+                if (!line.Contains("otter-pair:") && !line.Contains("secret", StringComparison.OrdinalIgnoreCase)
+                    && !line.Contains("token", StringComparison.OrdinalIgnoreCase))
+                    Log.Add($"python: {line}");
         }
         catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException) { }
     }
