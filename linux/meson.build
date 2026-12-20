@@ -1,4 +1,4 @@
-project('otter', version: '1.0.0')
+project('otter', version: '1.1.0')
 
 python = import('python').find_installation('python3')
 python.install_sources(
