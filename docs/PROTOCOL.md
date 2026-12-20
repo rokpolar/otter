@@ -3,6 +3,7 @@
 Android 태블릿(`android/.../protocol/`)과 세 호스트(`apple/.../Protocol.swift`,
 `sidecar_host/otter_sidecar/protocol/packets.py`)가 같은 바이트 형식을 사용합니다.
 이 문서는 세 구현이 공통으로 지켜야 하는 계약입니다. 구현을 바꾸면 이 문서와 테스트를 함께 바꿉니다.
+Wi-Fi 연결(계획)은 이 프로토콜 앞에 TLS와 인증 단계를 붙입니다. [WIFI-PROTOCOL.md](WIFI-PROTOCOL.md)를 보세요.
 
 ## 전송 계층
 
@@ -55,6 +56,8 @@ u8  body[length - 1]
 | 0x04 | TOUCH | 태블릿 → 호스트 | `u8 action(0 DOWN,1 MOVE,2 UP,3 HOVER) · u8 tool(0 손가락,1 펜,2 지우개) · u16 x · u16 y · u16 pressure · [i8 tiltX · i8 tiltY]` |
 | 0x10 | CAPS | 호스트 → 태블릿 | `u16 version(=1) · u8 os(0 알 수 없음,1 macOS,2 Windows,3 Linux) · u32 flags` (선택 패킷, 아래) |
 | 0x11 | GESTURE | 태블릿 → 호스트 | `u8 kind(0 스크롤,1 오른쪽 클릭) · u8 phase(0 시작,1 진행,2 끝,3 관성,4 관성 끝) · u16 x · u16 y · i16 dx · i16 dy` (선택 패킷, 아래) |
+| 0x12–0x14 | PING · PONG · RECV_REPORT | Wi-Fi 세션 | 예약(선택 패킷). 형식은 [WIFI-PROTOCOL.md](WIFI-PROTOCOL.md#선택-제어-패킷0x120x17과-caps-bit-5) |
+| 0x15–0x17 | WIFI_OFFER · WIFI_PROVISION · WIFI_PROVISION_RESULT | USB 세션 | 예약(선택 패킷). USB를 통한 Wi-Fi 페어링, 같은 문서 |
 
 대괄호 필드는 선택 필드입니다. 수신 측은 없으면 기본값(fps 60, 18 Mbps, 기울기 0)을 사용하고,
 알 수 없는 추가 후행 바이트가 있어도 실패하지 않아야 합니다. FRAME은 예외로, 후행 바이트가 있으면 손상 패킷입니다.
@@ -81,6 +84,7 @@ CONFIG의 선택 필드 묶음(10바이트)은 전부 있거나 전부 없는 �
 | 2 | 펜 필압이 앱까지 전달 |
 | 3 | 펜 기울기가 앱까지 전달 |
 | 4 | GESTURE를 처리함(손가락 스크롤·오른쪽 클릭) |
+| 5 | USB를 통한 Wi-Fi 페어링을 지원함(예약. 아직 어느 호스트도 켜지 않음, [WIFI-PROTOCOL.md](WIFI-PROTOCOL.md)) |
 
 - 태블릿은 마지막 연결의 지원 범위를 홈 화면과 설정 화면에 표시합니다.
 - 7바이트보다 짧거나 version이 1이 아니면 무시합니다. 알 수 없는 비트, 알 수 없는 os, 후행 바이트도 무시합니다.
@@ -105,6 +109,7 @@ CAPS에 비트 4가 있는 호스트에만 태블릿이 보냅니다. 그렇지 
    따라서 새 선택 패킷은 상대가 이 버전 이상임을 확인한 뒤에만 보내는 것이 안전합니다.
 2. 기존 패킷의 의미나 필수 필드를 바꾸려면 HELLO `version`을 올립니다. 현재 구현은 버전 1만 수락합니다.
 3. 새 기능은 선택 패킷으로 추가합니다. 0x10–0x3F는 세션 제어(능력 교환 CAPS 등) 용도로 예약합니다.
+   현재 0x10–0x17을 할당했고 0x18–0x3F는 비어 있습니다.
 4. 선택 패킷 처리에 실패해도 영상 세션을 끊지 않습니다.
 
 ## 공통 테스트 벡터
@@ -118,6 +123,7 @@ CAPS에 비트 4가 있는 호스트에만 태블릿이 보냅니다. 그렇지 
 | Android | 패킷 경계, CONFIG·FRAME·CAPS 파싱, HELLO·GESTURE 직렬화 | `ProtocolVectorsTest` |
 
 `"canonical": true` 항목은 보내는 쪽이 정확히 그 바이트를 만들어야 합니다. 받는 쪽만 있는 항목은 파싱 결과만 확인합니다.
+Wi-Fi 계약의 벡터는 `protocol/vectors/wifi_v1.json`(`generate_wifi.py`)에 따로 있습니다.
 규칙을 바꾸면 `protocol/vectors/generate.py`를 고치고 `python3 protocol/vectors/generate.py`로 파일을 다시 만든 뒤,
 세 구현의 테스트를 함께 통과시킵니다.
 

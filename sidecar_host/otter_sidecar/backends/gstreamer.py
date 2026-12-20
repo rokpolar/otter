@@ -56,7 +56,7 @@ class GStreamerCapture:
             f" ! x264enc tune=zerolatency speed-preset=ultrafast bitrate={video.bitrate * 1000}"
             f" key-int-max={video.fps * 4} bframes=0 byte-stream=true aud=true"
             " ! h264parse config-interval=-1 ! video/x-h264,stream-format=byte-stream,alignment=au"
-            " ! appsink name=video sync=true max-buffers=2 drop=false"
+            " ! appsink name=video sync=true max-buffers=1 drop=false"
         )
         self.pipeline = Gst.parse_launch(pipeline_desc)
         capture_source = self.pipeline.get_by_name("capture_source")
@@ -109,6 +109,17 @@ class GStreamerCapture:
             data = buffer.extract_dup(0, buffer.get_size())
             for unit in AnnexB().feed(data, final=True):
                 yield unit
+
+    def force_keyframe(self):
+        if not self.pipeline:
+            return
+        import gi
+
+        gi.require_version("GstVideo", "1.0")
+        from gi.repository import GstVideo
+
+        event = GstVideo.video_event_new_upstream_force_key_unit(self.Gst.CLOCK_TIME_NONE, True, 0)
+        self.pipeline.get_by_name("video").get_static_pad("sink").push_event(event)
 
     def interrupt(self) -> None:
         if self.pipeline:

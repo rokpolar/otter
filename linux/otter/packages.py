@@ -2,6 +2,11 @@
 
 RUNTIME_PACKAGES = (
     "python3",
+    "iproute2",
+    "openssl",
+    "gir1.2-secret-1",
+    "python3-qrcode",
+    "python3-zeroconf",
     "python3-gi",
     "python3-gi-cairo",
     "gir1.2-gtk-4.0",

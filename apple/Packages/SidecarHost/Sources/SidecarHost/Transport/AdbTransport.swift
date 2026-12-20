@@ -1,4 +1,3 @@
-import Darwin
 import Foundation
 
 final class AdbTransport: StreamTransport {
@@ -7,7 +6,7 @@ final class AdbTransport: StreamTransport {
     static let tabletPort: Int = 27183
     private let adbPath: String
     private let lock = NSLock()
-    private var socketPair: (InputStream, OutputStream)?
+    private var stream: FoundationByteStream?
     /// Mac-side port of the active `adb forward`, nil when no forward is set up.
     private var forwardPort: Int?
     private var cancelled = false
@@ -51,7 +50,7 @@ final class AdbTransport: StreamTransport {
         }
     }
 
-    func connect(timeout: TimeInterval = 30) throws -> (InputStream, OutputStream) {
+    func connect(timeout: TimeInterval = 30) throws -> any ByteStream {
         let deadline = Date().addingTimeInterval(timeout)
         while Date() < deadline {
             guard !isCancelled else { throw CancellationError() }
@@ -60,17 +59,16 @@ final class AdbTransport: StreamTransport {
             if case .single(let found) = selection, let owner = receiver(serial: found) {
                 // ADB approval vouches for the tablet; this vouches for the app on the port.
                 guard owner == .otter else { throw TransportError.untrustedReceiver }
-                if let port = setupForward(serial: found), let streams = tryOpenSocket(port: port) {
+                if let port = setupForward(serial: found), let opened = tryOpenSocket(port: port) {
                     lock.lock()
                     guard !cancelled else {
                         lock.unlock()
-                        streams.0.close()
-                        streams.1.close()
+                        opened.close()
                         throw CancellationError()
                     }
-                    socketPair = streams
+                    stream = opened
                     lock.unlock()
-                    return streams
+                    return opened
                 }
             }
             Thread.sleep(forTimeInterval: 1.0)
@@ -172,7 +170,7 @@ final class AdbTransport: StreamTransport {
         return port
     }
 
-    private func tryOpenSocket(port: Int) -> (InputStream, OutputStream)? {
+    private func tryOpenSocket(port: Int) -> FoundationByteStream? {
         guard !isCancelled else { return nil }
         var readStream: Unmanaged<CFReadStream>?
         var writeStream: Unmanaged<CFWriteStream>?
@@ -187,7 +185,7 @@ final class AdbTransport: StreamTransport {
         let deadline = Date().addingTimeInterval(2)
         while Date() < deadline && !isCancelled {
             if input.streamStatus == .open && output.streamStatus == .open {
-                return (input, output)
+                return FoundationByteStream(input: input, output: output)
             }
             if input.streamStatus == .error || output.streamStatus == .error { break }
             Thread.sleep(forTimeInterval: 0.05)
@@ -200,24 +198,13 @@ final class AdbTransport: StreamTransport {
     func close() {
         lock.lock()
         cancelled = true
-        let streams = socketPair
-        socketPair = nil
+        let active = stream
+        stream = nil
         let removeForward = forwardPort.flatMap { port in serial.map { ($0, port) } }
         forwardPort = nil
         lock.unlock()
-        // Wake a blocking protocol read before closing its CFStream wrappers.
-        if let input = streams?.0,
-            let handleKey = CFStreamPropertyKey.socketNativeHandle,
-            let data = input.property(
-                forKey: Stream.PropertyKey(rawValue: handleKey.rawValue as String)) as? Data,
-            data.count >= MemoryLayout<Int32>.size
-        {
-            var fd: Int32 = -1
-            _ = withUnsafeMutableBytes(of: &fd) { data.copyBytes(to: $0) }
-            if fd >= 0 { _ = Darwin.shutdown(fd, SHUT_RDWR) }
-        }
-        streams?.0.close()
-        streams?.1.close()
+        // Shuts the socket down first, which wakes a blocked protocol read or write.
+        active?.close()
         if let (serial, port) = removeForward {
             runAdb(["-s", serial, "forward", "--remove", "tcp:\(port)"])
         }

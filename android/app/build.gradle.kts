@@ -40,8 +40,8 @@ android {
 
     defaultConfig {
         applicationId = "com.rokpolar.otter"
-        versionCode = 4
-        versionName = "1.2.0"
+        versionCode = 5
+        versionName = "1.3.0"
         targetSdk = 36
         minSdk = 29
     }
@@ -73,10 +73,19 @@ android {
     }
 
     testOptions {
+        // Lets JVM tests drive SessionController: android.util.Log and friends return defaults.
+        unitTests.isReturnDefaultValues = true
         unitTests.all {
             val vectors = rootProject.file("../protocol/vectors/v1.json")
             it.inputs.file(vectors)
             it.systemProperty("otter.vectors", vectors.path)
+            val wifiVectors = rootProject.file("../protocol/vectors/wifi_v1.json")
+            it.inputs.file(wifiVectors)
+            it.systemProperty("otter.wifiVectors", wifiVectors.path)
+            // Opt-in interop checks: OTTER_WIFI_INTEROP=1 (Python host spike) and
+            // OTTER_WIFI_MAC_HOST=<Swift test binary running WifiJvmInteropTests> (real Mac listener).
+            it.environment("OTTER_WIFI_INTEROP", System.getenv("OTTER_WIFI_INTEROP") ?: "")
+            it.environment("OTTER_WIFI_MAC_HOST", System.getenv("OTTER_WIFI_MAC_HOST") ?: "")
         }
     }
 }
@@ -89,4 +98,7 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.8.0")
     implementation("com.google.android.material:material:1.14.0")
     implementation("androidx.input:input-motionprediction:1.0.1")
+    // QR pairing without Google Play services: ZXing's decoder and its camera screen (Apache-2.0).
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    implementation("com.google.zxing:core:3.5.4")
 }

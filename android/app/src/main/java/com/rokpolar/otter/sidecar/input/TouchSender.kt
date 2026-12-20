@@ -57,6 +57,11 @@ class TouchSender(
         enqueue(Event(PacketType.GESTURE, -1, -1, body))
     }
 
+    /** A control packet (e.g. WIFI_OFFER), kept in order with input and never coalesced. */
+    fun sendControl(type: Int, body: ByteArray) {
+        enqueue(Event(type, -1, -1, body))
+    }
+
     private fun enqueue(event: Event) {
         val action = event.action
         val tool = event.tool

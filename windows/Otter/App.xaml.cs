@@ -11,6 +11,11 @@ public partial class App : Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
+        if (e.Args is ["--wifi-vault", var action])
+        {
+            Shutdown(Otter.Sidecar.Services.WifiVault.Run(action));
+            return;
+        }
         base.OnStartup(e);
         if (!_instance.Acquire())
         {

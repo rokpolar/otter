@@ -78,6 +78,7 @@ class VectorTests(unittest.TestCase):
     def test_host_serializes_canonical_caps(self):
         bits = {"extended": p.CAPS_EXTENDED, "input": p.CAPS_INPUT}
         bits |= {"pressure": p.CAPS_PRESSURE, "tilt": p.CAPS_TILT, "gestures": p.CAPS_GESTURES}
+        bits |= {"wifiPairing": p.CAPS_WIFI_PAIRING}
         for case in VECTORS["caps"]:
             if case.get("canonical"):
                 with self.subTest(case["name"]):

@@ -1,4 +1,4 @@
-project('otter', version: '1.0.0')
+project('otter', version: '1.1.0')
 
 python = import('python').find_installation('python3')
 python.install_sources(
@@ -16,6 +16,7 @@ python.install_sources(
   [
     'otter/ui/__init__.py',
     'otter/ui/sidecar_page.py',
+    'otter/ui/wifi.py',
   ],
   pure: true,
   subdir: 'otter/ui',
@@ -74,8 +75,25 @@ python.install_sources(
 )
 python.install_sources(
   [
+    '../sidecar_host/otter_sidecar/network/__init__.py',
+    '../sidecar_host/otter_sidecar/network/adapter.py',
+    '../sidecar_host/otter_sidecar/network/contract.py',
+    '../sidecar_host/otter_sidecar/network/identity.py',
+    '../sidecar_host/otter_sidecar/network/stores.py',
+    '../sidecar_host/otter_sidecar/network/listener.py',
+    '../sidecar_host/otter_sidecar/network/stream.py',
+    '../sidecar_host/otter_sidecar/network/service.py',
+    '../sidecar_host/otter_sidecar/network/discovery.py',
+
+  ],
+  pure: true,
+  subdir: 'otter_sidecar/network',
+)
+python.install_sources(
+  [
     '../sidecar_host/otter_sidecar/transport/__init__.py',
     '../sidecar_host/otter_sidecar/transport/adb.py',
+    '../sidecar_host/otter_sidecar/transport/wifi.py',
   ],
   pure: true,
   subdir: 'otter_sidecar/transport',
@@ -83,7 +101,7 @@ python.install_sources(
 python.install_sources(
   [
     '../sidecar_host/otter_sidecar/backends/__init__.py',
-    '../sidecar_host/otter_sidecar/backends/scroll.py',
+    '../sidecar_host/otter_sidecar/backends/pointer.py',
     '../sidecar_host/otter_sidecar/backends/gstreamer.py',
     '../sidecar_host/otter_sidecar/backends/ffmpeg.py',
     '../sidecar_host/otter_sidecar/backends/dbus.py',
@@ -100,6 +118,7 @@ python.install_sources(
     '../sidecar_host/otter_sidecar/application/__init__.py',
     '../sidecar_host/otter_sidecar/application/diagnostics.py',
     '../sidecar_host/otter_sidecar/application/streaming.py',
+    '../sidecar_host/otter_sidecar/application/video_sender.py',
     '../sidecar_host/otter_sidecar/application/controller.py',
   ],
   pure: true,

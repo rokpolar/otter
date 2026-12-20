@@ -36,6 +36,10 @@ final class DiagnosticsLog {
 /// Plain text for the clipboard, shaped like the Android, Windows and Ubuntu reports.
 enum DiagnosticsReport {
     static func build(facts: KeyValuePairs<String, String>, events: [String]) -> String {
+        build(facts: facts.map { ($0.key, $0.value) }, events: events)
+    }
+
+    static func build(facts: [(String, String)], events: [String]) -> String {
         var text = "Otter host diagnostics\n"
         for (name, value) in facts { text += "\(name): \(value)\n" }
         text += "\nRecent events (\(events.count)):\n"

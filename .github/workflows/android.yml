@@ -48,6 +48,7 @@ jobs:
       - run: ./gradlew :app:assembleDebug :app:assembleRelease :app:testDebugUnitTest :app:lintDebug --no-daemon ${{ inputs.signed && '-PrequireReleaseSigning=true' || '' }}
         working-directory: android
         env:
+          OTTER_WIFI_PYTHON_HOST: ${{ github.workspace }}/sidecar_host/tests/wifi_listener_host.py
           OTTER_RELEASE_STORE_PASSWORD: ${{ inputs.signed && secrets.OTTER_RELEASE_STORE_PASSWORD || '' }}
           OTTER_RELEASE_KEY_ALIAS: ${{ inputs.signed && secrets.OTTER_RELEASE_KEY_ALIAS || '' }}
           OTTER_RELEASE_KEY_PASSWORD: ${{ inputs.signed && secrets.OTTER_RELEASE_KEY_PASSWORD || '' }}

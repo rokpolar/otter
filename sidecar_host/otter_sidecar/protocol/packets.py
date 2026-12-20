@@ -28,6 +28,7 @@ class CapsFlag(IntFlag):
     PRESSURE = 1 << 2
     TILT = 1 << 3
     GESTURES = 1 << 4
+    WIFI_PAIRING = 1 << 5  # USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md)
 
 
 class HostOs(IntEnum):
@@ -76,6 +77,7 @@ CAPS_INPUT = CapsFlag.INPUT
 CAPS_PRESSURE = CapsFlag.PRESSURE
 CAPS_TILT = CapsFlag.TILT
 CAPS_GESTURES = CapsFlag.GESTURES
+CAPS_WIFI_PAIRING = CapsFlag.WIFI_PAIRING
 SCROLL, SECONDARY_CLICK = GestureKind.SCROLL, GestureKind.SECONDARY_CLICK
 BEGAN, CHANGED, ENDED, MOMENTUM, MOMENTUM_END = (
     GesturePhase.BEGAN,
@@ -178,16 +180,37 @@ class CapsPacket:
         )
 
 
-@dataclass(frozen=True)
+NAL_TYPE_NON_IDR = 1
+NAL_TYPE_IDR = 5
+NAL_TYPE_SPS = 7
+NAL_TYPE_PPS = 8
+
+
 class FramePacket:
-    nals: list[bytes]
-    pts_micros: int
+    def __init__(self, nals: list[bytes], pts_micros: int):
+        if not 1 <= len(nals) <= 65535:
+            raise ValueError(_("Couldn't read the H.264 frame."))
+        self.nals = tuple(nals)
+        self.pts_micros = pts_micros
+        self.sps: bytes | None = None
+        self.pps: bytes | None = None
+        self.has_picture = False
+        self.is_keyframe = False
+        for nal in self.nals:
+            if not nal:
+                raise ValueError(_("Couldn't read the H.264 frame."))
+            kind = nal[0] & 31
+            if kind == NAL_TYPE_SPS:
+                self.sps = nal
+            elif kind == NAL_TYPE_PPS:
+                self.pps = nal
+            elif kind in (NAL_TYPE_NON_IDR, NAL_TYPE_IDR):
+                self.has_picture = True
+                if kind == NAL_TYPE_IDR:
+                    self.is_keyframe = True
 
     def to_wire(self) -> bytes:
-        if not self.nals or len(self.nals) > 65535:
-            raise ValueError(_("Couldn't read the H.264 frame."))
-        is_keyframe = any(nal[0] & 31 == 5 for nal in self.nals)
-        header = struct.pack("<QBH", self.pts_micros, is_keyframe, len(self.nals))
+        header = struct.pack("<QBH", self.pts_micros, self.is_keyframe, len(self.nals))
         payload = b"".join(struct.pack("<I", len(nal)) + nal for nal in self.nals)
         return packet(PacketType.FRAME, header + payload)
 

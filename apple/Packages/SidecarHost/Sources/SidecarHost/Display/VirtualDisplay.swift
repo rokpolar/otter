@@ -44,6 +44,17 @@ final class VirtualDisplay {
         throw CaptureError.displayNotFound
     }
 
+    func waitForRegistration(isCancelled: () -> Bool) throws {
+        let deadline = ProcessInfo.processInfo.systemUptime + 5
+        while CGDisplayBounds(displayID).width <= 1 || CGDisplayIsActive(displayID) == 0 {
+            guard !isCancelled() else { throw CancellationError() }
+            guard ProcessInfo.processInfo.systemUptime < deadline else {
+                throw CaptureError.displayNotFound
+            }
+            Thread.sleep(forTimeInterval: 0.05)
+        }
+    }
+
     // WindowServer can restore a previously used mode when it recognizes this display.
     func applyScale() throws {
         if selectMode(backingScale: backingScale) { return }

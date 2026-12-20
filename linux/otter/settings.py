@@ -2,6 +2,7 @@
 
 import json
 import os
+from dataclasses import asdict
 from pathlib import Path
 
 from gi.repository import GLib
@@ -31,5 +32,5 @@ class SidecarSettingsStore:
     def save(self, options: Options) -> None:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_suffix(".tmp")
-        temporary.write_text(json.dumps(options.__dict__, ensure_ascii=False), encoding="utf-8")
+        temporary.write_text(json.dumps(asdict(options), ensure_ascii=False), encoding="utf-8")
         temporary.replace(self.path)

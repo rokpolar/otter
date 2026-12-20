@@ -282,7 +282,8 @@
         "input": true,
         "pressure": true,
         "tilt": true,
-        "gestures": true
+        "gestures": true,
+        "wifiPairing": false
       },
       "canonical": true
     },
@@ -295,7 +296,8 @@
         "input": true,
         "pressure": false,
         "tilt": false,
-        "gestures": true
+        "gestures": true,
+        "wifiPairing": false
       },
       "canonical": true
     },
@@ -308,7 +310,22 @@
         "input": false,
         "pressure": false,
         "tilt": false,
-        "gestures": false
+        "gestures": false,
+        "wifiPairing": false
+      },
+      "canonical": true
+    },
+    {
+      "name": "macOS with USB-assisted Wi-Fi pairing",
+      "body": "0100013f000000",
+      "expect": {
+        "os": 1,
+        "extended": true,
+        "input": true,
+        "pressure": true,
+        "tilt": true,
+        "gestures": true,
+        "wifiPairing": true
       },
       "canonical": true
     },
@@ -321,7 +338,21 @@
         "input": false,
         "pressure": false,
         "tilt": false,
-        "gestures": false
+        "gestures": false,
+        "wifiPairing": true
+      }
+    },
+    {
+      "name": "bits above the Wi-Fi pairing bit are ignored",
+      "body": "010002c0ffffff",
+      "expect": {
+        "os": 2,
+        "extended": false,
+        "input": false,
+        "pressure": false,
+        "tilt": false,
+        "gestures": false,
+        "wifiPairing": false
       }
     },
     {

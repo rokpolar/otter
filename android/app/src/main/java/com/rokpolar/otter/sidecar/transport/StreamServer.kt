@@ -18,8 +18,6 @@ class StreamServer(
     private val running = AtomicBoolean(false)
     private var thread: Thread? = null
 
-    override val reconnectsOnSessionEnd: Boolean = false
-
     override fun start(onConnected: (InputStream, OutputStream) -> Thread?): Boolean {
         if (!running.compareAndSet(false, true)) return true
         thread =

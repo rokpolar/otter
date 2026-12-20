@@ -25,7 +25,10 @@ final class InputInjector {
     /// exactly the axes the pen events carry.
     static let capabilityMask: Int64 = 0x0002 | 0x0004 | 0x0080 | 0x0100 | 0x0400
 
-    init(targetDisplayID: CGDirectDisplayID) {
+    private let emit: (CGEvent) -> Void
+
+    init(targetDisplayID: CGDirectDisplayID, emit: @escaping (CGEvent) -> Void = { $0.post(tap: .cghidEventTap) }) {
+        self.emit = emit
         self.targetDisplayID = targetDisplayID
     }
 
@@ -73,18 +76,16 @@ final class InputInjector {
         switch gesture.kind {
         case .secondaryClick:
             for type in [CGEventType.rightMouseDown, .rightMouseUp] {
-                CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .right)?
-                    .post(tap: .cghidEventTap)
+                CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point, mouseButton: .right).map(emit)
             }
         case .scroll:
             if gesture.phase == .began {
                 // Scroll events go to the window under the cursor.
-                CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left)?
-                    .post(tap: .cghidEventTap)
+                CGEvent(mouseEventSource: source, mouseType: .mouseMoved, mouseCursorPosition: point, mouseButton: .left).map(emit)
             }
             guard let event = Self.scrollEvent(gesture, in: bounds, state: &scroll, source: source) else { return }
             event.location = point
-            event.post(tap: .cghidEventTap)
+            emit(event)
         }
     }
 
@@ -151,7 +152,7 @@ final class InputInjector {
                 mouseCursorPosition: location,
                 mouseButton: .left
             ) else { return }
-            event.post(tap: .cghidEventTap)
+            emit(event)
         }
         if inProximity {
             exitProximity(at: CGEvent(source: nil)?.location ?? .zero)
@@ -182,7 +183,7 @@ final class InputInjector {
         } else if pressure > 0 {
             event.setDoubleValueField(.mouseEventPressure, value: pressure)
         }
-        event.post(tap: .cghidEventTap)
+        emit(event)
     }
 
     /// pointerType: 1 = pen tip, 3 = eraser (NX_TABLET_POINTER_*)
@@ -203,8 +204,7 @@ final class InputInjector {
     }
 
     private func postProximity(enter: Int64, pointerType: Int64, at point: CGPoint) {
-        Self.proximityEvent(enter: enter, pointerType: pointerType, at: point, source: source)?
-            .post(tap: .cghidEventTap)
+        Self.proximityEvent(enter: enter, pointerType: pointerType, at: point, source: source).map(emit)
     }
 
     static func proximityEvent(

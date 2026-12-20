@@ -109,7 +109,7 @@ final class ProtocolVectorsTests: XCTestCase {
     func testHostSerializesCanonicalCaps() {
         let bits: [(String, CapsMessage.Flags)] = [
             ("extended", .extended), ("input", .input), ("pressure", .pressure), ("tilt", .tilt),
-            ("gestures", .gestures),
+            ("gestures", .gestures), ("wifiPairing", .wifiPairing),
         ]
         let cases = cases("caps").filter {
             $0["canonical"] as? Bool == true && ($0["expect"] as! [String: Any])["os"] as! Int == 1

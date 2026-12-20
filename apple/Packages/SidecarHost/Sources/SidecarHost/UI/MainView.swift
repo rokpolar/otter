@@ -4,6 +4,7 @@ import SwiftUI
 
 struct MainView: View {
     @ObservedObject var state: AppState
+    @ObservedObject var wifi: WifiService
     @State private var settingsOpenFailed = false
     @State private var requestedAccess = ScreenRecordingSettings.didRequestAccess
     var onPermissionRefresh: () -> Void
@@ -13,6 +14,7 @@ struct MainView: View {
     var onTransportChange: (TransportMode) -> Void
     var onStreamSettingsChange: () -> Void
     var onPlacementChange: (TabletPlacement, CGDirectDisplayID) -> Bool
+    var wifiActions: WifiSection.Actions
 
     var body: some View {
         Form {
@@ -20,6 +22,7 @@ struct MainView: View {
             displaySection
             qualitySection
             transportSection
+            WifiSection(wifi: wifi, settings: state.wifi, actions: wifiActions)
             instructionsSection
         }
         .formStyle(.grouped)
@@ -43,17 +46,22 @@ struct MainView: View {
         let info = Bundle.main.infoDictionary ?? [:]
         let version = "\(info["CFBundleShortVersionString"] ?? "dev") (\(info["CFBundleVersion"] ?? "-"))"
         let link = state.snapshot.usbLink.map { "\($0.protocolName) \($0.speed)" } ?? "unknown"
-        return DiagnosticsReport.build(
-            facts: [
-                "App": version,
-                "macOS": ProcessInfo.processInfo.operatingSystemVersionString,
-                "Connection": state.transportMode.rawValue,
-                "Settings": state.preferences.diagnosticsSummary,
-                "Screen recording": state.screenRecordingAllowed ? "allowed" : "not allowed",
-                "Input events": CGPreflightPostEventAccess() ? "allowed" : "not allowed",
-                "USB link": link,
-            ],
-            events: DiagnosticsLog.shared.recent())
+        var facts: [(String, String)] = [
+            ("App", version),
+            ("macOS", ProcessInfo.processInfo.operatingSystemVersionString),
+            ("Connection", state.transportMode.rawValue),
+            ("Settings", state.preferences.diagnosticsSummary),
+            ("Screen recording", state.screenRecordingAllowed ? "allowed" : "not allowed"),
+            ("Input events", CGPreflightPostEventAccess() ? "allowed" : "not allowed"),
+            ("USB link", link),
+        ]
+        // States and counts only: no pins, peer IDs, secrets, addresses or invitation text.
+        facts.append(("Wi-Fi sharing", wifi.isSharing ? "on, port \(wifi.port)" : "off"))
+        facts.append(("Wi-Fi paired tablets", "\(wifi.tablets.count)"))
+        facts.append(("Wi-Fi local addresses", "\(wifi.addresses.count)"))
+        facts.append(("Wi-Fi interface", state.wifi.interface.isEmpty ? "automatic" : "selected"))
+        facts.append(("Wi-Fi USB auto-pair", state.wifi.autoPairUSB ? "on" : "off"))
+        return DiagnosticsReport.build(facts: facts, events: DiagnosticsLog.shared.recent())
     }
 
     private var connectionSection: some View {
@@ -126,22 +134,35 @@ struct MainView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             }
-            if state.snapshot.state == .streaming {
-                LabeledContent(L("Resolution"), value: state.snapshot.resolutionLabel)
+            if state.snapshot.state == .streaming, let video = state.snapshot.video {
+                if state.snapshot.wifiCongested && video.bitrateMbps > 4 {
+                    Button(L("Wi-Fi is congested. Restart at 4 Mbps")) {
+                        // Wi-Fi can also win a race while USB is selected.
+                        if state.transportMode == .wifi {
+                            state.setBitrate(.mbps4)
+                        } else {
+                            UserDefaults.standard.set(BitrateChoice.mbps4.rawValue, forKey: WifiSettings.Keys.bitrate)
+                        }
+                        onStreamSettingsChange()
+                    }
+                }
+                LabeledContent(L("Resolution"), value: video.resolutionLabel)
                 LabeledContent(
                     L("Frame rate"),
                     value:
-                        String(format: L("%@ fps · target %@ fps"), "\(state.snapshot.measuredFps)", "\(state.snapshot.fps)")
+                        String(format: L("%@ fps · target %@ fps"), "\(state.snapshot.measuredFps)", "\(video.fps)")
                 )
-                LabeledContent(L("Target bitrate"), value: "\(state.snapshot.bitrateMbps) Mbps")
+                LabeledContent(L("Target bitrate"), value: "\(video.bitrateMbps) Mbps")
                 LabeledContent(L("Video throughput"), value: String(
                     format: "%.1f Mbps · %.2f MB/s", state.snapshot.transferMbps,
                     state.snapshot.transferMbps / 8))
                 LabeledContent(L("Connection method"), value: state.transportMode.title)
-                LabeledContent(L("USB standard"), value: state.snapshot.usbLink?.protocolName ?? L("Unknown"))
-                LabeledContent(L("USB link speed"), value: state.snapshot.usbLink?.speed ?? L("Unknown"))
-                Text(L("USB link speed is the link's theoretical speed. Video throughput is measured over roughly the last 2 seconds."))
-                    .font(.caption).foregroundStyle(.secondary)
+                if state.transportMode.isUSB {
+                    LabeledContent(L("USB standard"), value: state.snapshot.usbLink?.protocolName ?? L("Unknown"))
+                    LabeledContent(L("USB link speed"), value: state.snapshot.usbLink?.speed ?? L("Unknown"))
+                    Text(L("USB link speed is the link's theoretical speed. Video throughput is measured over roughly the last 2 seconds."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
             }
             if !state.snapshot.detail.isEmpty {
                 DisclosureGroup(L("Connection details")) {
@@ -265,7 +286,7 @@ struct MainView: View {
     private var transportSection: some View {
         Section {
             Picker(
-                L("USB connection"), selection: Binding(get: { state.transportMode }, set: onTransportChange)
+                L("Connection method"), selection: Binding(get: { state.transportMode }, set: onTransportChange)
             ) {
                 ForEach(TransportMode.allCases) { Text($0.title).tag($0) }
             }

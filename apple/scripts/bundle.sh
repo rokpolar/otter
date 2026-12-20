@@ -66,8 +66,8 @@ info = {
     "CFBundleDisplayName": "Otter",
     "CFBundleExecutable": "Otter",
     "CFBundlePackageType": "APPL",
-    "CFBundleVersion": "4",
-    "CFBundleShortVersionString": "1.2.0",
+    "CFBundleVersion": "5",
+    "CFBundleShortVersionString": "1.3.0",
     "CFBundleIconFile": "Otter.icns",
     "LSMinimumSystemVersion": "14.0",
     "LSApplicationCategoryType": "public.app-category.productivity",
@@ -75,6 +75,9 @@ info = {
     "NSPrincipalClass": "NSApplication",
     # Localized in Resources/<lang>.lproj/InfoPlist.strings.
     "NSScreenCaptureUsageDescription": "Otter shares your screen to use the tablet as a second display.",
+    "NSLocalNetworkUsageDescription": "Otter listens on your local network and lets tablets find this Mac, so a paired Android tablet can connect over Wi-Fi.",
+    # Bonjour service the Mac advertises for tablets (docs/WIFI-PROTOCOL.md).
+    "NSBonjourServices": ["_otter._tcp"],
     "CFBundleURLTypes": [{
         "CFBundleURLName": "com.rokpolar.otter",
         "CFBundleURLSchemes": ["otter"],

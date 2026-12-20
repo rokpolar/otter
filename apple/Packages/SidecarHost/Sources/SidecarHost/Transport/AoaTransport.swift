@@ -7,8 +7,7 @@ final class AoaTransport: StreamTransport {
     private let lock = NSLock()
     private var cancelled = false
     private var readFd: Int32 = -1
-    private var inputStream: FdInputStream?
-    private var outputStream: FdOutputStream?
+    private var stream: FoundationByteStream?
     /// Read by the C search loop from the USB queue; set from any thread by close().
     private let cancelFlag: UnsafeMutablePointer<Int32> = {
         let flag = UnsafeMutablePointer<Int32>.allocate(capacity: 1)
@@ -20,7 +19,7 @@ final class AoaTransport: StreamTransport {
         cancelFlag.deallocate()
     }
 
-    func connect(timeout: TimeInterval = 30) throws -> (InputStream, OutputStream) {
+    func connect(timeout: TimeInterval = 30) throws -> any ByteStream {
         lock.lock()
         let wasCancelled = cancelled
         lock.unlock()
@@ -40,11 +39,11 @@ final class AoaTransport: StreamTransport {
             throw CancellationError()
         }
         readFd = fd
-        inputStream = input
-        outputStream = output
         input.open()
         output.open()
-        return (input, output)
+        let opened = FoundationByteStream(input: input, output: output)
+        stream = opened
+        return opened
     }
 
     /// Android hands the accessory only to the app whose filter matches and the user allowed.
@@ -56,15 +55,12 @@ final class AoaTransport: StreamTransport {
         lock.lock()
         cancelled = true
         aoa_usb_cancel(cancelFlag)
-        let input = inputStream
-        let output = outputStream
+        let active = stream
         let hadConnection = readFd >= 0
-        inputStream = nil
-        outputStream = nil
+        stream = nil
         readFd = -1
         lock.unlock()
-        input?.close()
-        output?.close()
+        active?.close()
         if hadConnection {
             Self.usbQueue.async { aoa_usb_close() }
         }

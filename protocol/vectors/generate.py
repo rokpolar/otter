@@ -49,7 +49,8 @@ def caps(os_id, flags, version=1, tail=b""):
     return struct.pack("<HBI", version, os_id, flags) + tail
 
 
-def caps_fields(os_id, extended=False, input=False, pressure=False, tilt=False, gestures=False):
+def caps_fields(os_id, extended=False, input=False, pressure=False, tilt=False, gestures=False,
+                wifi_pairing=False):
     return {
         "os": os_id,
         "extended": extended,
@@ -57,6 +58,7 @@ def caps_fields(os_id, extended=False, input=False, pressure=False, tilt=False, 
         "pressure": pressure,
         "tilt": tilt,
         "gestures": gestures,
+        "wifiPairing": wifi_pairing,
     }
 
 
@@ -185,7 +187,8 @@ vectors = {
         {"name": "NAL count above the body is rejected", "body": frame([IDR], count=2).hex(), "expect": None},
     ],
     # Parsed by the tablet. "canonical" bodies are what the hosts serialize.
-    # os: 1 macOS, 2 Windows, 3 Linux. flags: 1 extended, 2 input, 4 pressure, 8 tilt, 16 gestures.
+    # os: 1 macOS, 2 Windows, 3 Linux. flags: 1 extended, 2 input, 4 pressure, 8 tilt, 16 gestures,
+    # 32 USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md).
     "caps": [
         {
             "name": "macOS extended display with pressure, tilt and gestures",
@@ -206,9 +209,20 @@ vectors = {
             "canonical": True,
         },
         {
+            "name": "macOS with USB-assisted Wi-Fi pairing",
+            "body": caps(1, 0b111111).hex(),
+            "expect": caps_fields(1, True, True, True, True, True, wifi_pairing=True),
+            "canonical": True,
+        },
+        {
             "name": "unknown flag bits, unknown os and trailing bytes are ignored",
             "body": caps(9, 0xFFFF_FFE1, tail=b"\xff").hex(),
-            "expect": caps_fields(0, extended=True),
+            "expect": caps_fields(0, extended=True, wifi_pairing=True),
+        },
+        {
+            "name": "bits above the Wi-Fi pairing bit are ignored",
+            "body": caps(2, 0xFFFF_FFC0).hex(),
+            "expect": caps_fields(2),
         },
         {"name": "6 bytes is rejected", "body": caps(1, 1)[:6].hex(), "expect": None},
         {"name": "version 2 is rejected", "body": caps(1, 1, version=2).hex(), "expect": None},

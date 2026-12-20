@@ -9,9 +9,7 @@ final class DisplayCapture: NSObject {
     typealias FrameHandler = (CVPixelBuffer, CMTime, Bool) -> Bool
 
     private let displayID: CGDirectDisplayID
-    private let width: Int
-    private let height: Int
-    private let fps: Int
+    private let video: VideoSettings
     @MainActor private var stream: SCStream?
     @MainActor private var stopped = false
     private let failureLock = NSLock()
@@ -20,14 +18,9 @@ final class DisplayCapture: NSObject {
     private var pendingFrame: (CVPixelBuffer, CMTime)?
     private let queue = DispatchQueue(label: "com.rokpolar.otter.capture")
 
-    init(
-        displayID: CGDirectDisplayID, width: Int, height: Int, fps: Int = 60,
-        handler: @escaping FrameHandler
-    ) {
+    init(displayID: CGDirectDisplayID, video: VideoSettings, handler: @escaping FrameHandler) {
         self.displayID = displayID
-        self.width = width
-        self.height = height
-        self.fps = fps
+        self.video = video
         self.handler = handler
         super.init()
     }
@@ -53,9 +46,9 @@ final class DisplayCapture: NSObject {
 
         let filter = SCContentFilter(display: display, excludingWindows: [])
         let config = SCStreamConfiguration()
-        config.width = width
-        config.height = height
-        config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(fps))
+        config.width = video.width
+        config.height = video.height
+        config.minimumFrameInterval = CMTime(value: 1, timescale: CMTimeScale(video.fps))
         config.queueDepth = 3
         // NV12 (1.5 B/px) instead of BGRA (4 B/px): ~2.7x less memory bandwidth,
         // and the encoder consumes it directly without a pixel-format conversion pass.

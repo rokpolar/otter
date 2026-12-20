@@ -10,8 +10,8 @@ import android.os.Looper
 import android.util.Log
 import android.view.Surface
 import com.rokpolar.otter.sidecar.diagnostics.Diagnostics
+import com.rokpolar.otter.sidecar.protocol.ConfigMessage
 import com.rokpolar.otter.sidecar.protocol.FrameRef
-import java.nio.ByteBuffer
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -20,22 +20,21 @@ class VideoDecoder(
     private val onOutputFailure: () -> Unit,
     private val onFirstFrameRendered: (VideoDecoder) -> Unit,
 ) {
+    val framesDecoded = java.util.concurrent.atomic.AtomicLong()
+    val backlog: Int get() = queued.size
     private var codec: MediaCodec? = null
     /** Presentation time -> System.nanoTime() when the frame went into the decoder. */
     private val queued = ConcurrentHashMap<Long, Long>()
-    private var configured = false
     private var outputRunning = AtomicBoolean(false)
     private var outputThread: Thread? = null
 
     @Synchronized
-    fun configure(sps: ByteArray, pps: ByteArray, width: Int, height: Int) {
+    fun configure(config: ConfigMessage, width: Int, height: Int) {
         release()
         val format =
             MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
-                // MediaCodec requires Annex-B start codes for H.264 codec-specific data.
-                // CONFIG carries the raw parameter-set NALs.
-                setByteBuffer("csd-0", ByteBuffer.wrap(START_CODE + sps))
-                setByteBuffer("csd-1", ByteBuffer.wrap(START_CODE + pps))
+                setByteBuffer("csd-0", config.annexBSps)
+                setByteBuffer("csd-1", config.annexBPps)
                 setInteger(MediaFormat.KEY_PRIORITY, 0)
             }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -58,7 +57,6 @@ class VideoDecoder(
             },
             Handler(Looper.getMainLooper()),
         )
-        configured = true
         outputRunning = active
         // Drain independently of incoming frames: a static desktop may send just one.
         outputThread =
@@ -114,8 +112,7 @@ class VideoDecoder(
 
     @Synchronized
     fun decode(frame: FrameRef) {
-        val decoder = codec ?: return
-        if (!configured) return
+        val decoder = checkNotNull(codec) { "Video frame arrived before configuration" }
 
         // Wait briefly for an input buffer instead of dropping a P-frame.
         var inputIndex = -1
@@ -136,11 +133,7 @@ class VideoDecoder(
             error("Video frame exceeds decoder input capacity")
         }
 
-        // Single copy: NALs go straight from the read buffer into the codec buffer.
-        for (i in frame.nalOffsets.indices) {
-            inputBuffer.put(START_CODE)
-            inputBuffer.put(frame.payload, frame.nalOffsets[i], frame.nalLengths[i])
-        }
+        frame.writeAnnexBTo(inputBuffer)
         val flags = if (frame.isKeyframe) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
         if (queued.size > MAX_PENDING) queued.clear()
         queued[frame.ptsMicros] = System.nanoTime()
@@ -158,6 +151,7 @@ class VideoDecoder(
                         Log.d(TAG, "Output format changed")
                     index >= 0 -> {
                         if (outputInfo.size > 0) {
+                            framesDecoded.incrementAndGet()
                             intervals
                                 .rendered(System.nanoTime(), queued.remove(outputInfo.presentationTimeUs))
                                 ?.let { Log.i(TAG, it.line()) }
@@ -179,7 +173,6 @@ class VideoDecoder(
 
     @Synchronized
     fun release() {
-        configured = false
         outputRunning.set(false)
         // Join before releasing MediaCodec so neither input nor output accesses a released codec.
         var interrupted = false
@@ -191,6 +184,7 @@ class VideoDecoder(
             }
         }
         outputThread = null
+        queued.clear()
         val previous = codec
         codec = null
         try {
@@ -213,6 +207,5 @@ class VideoDecoder(
         private const val MAX_WAIT_US = 250_000L
         /** Frames the decoder dropped never render; forget them rather than grow forever. */
         private const val MAX_PENDING = 240
-        private val START_CODE = byteArrayOf(0, 0, 0, 1)
     }
 }

@@ -10,7 +10,8 @@ final class CaptureRetryTests: XCTestCase {
         CVPixelBufferCreate(nil, 16, 16, kCVPixelFormatType_32BGRA, nil, &buffer)
         let pixelBuffer = try XCTUnwrap(buffer)
         var offers: [Bool] = []
-        let capture = DisplayCapture(displayID: 0, width: 16, height: 16) { _, _, retry in
+        let video = VideoSettings(width: 16, height: 16, fps: 60, bitrateMbps: 18)
+        let capture = DisplayCapture(displayID: 0, video: video) { _, _, retry in
             offers.append(retry)
             return offers.count > 1  // decline the first offer
         }

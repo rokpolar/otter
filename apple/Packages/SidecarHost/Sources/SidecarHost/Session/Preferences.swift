@@ -3,6 +3,7 @@ import Foundation
 enum TransportMode: String, CaseIterable, Identifiable {
     case adb
     case aoa
+    case wifi
 
     var id: String { rawValue }
 
@@ -10,6 +11,7 @@ enum TransportMode: String, CaseIterable, Identifiable {
         switch self {
         case .adb: return L("ADB · USB debugging")
         case .aoa: return L("AOA · USB accessory")
+        case .wifi: return L("Wi-Fi")
         }
     }
 
@@ -17,7 +19,16 @@ enum TransportMode: String, CaseIterable, Identifiable {
         switch self {
         case .adb: return L("Turn on USB debugging in the tablet's developer options.")
         case .aoa: return L("Connects without USB debugging. The tablet app opens when you plug in the cable.")
+        case .wifi: return L("Connects a paired tablet over the local network. Turn on Wi-Fi sharing below.")
         }
+    }
+
+    var isUSB: Bool { self != .wifi }
+
+    /// Wi-Fi writes that make no progress for this long end the session (plan section 9);
+    /// USB keeps blocking writes that `close()` ends.
+    var writeProgressTimeout: TimeInterval? {
+        self == .wifi ? 2 : nil
     }
 }
 
@@ -96,6 +107,7 @@ enum FpsChoice: String, CaseIterable, Identifiable {
 
 enum BitrateChoice: String, CaseIterable, Identifiable {
     case followTablet
+    case mbps4
     case mbps8
     case mbps18
     case mbps30
@@ -105,6 +117,7 @@ enum BitrateChoice: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .followTablet: return L("Follow tablet")
+        case .mbps4: return "4 Mbps"
         case .mbps8: return "8 Mbps"
         case .mbps18: return "18 Mbps"
         case .mbps30: return "30 Mbps"
@@ -114,6 +127,7 @@ enum BitrateChoice: String, CaseIterable, Identifiable {
     var value: Int? {
         switch self {
         case .followTablet: return nil
+        case .mbps4: return 4
         case .mbps8: return 8
         case .mbps18: return 18
         case .mbps30: return 30
@@ -188,9 +202,7 @@ struct StreamPreferences {
     /// Orientation and ratio come from the device's own HELLO; the encoder limits are applied
     /// last. 3200x2000 at full size holds macOS capture to about 41 fps (docs/BENCHMARKS.md
     /// section 8), so the default scales the long side down to 1920, never up.
-    func resolve(tabletWidth: Int, tabletHeight: Int, tabletFps: Int, tabletBitrate: Int) -> (
-        width: Int, height: Int, fps: Int, bitrate: Int
-    ) {
+    func resolve(tabletWidth: Int, tabletHeight: Int, tabletFps: Int, tabletBitrate: Int) -> VideoSettings {
         var width = Double(tabletWidth)
         var height = Double(tabletHeight)
         switch (resolution, resolution.size) {
@@ -204,11 +216,59 @@ struct StreamPreferences {
             break
         }
         let (fittedWidth, fittedHeight) = Self.fitToEncoder(width, height)
-        return (
-            fittedWidth,
-            fittedHeight,
-            fps.value ?? tabletFps,
-            bitrate.value ?? tabletBitrate
+        return VideoSettings(
+            width: fittedWidth,
+            height: fittedHeight,
+            fps: fps.value ?? tabletFps,
+            bitrateMbps: bitrate.value ?? tabletBitrate
+        )
+    }
+}
+
+/// Wi-Fi settings kept apart from the USB transport choice and the USB video preferences.
+/// Settings from 1.2.0 have none of these keys, which means sharing off.
+struct WifiSettings: Equatable {
+    /// Listen for paired tablets, advertise this Mac on the local network, and allow USB-assisted
+    /// pairing. Off until the user turns it on.
+    var sharingEnabled = false
+    /// Give a tablet that offers it over USB a Wi-Fi credential without asking, while sharing is
+    /// on. Off by default; the per-tablet button works either way.
+    var autoPairUSB = false
+    /// The one interface to serve, by BSD name; empty serves every private/hotspot interface.
+    var interface = ""
+
+    /// Video defaults for Wi-Fi: long side 1920, 30 fps, 8 Mbps, the same as the tablet's.
+    static let defaultVideo = StreamPreferences(resolution: .fit1920, fps: .fps30, bitrate: .mbps8)
+
+    enum Keys {
+        static let sharingEnabled = "wifiSharingEnabled"
+        static let autoPairUSB = "wifiAutoPairUSB"
+        /// Read by `LocalNetworkPolicy.current()` on any thread.
+        static let interface = "wifiInterface"
+        static let resolution = "macWifiResolution"
+        static let fps = "macWifiFps"
+        static let bitrate = "macWifiBitrate"
+    }
+
+    static func load(from defaults: UserDefaults) -> Self {
+        Self(
+            sharingEnabled: defaults.bool(forKey: Keys.sharingEnabled),
+            autoPairUSB: defaults.bool(forKey: Keys.autoPairUSB),
+            interface: defaults.string(forKey: Keys.interface) ?? "")
+    }
+
+    func save(to defaults: UserDefaults) {
+        defaults.set(sharingEnabled, forKey: Keys.sharingEnabled)
+        defaults.set(autoPairUSB, forKey: Keys.autoPairUSB)
+        defaults.set(interface, forKey: Keys.interface)
+    }
+
+    /// The Wi-Fi video choices, stored separately from USB; missing keys use `defaultVideo`.
+    static func loadVideo(from defaults: UserDefaults) -> (ResolutionChoice, FpsChoice, BitrateChoice) {
+        (
+            ResolutionChoice(rawValue: defaults.string(forKey: Keys.resolution) ?? "") ?? defaultVideo.resolution,
+            FpsChoice(rawValue: defaults.string(forKey: Keys.fps) ?? "") ?? defaultVideo.fps,
+            BitrateChoice(rawValue: defaults.string(forKey: Keys.bitrate) ?? "") ?? defaultVideo.bitrate
         )
     }
 }
