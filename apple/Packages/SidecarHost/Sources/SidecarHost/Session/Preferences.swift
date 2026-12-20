@@ -188,9 +188,7 @@ struct StreamPreferences {
     /// Orientation and ratio come from the device's own HELLO; the encoder limits are applied
     /// last. 3200x2000 at full size holds macOS capture to about 41 fps (docs/BENCHMARKS.md
     /// section 8), so the default scales the long side down to 1920, never up.
-    func resolve(tabletWidth: Int, tabletHeight: Int, tabletFps: Int, tabletBitrate: Int) -> (
-        width: Int, height: Int, fps: Int, bitrate: Int
-    ) {
+    func resolve(tabletWidth: Int, tabletHeight: Int, tabletFps: Int, tabletBitrate: Int) -> VideoSettings {
         var width = Double(tabletWidth)
         var height = Double(tabletHeight)
         switch (resolution, resolution.size) {
@@ -204,11 +202,11 @@ struct StreamPreferences {
             break
         }
         let (fittedWidth, fittedHeight) = Self.fitToEncoder(width, height)
-        return (
-            fittedWidth,
-            fittedHeight,
-            fps.value ?? tabletFps,
-            bitrate.value ?? tabletBitrate
+        return VideoSettings(
+            width: fittedWidth,
+            height: fittedHeight,
+            fps: fps.value ?? tabletFps,
+            bitrateMbps: bitrate.value ?? tabletBitrate
         )
     }
 }

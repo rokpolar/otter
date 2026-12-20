@@ -7,11 +7,11 @@ from collections.abc import Iterator
 
 from ..domain.errors import SetupRequired
 from ..domain.model import Options, Rect, Video, adjacent
-from ..domain.ports import DisplayBackend
 from ..i18n import _
-from ..protocol.packets import Gesture, GestureKind, GesturePhase, Touch, TouchAction
+from ..protocol.packets import Gesture, GestureKind, GesturePhase, Touch
 from .dbus import SessionBus
 from .gstreamer import GStreamerCapture
+from .pointer import PointerBackend
 
 BTN_LEFT = 272
 BTN_RIGHT = 273
@@ -26,7 +26,7 @@ def oriented(width: int, height: int, transform: int) -> tuple[int, int]:
     return (height, width) if transform % 2 else (width, height)
 
 
-class GnomeBackend(DisplayBackend):
+class GnomeBackend(PointerBackend):
     """GNOME Mutter D-Bus virtual/mirror screen-cast + PipeWire capture + RemoteDesktop pointer."""
 
     SCREEN = "org.gnome.Mutter.ScreenCast"
@@ -37,10 +37,7 @@ class GnomeBackend(DisplayBackend):
     DISPLAY_PATH = "/org/gnome/Mutter/DisplayConfig"
 
     def __init__(self, options: Options, video: Video, stop: threading.Event, emit):
-        self.options = options
-        self.video = video
-        self.stop = stop
-        self.emit = emit
+        super().__init__(options, video, stop, emit)
         self.closed = threading.Event()
         self.gst = GStreamerCapture(stop, self.closed)
         self.gst.require_element("pipewiresrc", _("gstreamer1.0-pipewire is required."))
@@ -58,7 +55,6 @@ class GnomeBackend(DisplayBackend):
         self.stream_size = (self.video.width, self.video.height)
         self.scroll_size = self.stream_size
         self.node: int | None = None
-        self.down = False
 
     def _call(self, service: str, path: str, interface: str, method: str, signature=None, args=()):
         assert self.bus is not None
@@ -327,39 +323,34 @@ class GnomeBackend(DisplayBackend):
             source += f" ! video/x-raw,width={v.width},height={v.height},max-framerate={v.fps}/1"
         yield from self.gst.stream(source, self.video, on_first_sample=self._on_first_sample)
 
-    def touch(self, touch: Touch) -> None:
+    def _notify(self, method: str, signature: str, args: tuple) -> None:
+        assert self.remote_session is not None
+        self._call(
+            self.REMOTE, self.remote_session, self.REMOTE + ".Session", method, signature, args
+        )
+
+    def _move(self, position: Touch | Gesture) -> None:
         if self.closed.is_set():
             raise ConnectionError(_("GNOME ended screen sharing."))
-        assert self.remote_session is not None and self.stream is not None
+        assert self.stream is not None
         width, height = self.stream_size
-        self._call(
-            self.REMOTE,
-            self.remote_session,
-            self.REMOTE + ".Session",
+        self._notify(
             "NotifyPointerMotionAbsolute",
             "(sdd)",
-            (self.stream, (width - 1) * touch.x / 65535, (height - 1) * touch.y / 65535),
+            (self.stream, (width - 1) * position.x / 65535, (height - 1) * position.y / 65535),
         )
-        if touch.action == TouchAction.DOWN and not self.down:
-            self._button(True)
-        elif touch.action == TouchAction.UP and self.down:
-            self._button(False)
+
+    def _send_pointer(self, position: Touch | None, pressed: bool | None) -> None:
+        if position is not None:
+            self._move(position)
+        if pressed is not None:
+            self._notify("NotifyPointerButton", "(ib)", (BTN_LEFT, pressed))
 
     def gesture(self, gesture: Gesture) -> None:
-        if self.closed.is_set():
-            raise ConnectionError(_("GNOME ended screen sharing."))
-        assert self.remote_session is not None and self.stream is not None
-        width, height = self.stream_size
-        session = (self.REMOTE, self.remote_session, self.REMOTE + ".Session")
-        self._call(
-            *session,
-            "NotifyPointerMotionAbsolute",
-            "(sdd)",
-            (self.stream, (width - 1) * gesture.x / 65535, (height - 1) * gesture.y / 65535),
-        )
+        self._move(gesture)
         if gesture.kind == GestureKind.SECONDARY_CLICK:
             for pressed in (True, False):
-                self._call(*session, "NotifyPointerButton", "(ib)", (BTN_RIGHT, pressed))
+                self._notify("NotifyPointerButton", "(ib)", (BTN_RIGHT, pressed))
             return
         # Positive axis values scroll down, so the content follows the finger with the sign flipped.
         flags = (
@@ -370,31 +361,11 @@ class GnomeBackend(DisplayBackend):
         if gesture.phase in (GesturePhase.ENDED, GesturePhase.MOMENTUM_END):
             flags |= AXIS_FINISH
         width, height = self.scroll_size
-        self._call(
-            *session,
+        self._notify(
             "NotifyPointerAxis",
             "(ddu)",
             (-gesture.dx * width / 65535, -gesture.dy * height / 65535, flags),
         )
-
-    def _button(self, pressed: bool) -> None:
-        assert self.remote_session is not None
-        self._call(
-            self.REMOTE,
-            self.remote_session,
-            self.REMOTE + ".Session",
-            "NotifyPointerButton",
-            "(ib)",
-            (BTN_LEFT, pressed),
-        )
-        self.down = pressed
-
-    def cancel_input(self) -> None:
-        if self.down:
-            try:
-                self._button(False)
-            except Exception:
-                self.down = False
 
     def interrupt(self) -> None:
         self.gst.interrupt()

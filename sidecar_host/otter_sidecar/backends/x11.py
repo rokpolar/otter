@@ -12,12 +12,11 @@ from typing import NamedTuple
 
 from ..domain.errors import SetupRequired
 from ..domain.model import Options, Rect, Video
-from ..domain.ports import DisplayBackend
 from ..i18n import _
 from ..process import executable, run_command
-from ..protocol.packets import Gesture, GestureKind, Touch, TouchAction
+from ..protocol.packets import Gesture, GestureKind, Touch
 from .gstreamer import GStreamerCapture
-from .scroll import WheelSteps
+from .pointer import PointerBackend, WheelSteps
 
 GEOMETRY = re.compile(r"(\d+)x(\d+)([+-]\d+)([+-]\d+)")
 REFLECTIONS = {"X axis": "x", "Y axis": "y", "X and Y axis": "xy"}
@@ -105,14 +104,11 @@ def parse_xrandr_outputs(text: str) -> list[XrandrOutput]:
 outputs = parse_xrandr_outputs
 
 
-class X11Backend(DisplayBackend):
+class X11Backend(PointerBackend):
     """X11 screen sharing via xrandr + GStreamer ximagesrc + XTest pointer injection."""
 
     def __init__(self, options: Options, video: Video, stop: threading.Event, emit):
-        self.options = options
-        self.video = video
-        self.stop = stop
-        self.emit = emit
+        super().__init__(options, video, stop, emit)
         self.gst = GStreamerCapture(stop)
         # One wheel click per 40 px of finger movement.
         self.wheel = WheelSteps(40)
@@ -130,7 +126,6 @@ class X11Backend(DisplayBackend):
         self.display = None
         self.xlib = None
         self.xtst = None
-        self.down = False
 
     def prepare(self) -> Video:
         screens = parse_xrandr_outputs(run_command([self.xrandr, "--query"]).stdout)
@@ -226,30 +221,25 @@ class X11Backend(DisplayBackend):
         )
         yield from self.gst.stream(source, self.video)
 
-    def touch(self, touch: Touch) -> None:
+    def _move(self, position: Touch | Gesture) -> None:
         assert self.rect is not None
-        x, y = self.rect.point(touch.x, touch.y)
+        x, y = self.rect.point(position.x, position.y)
         self.xtst.XTestFakeMotionEvent(self.display, -1, x, y, 0)
-        if touch.action == TouchAction.DOWN and not self.down:
-            self.xtst.XTestFakeButtonEvent(self.display, X11_BUTTON_LEFT, 1, 0)
-            self.down = True
-        elif touch.action == TouchAction.UP and self.down:
-            self.xtst.XTestFakeButtonEvent(self.display, X11_BUTTON_LEFT, 0, 0)
-            self.down = False
+
+    def _send_pointer(self, position: Touch | None, pressed: bool | None) -> None:
+        if position is not None:
+            self._move(position)
+        if pressed is not None:
+            self.xtst.XTestFakeButtonEvent(self.display, X11_BUTTON_LEFT, int(pressed), 0)
         self.xlib.XFlush(self.display)
 
     def gesture(self, gesture: Gesture) -> None:
         assert self.rect is not None
-        x, y = self.rect.point(gesture.x, gesture.y)
-        self.xtst.XTestFakeMotionEvent(self.display, -1, x, y, 0)
+        self._move(gesture)
         if gesture.kind == GestureKind.SECONDARY_CLICK:
             self._click(X11_BUTTON_RIGHT)
         else:
-            steps_x, steps_y = self.wheel.add(
-                gesture.phase,
-                gesture.dx * self.rect.width / 65535,
-                gesture.dy * self.rect.height / 65535,
-            )
+            steps_x, steps_y = self.wheel.from_gesture(gesture, self.rect)
             for _step in range(abs(steps_y)):
                 self._click(X11_SCROLL_UP if steps_y > 0 else X11_SCROLL_DOWN)
             for _step in range(abs(steps_x)):
@@ -259,12 +249,6 @@ class X11Backend(DisplayBackend):
     def _click(self, button: int) -> None:
         self.xtst.XTestFakeButtonEvent(self.display, button, 1, 0)
         self.xtst.XTestFakeButtonEvent(self.display, button, 0, 0)
-
-    def cancel_input(self) -> None:
-        if self.down and self.display:
-            self.xtst.XTestFakeButtonEvent(self.display, X11_BUTTON_LEFT, 0, 0)
-            self.xlib.XFlush(self.display)
-            self.down = False
 
     def interrupt(self) -> None:
         self.gst.interrupt()

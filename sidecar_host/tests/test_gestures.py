@@ -1,8 +1,9 @@
 import ctypes as C
 import unittest
+from unittest.mock import patch
 
 from otter_sidecar import protocol as p
-from otter_sidecar.backends.scroll import WheelSteps
+from otter_sidecar.backends.pointer import WheelSteps
 from otter_sidecar.domain.model import Rect
 
 
@@ -44,6 +45,29 @@ class WindowsGestureTests(unittest.TestCase):
         self.backend = WindowsBackend.__new__(WindowsBackend)
         self.backend.user, self.backend.rect = User32(), Rect(0, 0, 1000, 500)
         self.backend.wheel, self.backend.down = WheelSteps(10), False
+
+    def test_repeated_button_events_only_move_the_pointer(self):
+        from otter_sidecar.backends.win32 import MOUSE_LEFT_DOWN, MOUSE_LEFT_UP
+
+        for action in (p.TouchAction.DOWN, p.TouchAction.UP):
+            for x in (10, 20):
+                self.backend.touch(p.Touch(action, p.TouchTool.FINGER, x, 20, 0))
+        self.backend.cancel_input()
+        buttons = [flags & (MOUSE_LEFT_DOWN | MOUSE_LEFT_UP) for flags, data in self.sent]
+        self.assertEqual(buttons, [MOUSE_LEFT_DOWN, 0, MOUSE_LEFT_UP, 0])
+
+    def test_cleanup_retries_a_failed_release_without_moving_the_pointer(self):
+        from otter_sidecar.backends.win32 import MOUSE_LEFT_UP
+
+        self.backend.touch(p.Touch(p.TouchAction.DOWN, p.TouchTool.FINGER, 10, 20, 0))
+        with patch.object(self.backend.user, "SendInput", return_value=0):
+            with self.assertRaises(PermissionError):
+                self.backend.touch(p.Touch(p.TouchAction.UP, p.TouchTool.FINGER, 10, 20, 0))
+        self.assertTrue(self.backend.down)
+        self.backend.cancel_input()
+        self.backend.cancel_input()
+        self.assertEqual(self.sent[1:], [(MOUSE_LEFT_UP, 0)])
+        self.assertFalse(self.backend.down)
 
     def test_finger_down_scrolls_forward_and_finger_left_scrolls_right(self):
         from otter_sidecar.backends.win32 import MOUSE_HWHEEL, MOUSE_WHEEL

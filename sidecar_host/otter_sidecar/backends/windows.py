@@ -7,12 +7,11 @@ from collections.abc import Iterator
 
 from ..domain.errors import SetupRequired
 from ..domain.model import Options, Rect, Video, adjacent
-from ..domain.ports import DisplayBackend
 from ..i18n import _
 from ..process import executable
-from ..protocol.packets import Gesture, GestureKind, Touch, TouchAction
+from ..protocol.packets import Gesture, GestureKind, Touch
 from .ffmpeg import FfmpegCapture
-from .scroll import WheelSteps
+from .pointer import PointerBackend, WheelSteps
 from .win32 import (
     CDS_TEST,
     DEVICE,
@@ -47,16 +46,13 @@ VIRTUAL_ADAPTER_KEYWORDS = ("virtual", "indirect", "idd", "spacedesk")
 WHEEL_UNITS_PER_STEP = 24
 
 
-class WindowsBackend(DisplayBackend):
+class WindowsBackend(PointerBackend):
     """Windows display backend using Win32 ChangeDisplaySettingsExW, FFmpeg gdigrab, and SendInput."""
 
     def __init__(self, options: Options, video: Video, stop: threading.Event, emit):
         if os.name != "nt":
             raise SetupRequired(_("Run this on a Windows host."))
-        self.options = options
-        self.video = video
-        self.stop = stop
-        self.emit = emit
+        super().__init__(options, video, stop, emit)
         self.user = load_user32()
         # 120 wheel units (one notch, about 3 lines) per 50 px of finger movement.
         self.wheel = WheelSteps(10)
@@ -66,7 +62,6 @@ class WindowsBackend(DisplayBackend):
         self.applied: DEVMODE | None = None
         self.target: str | None = None
         self.layout_applied = None
-        self.down = False
         self._capture: FfmpegCapture | None = None
 
     def _mode(self, name: str, index: int = ENUM_CURRENT_SETTINGS) -> DEVMODE | None:
@@ -208,15 +203,14 @@ class WindowsBackend(DisplayBackend):
         if self._capture:
             self._capture.interrupt()
 
-    def touch(self, touch: Touch) -> None:
+    def _send_pointer(self, position: Touch | None, pressed: bool | None) -> None:
+        if position is None:
+            self._send_mouse(MOUSE(0, 0, 0, MOUSE_LEFT_UP, 0, 0))
+            return
         flags = MOUSE_MOVE
-        if touch.action == TouchAction.DOWN:
-            self.down = True
-            flags |= MOUSE_LEFT_DOWN
-        elif touch.action == TouchAction.UP and self.down:
-            self.down = False
-            flags |= MOUSE_LEFT_UP
-        self._mouse(touch.x, touch.y, flags)
+        if pressed is not None:
+            flags |= MOUSE_LEFT_DOWN if pressed else MOUSE_LEFT_UP
+        self._mouse(position.x, position.y, flags)
 
     def gesture(self, gesture: Gesture) -> None:
         assert self.rect is not None
@@ -224,11 +218,7 @@ class WindowsBackend(DisplayBackend):
             self._mouse(gesture.x, gesture.y, MOUSE_MOVE | MOUSE_RIGHT_DOWN)
             self._mouse(gesture.x, gesture.y, MOUSE_RIGHT_UP)
             return
-        steps_x, steps_y = self.wheel.add(
-            gesture.phase,
-            gesture.dx * self.rect.width / 65535,
-            gesture.dy * self.rect.height / 65535,
-        )
+        steps_x, steps_y = self.wheel.from_gesture(gesture, self.rect)
         # Finger down shows the content above (wheel forward); finger left shows the right side.
         if steps_y:
             self._mouse(
@@ -247,9 +237,8 @@ class WindowsBackend(DisplayBackend):
         width = self.user.GetSystemMetrics(SM_CXVIRTUALSCREEN)
         height = self.user.GetSystemMetrics(SM_CYVIRTUALSCREEN)
         if width < 2 or height < 2:
-            return
-        event = INPUT(
-            INPUT_MOUSE,
+            raise RuntimeError(_("Couldn't find the main display to share."))
+        self._send_mouse(
             MOUSE(
                 round((x - origin_x) * 65535 / (width - 1)),
                 round((y - origin_y) * 65535 / (height - 1)),
@@ -259,18 +248,15 @@ class WindowsBackend(DisplayBackend):
                 0,
             ),
         )
+
+    def _send_mouse(self, mouse: MOUSE) -> None:
+        event = INPUT(INPUT_MOUSE, mouse)
         if self.user.SendInput(1, C.byref(event), C.sizeof(INPUT)) != 1:
             raise PermissionError(
                 _(
                     "Windows blocked the input. Apps running as administrator and secure screens can't be controlled."
                 )
             )
-
-    def cancel_input(self) -> None:
-        if self.down:
-            self.down = False
-            event = INPUT(INPUT_MOUSE, MOUSE(0, 0, 0, MOUSE_LEFT_UP, 0, 0))
-            self.user.SendInput(1, C.byref(event), C.sizeof(INPUT))
 
     def close(self) -> None:
         self.interrupt()

@@ -83,7 +83,7 @@ python.install_sources(
 python.install_sources(
   [
     '../sidecar_host/otter_sidecar/backends/__init__.py',
-    '../sidecar_host/otter_sidecar/backends/scroll.py',
+    '../sidecar_host/otter_sidecar/backends/pointer.py',
     '../sidecar_host/otter_sidecar/backends/gstreamer.py',
     '../sidecar_host/otter_sidecar/backends/ffmpeg.py',
     '../sidecar_host/otter_sidecar/backends/dbus.py',
@@ -100,6 +100,7 @@ python.install_sources(
     '../sidecar_host/otter_sidecar/application/__init__.py',
     '../sidecar_host/otter_sidecar/application/diagnostics.py',
     '../sidecar_host/otter_sidecar/application/streaming.py',
+    '../sidecar_host/otter_sidecar/application/video_sender.py',
     '../sidecar_host/otter_sidecar/application/controller.py',
   ],
   pure: true,

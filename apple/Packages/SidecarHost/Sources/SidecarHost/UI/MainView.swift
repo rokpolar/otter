@@ -126,14 +126,14 @@ struct MainView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             }
-            if state.snapshot.state == .streaming {
-                LabeledContent(L("Resolution"), value: state.snapshot.resolutionLabel)
+            if state.snapshot.state == .streaming, let video = state.snapshot.video {
+                LabeledContent(L("Resolution"), value: video.resolutionLabel)
                 LabeledContent(
                     L("Frame rate"),
                     value:
-                        String(format: L("%@ fps · target %@ fps"), "\(state.snapshot.measuredFps)", "\(state.snapshot.fps)")
+                        String(format: L("%@ fps · target %@ fps"), "\(state.snapshot.measuredFps)", "\(video.fps)")
                 )
-                LabeledContent(L("Target bitrate"), value: "\(state.snapshot.bitrateMbps) Mbps")
+                LabeledContent(L("Target bitrate"), value: "\(video.bitrateMbps) Mbps")
                 LabeledContent(L("Video throughput"), value: String(
                     format: "%.1f Mbps · %.2f MB/s", state.snapshot.transferMbps,
                     state.snapshot.transferMbps / 8))

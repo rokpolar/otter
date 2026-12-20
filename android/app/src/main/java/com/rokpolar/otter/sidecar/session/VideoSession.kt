@@ -11,6 +11,7 @@ import com.rokpolar.otter.sidecar.protocol.HostCaps
 import com.rokpolar.otter.sidecar.protocol.PacketType
 import com.rokpolar.otter.sidecar.protocol.ProtocolReader
 import com.rokpolar.otter.sidecar.protocol.ProtocolWriter
+import com.rokpolar.otter.sidecar.protocol.decodeHostMessage
 import com.rokpolar.otter.sidecar.video.VideoDecoder
 import java.io.InputStream
 import java.io.OutputStream
@@ -50,64 +51,45 @@ class VideoSession(
                 touchSender = null
                 return
             }
-            val reader = ProtocolReader(input)
-            val meter = StreamThroughputMeter(SystemClock.elapsedRealtime())
-            var width = hello.width
-            var height = hello.height
-            var configured = false
-            while (!closed.get()) {
-                val packet = reader.readPacket() ?: break
-                when (packet.type) {
-                    PacketType.CONFIG -> {
-                        val config =
-                            ConfigMessage.parse(
-                                packet.buffer,
-                                packet.bodyOffset,
-                                packet.bodyLength,
-                            ) ?: error("Invalid video configuration")
-                        width = config.width ?: hello.width
-                        height = config.height ?: hello.height
-                        require(width in 1..8192 && height in 1..8192)
-                        check(surface.isValid) { "Video surface is unavailable" }
-                        decoder.configure(config.sps, config.pps, width, height)
-                        configured = true
-                        Diagnostics.info(TAG, "Video ${width}x$height configured")
-                        onConfigured(this, width, height)
-                    }
-                    PacketType.FRAME -> {
-                        check(configured) { "Video frame arrived before configuration" }
-                        val frame =
-                            FrameRef.parse(
-                                packet.buffer,
-                                packet.bodyOffset,
-                                packet.bodyLength,
-                            ) ?: error("Invalid video frame")
-                        decoder.decode(frame)
-                        meter
-                            .recordFrame(
-                                packetBytes = packet.bodyLength + 5,
-                                nowMillis = SystemClock.elapsedRealtime(),
-                                width = width,
-                                height = height,
-                            )
-                            ?.let { stats -> onStats(this, stats) }
-                    }
-                    PacketType.CAPS ->
-                        HostCaps.parse(packet.buffer, packet.bodyOffset, packet.bodyLength)?.let {
-                            caps ->
-                            touchSender?.hostGestures = caps.gestures
-                            Diagnostics.info(TAG, "Host $caps")
-                            onHostCaps(this, caps)
-                        }
-                    // Optional packet types from a newer host are ignored (docs/PROTOCOL.md).
-                    else -> Unit
-                }
-            }
+            receive(decoder, sender)
         } catch (e: Exception) {
             if (!closed.get()) Diagnostics.warn(TAG, "Connection ended", e)
         } finally {
             close()
             decoder.release()
+        }
+    }
+
+    private fun receive(decoder: VideoDecoder, sender: TouchSender) {
+        val reader = ProtocolReader(input)
+        val meter = StreamThroughputMeter(SystemClock.elapsedRealtime())
+        var width = hello.width
+        var height = hello.height
+        while (!closed.get()) {
+            val packet = reader.readPacket() ?: break
+            when (val message = packet.decodeHostMessage()) {
+                is ConfigMessage -> {
+                    width = message.width ?: hello.width
+                    height = message.height ?: hello.height
+                    require(width in 1..8192 && height in 1..8192)
+                    check(surface.isValid) { "Video surface is unavailable" }
+                    decoder.configure(message, width, height)
+                    Diagnostics.info(TAG, "Video ${width}x$height configured")
+                    onConfigured(this, width, height)
+                }
+                is FrameRef -> {
+                    decoder.decode(message)
+                    meter
+                        .recordFrame(message.packetBytes, SystemClock.elapsedRealtime(), width, height)
+                        ?.let { onStats(this, it) }
+                }
+                is HostCaps -> {
+                    sender.hostGestures = message.gestures
+                    Diagnostics.info(TAG, "Host $message")
+                    onHostCaps(this, message)
+                }
+                null -> continue
+            }
         }
     }
 
