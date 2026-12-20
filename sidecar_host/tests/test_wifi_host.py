@@ -485,7 +485,10 @@ class NetworkTests(unittest.TestCase):
     def test_stall_aborts_and_releases_worker(self):
         left, right = socket.socketpair()
         self.addCleanup(right.close)
+        if left.family in (socket.AF_INET, socket.AF_INET6):
+            left.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
         left.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 4096)
+        right.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 4096)
         stream = SocketStream(left, send_limit=8192)
         self.addCleanup(stream.close)
         start = time.monotonic()

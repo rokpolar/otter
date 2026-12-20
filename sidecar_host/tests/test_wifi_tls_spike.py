@@ -18,6 +18,7 @@ import time
 import unittest
 
 from otter_sidecar.network import contract as c
+from otter_sidecar.network.adapter import SocketStream
 from otter_sidecar.protocol import read_exact
 
 OPENSSL = shutil.which("openssl")
@@ -350,12 +351,15 @@ class WifiTlsSpikeTests(unittest.TestCase):
         with listener:
             client = socket.create_connection(listener.getsockname())
             raw, _ = listener.accept()
-            control = raw.dup()  # wrap_socket takes over raw's descriptor
+            tls = server_context(self.cert, self.key).wrap_socket(
+                raw, server_side=True, do_handshake_on_connect=False
+            )
+            stream = SocketStream(tls)
             errors = []
 
             def handshake():
                 try:
-                    server_context(self.cert, self.key).wrap_socket(raw, server_side=True)
+                    stream.wait_ready(10)
                 except (OSError, ssl.SSLError) as error:
                     errors.append(error)
 
@@ -363,11 +367,9 @@ class WifiTlsSpikeTests(unittest.TestCase):
             worker.start()
             time.sleep(0.2)
             started = time.monotonic()
-            control.shutdown(socket.SHUT_RDWR)
+            stream.close()
             worker.join(2)
             client.close()
-            control.close()
-            raw.close()
             self.assertFalse(worker.is_alive())
             self.assertEqual(len(errors), 1)
             self.assertLess(time.monotonic() - started, 1)
