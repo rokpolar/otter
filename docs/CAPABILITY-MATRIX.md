@@ -1,6 +1,6 @@
 # 플랫폼 기능 매트릭스
 
-기준: 2026-12-12 `feat/wifi` W5의 코드와 실기 기록.
+기준: 2026-12-21 `v1.3.0` 준비 기준 코드와 실기 기록.
 상태는 **코드가 있는지**를 뜻하며, "실기" 열은 실제 기기에서 확인한 기록이 있는지를 뜻합니다.
 
 - ✅ 구현됨 · 🟡 부분 구현(조건·제약 있음) · ❌ 미지원 · 📋 계획(코드 없음)
@@ -12,7 +12,7 @@
 | 미러링 | ✅ ScreenCaptureKit | ✅ FFmpeg gdigrab | ✅ Mutter ScreenCast | ✅ ximagesrc |
 | 화면 확장(가상 디스플레이) | 🟡 비공개 CGVirtualDisplay API(만들지 못하면 미러링으로 표시) | 🟡 사용자가 설치한 서명된 IDD 드라이버 필요(Virtual Display Driver 26.12.3로 실기 확인) | ✅ RecordVirtual | 🟡 미리 구성한 VIRTUAL/DUMMY 출력 필요 |
 | 배치(좌/우/위/아래) | ✅ 드래그 배치도 | ✅ | 🟡 단순 배치만 | 🟡 |
-| Wi-Fi (TLS 1.3, QR·USB 등록, 탐색, 재연결, 혼잡 안내) | ✅ | ✅ WPF·DPAPI | ✅ GTK 4·Secret Service | ✅ GTK 4·Secret Service |
+| Wi-Fi (TLS 1.3, QR·6자리 코드·USB 등록, 탐색, 재연결, 혼잡 안내) | ✅ | ✅ WPF·DPAPI | ✅ GTK 4·Secret Service | ✅ GTK 4·Secret Service |
 | USB: ADB | ✅ (이번에 단일 기기 선택·`-s` 적용) | ✅ | ✅ | ✅ |
 | USB: AOA(USB 디버깅 불필요) | 🟡 IOKit. USB 2.0(High Speed) 연결에서 동작: Galaxy A17, TB710FU(USB 2.0 허브 경유, 56fps, USB 디버깅을 끈 상태 포함). USB 3(SuperSpeed) 직결에서는 TB710FU의 데이터가 오가지 않음(SIDECAR-TEST 2026-12-03·04) | ❌ 📋 | ❌ 📋 | ❌ 📋 |
 | 하드웨어 인코딩 | ✅ VideoToolbox(실시간 모드) | ❌ libx264 📋 | ❌ x264enc 📋 | ❌ x264enc 📋 |
@@ -41,7 +41,7 @@ Ubuntu 24.04, 실물 펜, 두 기기 동시 연결, 절전은 확인하지 않�
 | --- | --- | --- |
 | H.264 하드웨어 디코딩 | ✅ | MediaCodec, Android 11+ `KEY_LOW_LATENCY` |
 | 단일 복사 디코더 입력 | ✅ | 읽기 버퍼 → 코덱 버퍼 직접 복사 |
-| Wi-Fi | ✅ | TLS 1.3, QR 및 USB 보조 등록 |
+| Wi-Fi | ✅ | TLS 1.3, QR·6자리 코드·USB 보조 등록 |
 | ADB(루프백 TCP) / AOA | ✅ / ✅ | |
 | 터치 모드(전체/펜만/끔) | ✅ | |
 | 펜 필압·기울기 전송 | ✅ | 호스트 주입은 macOS만 |
