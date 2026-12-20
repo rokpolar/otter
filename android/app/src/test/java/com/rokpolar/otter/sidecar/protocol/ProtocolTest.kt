@@ -1,11 +1,15 @@
 package com.rokpolar.otter.sidecar.protocol
 
 import java.io.ByteArrayInputStream
+import java.io.IOException
+import java.io.InputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class ProtocolTest {
@@ -54,6 +58,41 @@ class ProtocolTest {
         assertEquals(PacketType.TOUCH, touch.type)
         assertEquals(9.toByte(), touch.buffer[touch.bodyOffset])
         assertNull(reader.readPacket())
+    }
+
+    @Test
+    fun invalidRequiredMessagesFailAndOptionalMessagesAreSkipped() {
+        fun empty(type: Int) = Packet(type, byteArrayOf(), 0, 0)
+        assertNull(empty(0x7F).decodeHostMessage())
+        assertNull(empty(PacketType.CAPS).decodeHostMessage())
+        for (type in listOf(PacketType.CONFIG, PacketType.FRAME)) {
+            assertThrows(IllegalStateException::class.java) { empty(type).decodeHostMessage() }
+        }
+    }
+
+    @Test
+    fun convertsMultipleNalsAndConfigToAnnexB() {
+        val body = frame(2, 2, byteArrayOf(0x65, 0x10, 1, 0, 0, 0, 0x41))
+        val packet = Packet(PacketType.FRAME, byteArrayOf(3) + body, 1, body.size)
+        val parsed = packet.decodeHostMessage() as FrameRef
+        assertEquals(body.size + 5, parsed.packetBytes)
+        val output = ByteBuffer.allocate(parsed.annexBSize).order(ByteOrder.LITTLE_ENDIAN)
+        parsed.writeAnnexBTo(output)
+        assertArrayEquals(byteArrayOf(0, 0, 0, 1, 0x65, 0x10, 0, 0, 0, 1, 0x41), output.array())
+
+        val data = byteArrayOf(1, 0, 0x67, 1, 0, 0x68)
+        val config = Packet(PacketType.CONFIG, data, 0, data.size).decodeHostMessage() as ConfigMessage
+        assertArrayEquals(byteArrayOf(0, 0, 0, 1, 0x67), config.annexBSps.array())
+        assertArrayEquals(byteArrayOf(0, 0, 0, 1, 0x68), config.annexBPps.array())
+    }
+
+    @Test
+    fun inputFailureReachesTheSession() {
+        val failure = IOException("disconnected")
+        val reader = ProtocolReader(object : InputStream() {
+            override fun read(): Int = throw failure
+        })
+        assertSame(failure, assertThrows(IOException::class.java) { reader.readPacket() })
     }
 
     @Test

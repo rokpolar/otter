@@ -13,21 +13,13 @@ enum ConnectionState {
 struct SessionSnapshot {
     var state: ConnectionState = .waiting
     var detail: String = ""
-    var width: Int = 0
-    var height: Int = 0
-    var fps: Int = 0
-    var bitrateMbps: Int = 0
+    var video: VideoSettings?
     var measuredFps: Int = 0
     var transferMbps: Double = 0
     var usbLink: USBLinkInfo?
     var framesDropped: Int = 0
     var displayID: UInt32 = 0
     var wifiCongested = false
-
-    var resolutionLabel: String {
-        if width > 0 && height > 0 { return "\(width)×\(height)" }
-        return "—"
-    }
 
     var statusTitle: String {
         switch state {

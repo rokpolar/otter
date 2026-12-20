@@ -134,8 +134,8 @@ struct MainView: View {
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             }
-            if state.snapshot.state == .streaming {
-                if state.snapshot.wifiCongested && state.snapshot.bitrateMbps > 4 {
+            if state.snapshot.state == .streaming, let video = state.snapshot.video {
+                if state.snapshot.wifiCongested && video.bitrateMbps > 4 {
                     Button(L("Wi-Fi is congested. Restart at 4 Mbps")) {
                         // Wi-Fi can also win a race while USB is selected.
                         if state.transportMode == .wifi {
@@ -146,13 +146,13 @@ struct MainView: View {
                         onStreamSettingsChange()
                     }
                 }
-                LabeledContent(L("Resolution"), value: state.snapshot.resolutionLabel)
+                LabeledContent(L("Resolution"), value: video.resolutionLabel)
                 LabeledContent(
                     L("Frame rate"),
                     value:
-                        String(format: L("%@ fps · target %@ fps"), "\(state.snapshot.measuredFps)", "\(state.snapshot.fps)")
+                        String(format: L("%@ fps · target %@ fps"), "\(state.snapshot.measuredFps)", "\(video.fps)")
                 )
-                LabeledContent(L("Target bitrate"), value: "\(state.snapshot.bitrateMbps) Mbps")
+                LabeledContent(L("Target bitrate"), value: "\(video.bitrateMbps) Mbps")
                 LabeledContent(L("Video throughput"), value: String(
                     format: "%.1f Mbps · %.2f MB/s", state.snapshot.transferMbps,
                     state.snapshot.transferMbps / 8))

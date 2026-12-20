@@ -11,6 +11,7 @@ import com.rokpolar.otter.sidecar.protocol.HostCaps
 import com.rokpolar.otter.sidecar.protocol.PacketType
 import com.rokpolar.otter.sidecar.protocol.ProtocolReader
 import com.rokpolar.otter.sidecar.protocol.ProtocolWriter
+import com.rokpolar.otter.sidecar.protocol.decodeHostMessage
 import com.rokpolar.otter.sidecar.video.VideoDecoder
 import com.rokpolar.otter.sidecar.wifi.UsbWifiPairing
 import com.rokpolar.otter.sidecar.wifi.WifiContract
@@ -69,84 +70,79 @@ class VideoSession(
                     close()
                 } else if (health.shouldSuggest()) onCongested(this)
             }, 100, 100, TimeUnit.MILLISECONDS)
-            val reader = ProtocolReader(input)
-            val meter = StreamThroughputMeter(SystemClock.elapsedRealtime())
-            var width = hello.width
-            var height = hello.height
-            var configured = false
-            while (!closed.get()) {
-                val packet = reader.readPacket() ?: break
-                when (packet.type) {
-                    WifiContract.PING, WifiContract.PONG -> if (timer != null && packet.bodyLength >= 12) {
-                        val body = packet.buffer.copyOfRange(packet.bodyOffset, packet.bodyOffset + 12)
-                        health.receive(packet.type, body, micros(), sender::sendControl)?.let {
-                            Diagnostics.info(TAG, "Wi-Fi RTT ${it / 1000.0} ms")
-                        }
-                    }
-                    PacketType.CONFIG -> {
-                        val config =
-                            ConfigMessage.parse(
-                                packet.buffer,
-                                packet.bodyOffset,
-                                packet.bodyLength,
-                            ) ?: error("Invalid video configuration")
-                        width = config.width ?: hello.width
-                        height = config.height ?: hello.height
-                        require(width in 1..8192 && height in 1..8192)
-                        check(surface.isValid) { "Video surface is unavailable" }
-                        decoder.configure(config.sps, config.pps, width, height)
-                        configured = true
-                        Diagnostics.info(TAG, "Video ${width}x$height configured")
-                        onConfigured(this, width, height)
-                    }
-                    PacketType.FRAME -> {
-                        check(configured) { "Video frame arrived before configuration" }
-                        val frame =
-                            FrameRef.parse(
-                                packet.buffer,
-                                packet.bodyOffset,
-                                packet.bodyLength,
-                            ) ?: error("Invalid video frame")
-                        if (timer != null) health.frame(frame.ptsMicros, packet.bodyLength + 5)
-                        decoder.decode(frame)
-                        meter
-                            .recordFrame(
-                                packetBytes = packet.bodyLength + 5,
-                                nowMillis = SystemClock.elapsedRealtime(),
-                                width = width,
-                                height = height,
-                            )
-                            ?.let { stats -> onStats(this, stats) }
-                    }
-                    PacketType.CAPS ->
-                        HostCaps.parse(packet.buffer, packet.bodyOffset, packet.bodyLength)?.let {
-                            caps ->
-                            touchSender?.hostGestures = caps.gestures
-                            Diagnostics.info(TAG, "Host $caps")
-                            onHostCaps(this, caps)
-                            wifiPairing?.offerFor(caps)?.let {
-                                touchSender?.sendControl(PacketType.WIFI_OFFER, it)
-                            }
-                        }
-                    PacketType.WIFI_PROVISION ->
-                        wifiPairing
-                            ?.handleProvision(
-                                packet.buffer.copyOfRange(
-                                    packet.bodyOffset,
-                                    packet.bodyOffset + packet.bodyLength,
-                                )
-                            )
-                            ?.let { touchSender?.sendControl(PacketType.WIFI_PROVISION_RESULT, it) }
-                    // Optional packet types from a newer host are ignored (docs/PROTOCOL.md).
-                    else -> Unit
-                }
-            }
+            receive(decoder, sender, health, timer != null, ::micros)
         } catch (e: Exception) {
             if (!closed.get()) Diagnostics.warn(TAG, "Connection ended", e)
         } finally {
             close()
             timer?.shutdownNow()
             decoder.release()
+        }
+    }
+
+    private fun receive(
+        decoder: VideoDecoder,
+        sender: TouchSender,
+        health: WifiHealth,
+        trackWifiHealth: Boolean,
+        micros: () -> Long,
+    ) {
+        val reader = ProtocolReader(input)
+        val meter = StreamThroughputMeter(SystemClock.elapsedRealtime())
+        var width = hello.width
+        var height = hello.height
+        while (!closed.get()) {
+            val packet = reader.readPacket() ?: break
+            when (packet.type) {
+                WifiContract.PING, WifiContract.PONG -> {
+                    if (trackWifiHealth && packet.bodyLength >= 12) {
+                        val body =
+                            packet.buffer.copyOfRange(packet.bodyOffset, packet.bodyOffset + 12)
+                        health.receive(packet.type, body, micros(), sender::sendControl)?.let {
+                            Diagnostics.info(TAG, "Wi-Fi RTT ${it / 1000.0} ms")
+                        }
+                    }
+                    continue
+                }
+                PacketType.WIFI_PROVISION -> {
+                    wifiPairing
+                        ?.handleProvision(
+                            packet.buffer.copyOfRange(
+                                packet.bodyOffset,
+                                packet.bodyOffset + packet.bodyLength,
+                            )
+                        )
+                        ?.let { sender.sendControl(PacketType.WIFI_PROVISION_RESULT, it) }
+                    continue
+                }
+            }
+            when (val message = packet.decodeHostMessage()) {
+                is ConfigMessage -> {
+                    width = message.width ?: hello.width
+                    height = message.height ?: hello.height
+                    require(width in 1..8192 && height in 1..8192)
+                    check(surface.isValid) { "Video surface is unavailable" }
+                    decoder.configure(message, width, height)
+                    Diagnostics.info(TAG, "Video ${width}x$height configured")
+                    onConfigured(this, width, height)
+                }
+                is FrameRef -> {
+                    if (trackWifiHealth) health.frame(message.ptsMicros, message.packetBytes)
+                    decoder.decode(message)
+                    meter
+                        .recordFrame(message.packetBytes, SystemClock.elapsedRealtime(), width, height)
+                        ?.let { onStats(this, it) }
+                }
+                is HostCaps -> {
+                    sender.hostGestures = message.gestures
+                    Diagnostics.info(TAG, "Host $message")
+                    onHostCaps(this, message)
+                    wifiPairing?.offerFor(message)?.let {
+                        sender.sendControl(PacketType.WIFI_OFFER, it)
+                    }
+                }
+                null -> continue
+            }
         }
     }
 

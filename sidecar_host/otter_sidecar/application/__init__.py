@@ -2,7 +2,8 @@
 
 from .controller import HostController
 from .diagnostics import DiagnosticsReport, EventLog, report
-from .streaming import StreamingSession, VideoSender
+from .streaming import StreamingSession
+from .video_sender import VideoSender
 
 __all__ = [
     "DiagnosticsReport",

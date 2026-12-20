@@ -19,88 +19,12 @@ from ..protocol.packets import (
     PacketType,
     Touch,
     caps,
-    config,
-    frame,
     packet,
     read_packet,
 )
 from ..transport.adb import AdbConnection
 from ..transport.wifi import wifi_unavailable
-
-NAL_TYPE_NON_IDR = 1
-NAL_TYPE_IDR = 5
-NAL_TYPE_SPS = 7
-NAL_TYPE_PPS = 8
-
-
-class VideoSender:
-    """Tracks H.264 parameter sets and emits CAPS, CONFIG, and FRAME packets with throughput stats."""
-
-    def __init__(
-        self,
-        sock,
-        video,
-        emit,
-        started: float,
-        first_frame: threading.Event,
-        capabilities: bytes = b"",
-    ):
-        self.sock = sock
-        # Sent once, together with the first CONFIG, so the tablet learns it before any frame.
-        self.capabilities = capabilities
-        self.video = video
-        self.emit = emit
-        self.started = started
-        self.first_frame = first_frame
-        self.sps: bytes | None = None
-        self.pps: bytes | None = None
-        self.sent_sets: tuple[bytes, bytes] | None = None
-        self.frames_sent = 0
-        self.last_report = time.monotonic()
-
-    def send(self, nals: list[bytes]) -> None:
-        for nal in nals:
-            kind = nal[0] & 31
-            if kind == NAL_TYPE_SPS:
-                self.sps = nal
-            elif kind == NAL_TYPE_PPS:
-                self.pps = nal
-
-        if not any((nal[0] & 31) in (NAL_TYPE_NON_IDR, NAL_TYPE_IDR) for nal in nals):
-            return
-        is_keyframe = any((nal[0] & 31) == NAL_TYPE_IDR for nal in nals)
-        if self.sps and self.pps and is_keyframe and (self.sps, self.pps) != self.sent_sets:
-            parameter_sets = (self.sps, self.pps)
-            self.sock.sendall(self.capabilities + config(self.sps, self.pps, self.video))
-            self.capabilities = b""
-            self.sent_sets = parameter_sets
-        if not self.sent_sets:
-            return
-
-        now = time.monotonic()
-        self.sock.sendall(frame(nals, int((now - self.started) * 1_000_000)))
-        self.frames_sent += 1
-        self._report(time.monotonic())
-
-    def _report(self, now: float) -> None:
-        if self.first_frame.is_set() and now - self.last_report < 2:
-            return
-        self.first_frame.set()
-        video = self.video
-        self.emit(
-            "streaming",
-            _("{width}×{height} · {fps} fps · {bitrate} Mbps").format(
-                width=video.width, height=video.height, fps=video.fps, bitrate=video.bitrate
-            ),
-            width=video.width,
-            height=video.height,
-            fps=video.fps,
-            bitrate=video.bitrate,
-            measuredFps=round(self.frames_sent / max(0.001, now - self.last_report)),
-            elapsed=round(now - self.started, 3),
-        )
-        self.last_report = now
-        self.frames_sent = 0
+from .video_sender import VideoSender
 
 
 class StreamingSession:
