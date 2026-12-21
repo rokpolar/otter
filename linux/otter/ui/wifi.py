@@ -18,41 +18,73 @@ class WifiPanel(Adw.PreferencesGroup):
         self.sharing.connect("notify::active", self.toggle)
         self.add(self.sharing)
         self.problem = Gtk.Label(wrap=True, xalign=0)
+        self.problem.add_css_class("error")
         self.add(self.problem)
-        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, visible=False)
+        self.box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=10, visible=False)
+        self.box.set_margin_top(10)
         self.add(self.box)
         self.nic = Gtk.DropDown()
         self.nic.connect("notify::selected", self.select)
         self.box.append(self.nic)
         self.address = Gtk.Label(xalign=0, wrap=True, selectable=True)
-        self.address.add_css_class("heading")
+        self.address.add_css_class("otter-address-pill")
         self.box.append(self.address)
-        self.invite = self.button(_("Create pairing code"), "invite")
+
+        primary_actions = Gtk.Box(spacing=8)
+        self.invite = self._make_button(_("Create pairing code"), "invite", suggested=True)
+        primary_actions.append(self.invite)
+        self.disconnect_button = self._make_button(_("Disconnect tablet"), "disconnect")
+        primary_actions.append(self.disconnect_button)
+        self.box.append(primary_actions)
+
         self.pin_hint = Gtk.Label(
-            label=_("Enter these six digits on the tablet on the same network."), wrap=True
+            label=_("Enter these six digits on the tablet on the same network."),
+            wrap=True,
+            xalign=0,
         )
+        self.pin_hint.add_css_class("dim-label")
         self.pin = Gtk.Label()
         self.pin.add_css_class("title-1")
         self.pin.add_css_class("monospace")
+        self.pin.add_css_class("otter-pin-box")
         self.box.append(self.pin_hint)
         self.box.append(self.pin)
-        self.qr = Gtk.DrawingArea(content_height=320)
+        self.qr = Gtk.DrawingArea(content_height=260)
+        self.qr.add_css_class("otter-qr-frame")
         self.qr.set_draw_func(self.draw)
         self.box.append(self.qr)
         self.code = Gtk.Entry(editable=False)
+        self.code.add_css_class("monospace")
         self.box.append(self.code)
+
+        code_actions = Gtk.Box(spacing=8)
         self.copy = Gtk.Button(label=_("Copy code"))
+        self.copy.add_css_class("suggested-action")
         self.copy.connect("clicked", lambda button: self.get_clipboard().set(self.code.get_text()))
-        self.box.append(self.copy)
-        self.cancel = self.button(_("Cancel pairing"), "cancel")
+        code_actions.append(self.copy)
+        self.cancel = self._make_button(_("Cancel pairing"), "cancel")
+        code_actions.append(self.cancel)
+        self.box.append(code_actions)
+
+        self.approval_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8, visible=False)
+        self.approval_box.add_css_class("otter-approval-card")
         self.pending = Gtk.Label(xalign=0, wrap=True)
-        self.box.append(self.pending)
-        self.accept = self.button(_("Approve"), "approve", "approval")
-        self.decline = self.button(_("Decline"), "decline", "approval")
+        self.pending.add_css_class("heading")
+        self.approval_box.append(self.pending)
+        approval_actions = Gtk.Box(spacing=8)
+        self.accept = self._make_button(_("Approve"), "approve", "approval", suggested=True)
+        approval_actions.append(self.accept)
+        self.decline = self._make_button(_("Decline"), "decline", "approval")
+        approval_actions.append(self.decline)
+        self.approval_box.append(approval_actions)
+        self.box.append(self.approval_box)
+
         self.usb = Gtk.Label(xalign=0, wrap=True)
         self.box.append(self.usb)
-        self.provision = self.button(_("Enable Wi-Fi for this tablet"), "provision", "usbToken")
-        self.disconnect_button = self.button(_("Disconnect tablet"), "disconnect")
+        self.provision = self._make_button(
+            _("Enable Wi-Fi for this tablet"), "provision", "usbToken", suggested=True
+        )
+        self.box.append(self.provision)
         self.peers = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.box.append(self.peers)
         self.lower = Gtk.Button(label=_("Wi-Fi is congested. Restart at 4 Mbps"), visible=False)
@@ -61,10 +93,11 @@ class WifiPanel(Adw.PreferencesGroup):
         self.matrix = []
         self.status = {}
 
-    def button(self, name, action, key=None):
+    def _make_button(self, name, action, key=None, suggested=False):
         button = Gtk.Button(label=name)
+        if suggested:
+            button.add_css_class("suggested-action")
         button.connect("clicked", lambda widget: self.command(action, self.status.get(key)))
-        self.box.append(button)
         return button
 
     def toggle(self, row, param):
@@ -128,6 +161,7 @@ class WifiPanel(Adw.PreferencesGroup):
         for widget in (self.pin_hint, self.pin, self.code, self.copy, self.cancel):
             widget.set_visible(bool(code))
         self.pending.set_text(_("Pairing request") + " · " + status["pending"])
+        self.approval_box.set_visible(bool(status["approval"]))
         for widget in (self.pending, self.accept, self.decline):
             widget.set_visible(bool(status["approval"]))
         self.disconnect_button.set_visible(bool(status["activePeer"]))

@@ -122,20 +122,29 @@ struct ArrangementPicker: View {
             .frame(width: proxy.size.width, height: proxy.size.height)
             .coordinateSpace(name: "screenArrangement")
         }
-        .frame(height: 200)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+        .frame(height: 196)
+        .background(OtterTheme.surfaceAlt, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(OtterTheme.border, lineWidth: 1)
+        )
         .clipped()
     }
 
     private func tile(_ title: String, bounds: CGRect, scale: CGFloat, tablet: Bool) -> some View {
         Text(title)
-            .font(.caption.weight(.medium)).lineLimit(1).minimumScaleFactor(0.65)
-            .padding(3)
+            .font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.65)
+            .foregroundStyle(tablet ? OtterTheme.accent : OtterTheme.textPrimary)
+            .padding(4)
             .frame(width: max(1, bounds.width * scale), height: max(1, bounds.height * scale))
-            .background(tablet ? Color.accentColor.opacity(0.25) : Color.secondary.opacity(0.18),
-                        in: RoundedRectangle(cornerRadius: 4))
-            .overlay(RoundedRectangle(cornerRadius: 4)
-                .strokeBorder(tablet ? Color.accentColor : Color.secondary, lineWidth: tablet ? 2 : 1))
+            .background(
+                tablet ? OtterTheme.accentSoft : OtterTheme.surface,
+                in: RoundedRectangle(cornerRadius: 6, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(tablet ? OtterTheme.accent : OtterTheme.border, lineWidth: tablet ? 2 : 1)
+            )
             .contentShape(Rectangle())
     }
 }

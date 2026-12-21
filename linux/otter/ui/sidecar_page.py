@@ -10,14 +10,16 @@ from otter_sidecar.i18n import _
 
 from ..packages import INSTALL_COMMAND
 from ..settings import SidecarSettingsStore
+from .theme import apply_studio_theme
 from .wifi import WifiPanel
 
 
 class SidecarPage(Gtk.ScrolledWindow):
-    """Main libadwaita preferences page controlling the sidecar host session."""
+    """Main Otter Studio page controlling the sidecar host session."""
 
     def __init__(self):
         super().__init__(hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+        apply_studio_theme()
         self.ready = False
         self.active = False
         self.debounce = 0
@@ -27,15 +29,13 @@ class SidecarPage(Gtk.ScrolledWindow):
 
         content = Gtk.Box(
             orientation=Gtk.Orientation.VERTICAL,
-            spacing=24,
-            margin_top=24,
-            margin_bottom=24,
+            spacing=20,
+            margin_top=12,
+            margin_bottom=28,
             margin_start=24,
             margin_end=24,
         )
-        title = Gtk.Label(label=_("Sidecar"), xalign=0)
-        title.add_css_class("title-1")
-        content.append(title)
+        content.append(self._build_brand_header())
         content.append(self._build_connection_group())
         content.append(self._build_action_buttons())
         content.append(self._build_display_group())
@@ -46,7 +46,7 @@ class SidecarPage(Gtk.ScrolledWindow):
         content.append(self.wifi)
         content.append(self._build_help_group())
 
-        clamp = Adw.Clamp(maximum_size=780, tightening_threshold=560)
+        clamp = Adw.Clamp(maximum_size=800, tightening_threshold=580)
         clamp.set_child(content)
         self.set_child(clamp)
 
@@ -54,8 +54,22 @@ class SidecarPage(Gtk.ScrolledWindow):
         self.ready = True
         self._update_mode()
 
+    def _build_brand_header(self) -> Gtk.Box:
+        header = Gtk.Box(spacing=12, valign=Gtk.Align.CENTER)
+        mark = Gtk.Label(label="O", halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER)
+        mark.add_css_class("otter-brand-mark")
+        header.append(mark)
+        brand = Gtk.Label(label="Otter", xalign=0)
+        brand.add_css_class("title-1")
+        header.append(brand)
+        pill = Gtk.Label(label=_("Sidecar"), valign=Gtk.Align.CENTER)
+        pill.add_css_class("otter-brand-pill")
+        header.append(pill)
+        return header
+
     def _build_connection_group(self) -> Adw.PreferencesGroup:
         group = Adw.PreferencesGroup(title=_("Connection"))
+        group.add_css_class("otter-hero-card")
         self.status_row = Adw.ActionRow(
             title=_("Paused"), subtitle=_("Resume to find your tablet automatically.")
         )
@@ -64,10 +78,12 @@ class SidecarPage(Gtk.ScrolledWindow):
         self.status_row.add_prefix(self.spinner)
         self.toggle = Gtk.Button(label=_("Resume"), valign=Gtk.Align.CENTER)
         self.toggle.add_css_class("suggested-action")
+        self.toggle.add_css_class("pill")
         self.toggle.connect("clicked", self._toggle)
         self.status_row.add_suffix(self.toggle)
         group.add(self.status_row)
         self.stats = Adw.ActionRow(title=_("Video"), visible=False)
+        self.stats.add_css_class("monospace")
         group.add(self.stats)
         return group
 

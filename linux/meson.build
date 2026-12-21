@@ -16,6 +16,7 @@ python.install_sources(
   [
     'otter/ui/__init__.py',
     'otter/ui/sidecar_page.py',
+    'otter/ui/theme.py',
     'otter/ui/wifi.py',
   ],
   pure: true,

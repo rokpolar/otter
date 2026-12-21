@@ -17,8 +17,8 @@ struct OtterApp: App {
     var body: some Scene {
         Window("Otter", id: "main") {
             SidecarScreen()
-                .frame(minWidth: 480, minHeight: 420)
+                .frame(minWidth: 540, minHeight: 540)
         }
-        .defaultSize(width: 680, height: 740)
+        .defaultSize(width: 720, height: 780)
     }
 }
