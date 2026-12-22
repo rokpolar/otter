@@ -58,7 +58,7 @@ macOS는 화면 기록과 손쉬운 사용 권한을 앱의 코드 서명에 묶
 | 항목 | 상태 | 내용 |
 | --- | --- | --- |
 | 인증서 등록 | ✅ | 저장소 Secrets 2개를 등록했습니다(2026-12-22, 인증서 `CN=Otter Release, O=rokpolar`, SHA-1 `15:c1:35:d5:95:cf:49:7e:f9:b1:7d:0e:a7:40:05:ee:74:3e:1e:b4`). 등록하기 전에는 태그 릴리스가 실패합니다 |
-| CI 서명 | ⚠️ | 태그 릴리스는 항상 서명합니다. `apple` 워크플로를 수동 실행하면 Secrets가 있을 때 서명하므로, 태그를 올리기 전에 한 번 확인합니다. PR과 포크는 임시 서명으로 빌드합니다(`apple/scripts/ci-signing.sh`) |
+| CI 서명 | ✅ | 태그 릴리스는 항상 서명합니다. 2026-12-22 `apple` 수동 실행에서 릴리스 인증서 서명과 지정 요구 사항(`certificate root = H"15c135d5...743e1eb4"`)을 확인했습니다. PR과 포크는 임시 서명으로 빌드합니다(`apple/scripts/ci-signing.sh`) |
 | 서명 확인 | ✅ | CI가 앱의 지정 요구 사항(designated requirement)이 `identifier "com.rokpolar.otter" and certificate root = H"<인증서 SHA-1>"`(또는 `certificate leaf`)인지 검사하고, cdhash이면 실패합니다 |
 | 인증서 보관 | ⚠️ | Android 키처럼 **영구 서명 키**입니다. 잃거나 바꾸면 모든 사용자가 권한을 다시 허용해야 합니다. GitHub Secrets에서는 값을 다시 꺼낼 수 없으므로 `.p12` 파일과 비밀번호를 저장소 밖 두 곳 이상에 백업합니다. 인증서를 갱신해도 새 인증서가 되므로 유효 기간을 10000일로 만듭니다 |
 | 로컬 네트워크 권한 | ❓ | 이 권한도 코드 서명으로 앱을 구분하지만, Apple은 자체 발급 인증서만 확실하다고 안내합니다([TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)). 자체 서명 인증서로 유지되는지는 서명한 두 버전을 차례로 설치해 확인해야 합니다 |
