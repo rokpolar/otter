@@ -115,16 +115,56 @@ class ProtocolVectorsTest {
         }
     }
 
+    private fun check(kind: String, serialize: (JSONObject) -> ByteArray) {
+        val canonical = cases(kind).filter { it.optBoolean("canonical") }
+        assertTrue(kind, canonical.isNotEmpty())
+        for (case in canonical) {
+            val body = serialize(case.getJSONObject("expect"))
+            assertArrayEquals(case.getString("name"), hex(case.getString("body")), body)
+        }
+    }
+
+    @Test
+    fun serializesCanonicalMicPackets() {
+        check("micStart") { want ->
+            MicMessages.start(
+                want.getInt("streamId"),
+                want.getInt("channels"),
+                want.getInt("sampleRate"),
+                want.getInt("frameSamples"),
+            )
+        }
+        check("micData") { want ->
+            MicMessages.data(want.getInt("streamId"), want.getLong("pts"), hex(want.getString("payload")))
+                .also { if (want.getBoolean("discontinuity")) MicMessages.markDiscontinuity(it) }
+        }
+        check("micStop") { want ->
+            val reason = MicStopReason.entries.first { it.code == want.getInt("reason") }
+            MicMessages.stop(want.getInt("streamId"), reason)
+        }
+    }
+
+    @Test
+    fun parsesMicControl() {
+        for (case in cases("micControl")) {
+            val name = case.getString("name")
+            val body = hex(case.getString("body"))
+            val packet = Packet(PacketType.MIC_CONTROL, byteArrayOf(0x27) + body, 1, body.size)
+            val parsed = packet.decodeHostMessage() as MicControl?
+            if (case.isNull("expect")) {
+                assertNull(name, parsed)
+                continue
+            }
+            val want = case.getJSONObject("expect")
+            requireNotNull(parsed) { name }
+            assertEquals(name, want.getInt("streamId"), parsed.streamId)
+            assertEquals(name, want.getInt("kind"), parsed.kind.code)
+            assertEquals(name, want.getLong("value"), parsed.value)
+        }
+    }
+
     @Test
     fun serializesCanonicalCameraPackets() {
-        fun check(kind: String, serialize: (JSONObject) -> ByteArray) {
-            val canonical = cases(kind).filter { it.optBoolean("canonical") }
-            assertTrue(kind, canonical.isNotEmpty())
-            for (case in canonical) {
-                val body = serialize(case.getJSONObject("expect"))
-                assertArrayEquals(case.getString("name"), hex(case.getString("body")), body)
-            }
-        }
         check("cameraStart") { want ->
             CameraMessages.start(
                 want.getInt("streamId"),

@@ -16,6 +16,7 @@ fun Packet.decodeHostMessage(): HostMessage? =
             FrameRef.parse(buffer, bodyOffset, bodyLength) ?: error("Invalid video frame")
         PacketType.CAPS -> HostCaps.parse(buffer, bodyOffset, bodyLength)
         PacketType.CAMERA_CONTROL -> CameraControl.parse(buffer, bodyOffset, bodyLength)
+        PacketType.MIC_CONTROL -> MicControl.parse(buffer, bodyOffset, bodyLength)
         else -> null
     }
 
@@ -121,7 +122,7 @@ data class HostCaps(
     val wifiPairing: Boolean = false,
     /** The host has a virtual camera ready for this tablet's camera. */
     val camera: Boolean = false,
-    /** Reserved for this tablet's microphone; no host sets it yet. */
+    /** The host has a virtual microphone ready for this tablet's microphone. */
     val mic: Boolean = false,
 ) : HostMessage {
     /** The CAPS body this was parsed from; parse(body()) gives back an equal value. */

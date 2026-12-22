@@ -52,10 +52,16 @@ final class ProtocolVectorsTests: XCTestCase {
         }
     }
 
-    /// This host never offers a camera, but a tablet that sends one anyway must not end the session.
-    func testCameraPacketsAreSkipped() throws {
+    /// This host never offers a camera or a microphone, but a tablet that sends one anyway must not
+    /// end the session.
+    func testCameraAndMicPacketsAreSkipped() throws {
         var wire = Data()
-        for (kind, name) in [(0x20, "cameraStart"), (0x21, "cameraFrame"), (0x22, "cameraStop")] {
+        let kinds = [
+            (0x20, "cameraStart"), (0x21, "cameraFrame"), (0x22, "cameraStop"),
+            (0x24, "micStart"), (0x25, "micData"), (0x26, "micStop"),
+        ]
+        for (kind, name) in kinds {
+            XCTAssertFalse(cases(name).isEmpty, name)
             for test in cases(name) {
                 let body = hex(test["body"])
                 wire.appendUInt32LE(UInt32(body.count + 1))

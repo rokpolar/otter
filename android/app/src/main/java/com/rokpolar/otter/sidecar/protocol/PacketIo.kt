@@ -23,6 +23,11 @@ object PacketType {
     const val CAMERA_FRAME: Int = 0x21
     const val CAMERA_STOP: Int = 0x22
     const val CAMERA_CONTROL: Int = 0x23
+    /** The tablet's microphone (MicMessages.kt), only for hosts whose CAPS has the microphone bit. */
+    const val MIC_START: Int = 0x24
+    const val MIC_DATA: Int = 0x25
+    const val MIC_STOP: Int = 0x26
+    const val MIC_CONTROL: Int = 0x27
 }
 
 /** A packet whose body lives in a reused buffer at [bodyOffset, bodyOffset + bodyLength). */

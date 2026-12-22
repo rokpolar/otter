@@ -1,5 +1,6 @@
 import json
 import socket
+import struct
 import threading
 import unittest
 from pathlib import Path
@@ -126,6 +127,48 @@ class VectorTests(unittest.TestCase):
             p.CameraStop.parse,
             lambda stop: {"streamId": stop.stream_id, "reason": stop.reason},
         )
+
+    def test_mic_from_the_tablet(self):
+        self.check_parser(
+            "micStart",
+            p.MicStart.parse,
+            lambda start: {
+                "streamId": start.stream_id,
+                "channels": start.channels,
+                "sampleRate": start.sample_rate,
+                "frameSamples": start.frame_samples,
+            },
+        )
+        self.check_parser(
+            "micStop",
+            p.MicStop.parse,
+            lambda stop: {"streamId": stop.stream_id, "reason": stop.reason},
+        )
+        for case in VECTORS["micData"]:
+            with self.subTest(case["name"]):
+                body, size = bytes.fromhex(case["body"]), case["payloadBytes"]
+                if case["expect"] is None:
+                    self.assertRaises(ValueError, p.MicData.parse, body, size)
+                    continue
+                data = p.MicData.parse(body, size)
+                got = {"streamId": data.stream_id, "discontinuity": data.discontinuity}
+                got |= {"pts": data.pts_micros, "payload": data.payload.hex()}
+                self.assertEqual(got, case["expect"])
+
+    def test_no_microphone_packet_passes_the_payload_limit(self):
+        start = p.MicStart.parse(struct.pack("<HBBBIH", 1, 1, 0, 2, 48000, 2880))
+        self.assertLessEqual(start.payload_bytes, p.MAX_MIC_PAYLOAD)
+        size = p.MAX_MIC_PAYLOAD + 2
+        self.assertRaises(ValueError, p.MicData.parse, bytes(10 + size), size)
+
+    def test_host_serializes_canonical_mic_control(self):
+        for case in VECTORS["micControl"]:
+            if case.get("canonical"):
+                with self.subTest(case["name"]):
+                    want = case["expect"]
+                    wire = p.mic_control(want["streamId"], want["kind"], want["value"])
+                    body = bytes.fromhex(case["body"])
+                    self.assertEqual(wire, p.packet(p.PacketType.MIC_CONTROL, body))
 
     def test_host_serializes_canonical_camera_control(self):
         for case in VECTORS["cameraControl"]:

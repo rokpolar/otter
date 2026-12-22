@@ -9,6 +9,7 @@ import com.rokpolar.otter.sidecar.protocol.ConfigMessage
 import com.rokpolar.otter.sidecar.protocol.FrameRef
 import com.rokpolar.otter.sidecar.protocol.HelloMessage
 import com.rokpolar.otter.sidecar.protocol.HostCaps
+import com.rokpolar.otter.sidecar.protocol.MicControl
 import com.rokpolar.otter.sidecar.protocol.PacketType
 import com.rokpolar.otter.sidecar.protocol.ProtocolReader
 import com.rokpolar.otter.sidecar.protocol.ProtocolWriter
@@ -38,6 +39,7 @@ class VideoSession(
     private val onStats: (VideoSession, StreamStats) -> Unit,
     private val onHostCaps: (VideoSession, HostCaps) -> Unit,
     private val onCameraControl: (VideoSession, CameraControl) -> Unit = { _, _ -> },
+    private val onMicControl: (VideoSession, MicControl) -> Unit = { _, _ -> },
     private val onCongested: (VideoSession) -> Unit = {},
     private val wifiFeatures: Int = 0,
     /** Set on USB sessions only: USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md). */
@@ -152,6 +154,7 @@ class VideoSession(
                     }
                 }
                 is CameraControl -> onCameraControl(this, message)
+                is MicControl -> onMicControl(this, message)
                 null -> continue
             }
         }

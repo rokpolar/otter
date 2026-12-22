@@ -99,6 +99,31 @@ def case(name, body, expect, canonical=False):
 P_SLICE = bytes.fromhex("419a")
 
 
+def mic_start(stream=1, codec=0, channels=1, rate=48000, samples=960, version=1, tail=b""):
+    return struct.pack("<HBBBIH", version, stream, codec, channels, rate, samples) + tail
+
+
+def mic_start_fields(stream=1, channels=1, rate=48000, samples=960):
+    return {"streamId": stream, "channels": channels, "sampleRate": rate, "frameSamples": samples}
+
+
+# 5 ms at 8 kHz, the shortest packet a stream can have.
+PCM = struct.pack("<40h", *(700 * (n % 8) - 2400 for n in range(40)))
+
+
+def mic_data(payload=PCM, stream=1, flags=0, pts=123456):
+    return struct.pack("<BBQ", stream, flags, pts) + payload
+
+
+def mic_data_fields(payload=PCM, stream=1, discontinuity=False, pts=123456):
+    return {"streamId": stream, "discontinuity": discontinuity, "pts": pts, "payload": payload.hex()}
+
+
+def mic_data_case(name, body, expect, payload_bytes=len(PCM), canonical=False):
+    """A receiver knows from START how much sound each packet has: frameSamples * channels * 2."""
+    return case(name, body, expect, canonical) | {"payloadBytes": payload_bytes}
+
+
 vectors = {
     "version": 1,
     # Each reader consumes "stream" (+ "padZeros" zero bytes) and must yield "expect" in
@@ -382,6 +407,58 @@ vectors = {
         case("unknown trailing bytes are ignored", struct.pack("<BBI", 1, 0, 0) + b"\xff",
              {"streamId": 1, "kind": 0, "value": 0}),
         case("unknown kind is ignored", struct.pack("<BBI", 1, 4, 0), None),
+        case("5 bytes is rejected", struct.pack("<BBI", 1, 0, 0)[:5], None),
+    ],
+    # 0x24-0x26 are parsed by a host that set the microphone bit; "canonical" bodies are what the
+    # tablet serializes. A rejected body ends only the microphone stream.
+    # codec: 0 PCM S16LE, 1 Opus (reserved, so rejected).
+    "micStart": [
+        case("48 kHz mono in 20 ms packets", mic_start(), mic_start_fields(), canonical=True),
+        case("stereo in the longest packets", mic_start(255, channels=2, samples=2880),
+             mic_start_fields(255, channels=2, samples=2880), canonical=True),
+        case("8 kHz in the shortest packets", mic_start(2, rate=8000, samples=40),
+             mic_start_fields(2, rate=8000, samples=40), canonical=True),
+        case("unknown trailing bytes are ignored", mic_start(tail=b"\xff"), mic_start_fields()),
+        case("version 2 is rejected", mic_start(version=2), None),
+        case("Opus is rejected", mic_start(codec=1), None),
+        case("no channels is rejected", mic_start(channels=0), None),
+        case("3 channels is rejected", mic_start(channels=3), None),
+        case("a sample rate above 48 kHz is rejected", mic_start(rate=48001), None),
+        case("a sample rate below 8 kHz is rejected", mic_start(rate=7999), None),
+        case("packets under 5 ms are rejected", mic_start(samples=239), None),
+        case("packets over 60 ms are rejected", mic_start(samples=2881), None),
+        case("10 bytes is rejected", mic_start()[:10], None),
+    ],
+    # flags: 1 sound is missing before this packet. Other flag bits are reserved and ignored.
+    "micData": [
+        mic_data_case("sound", mic_data(), mic_data_fields(), canonical=True),
+        mic_data_case("sound after a gap", mic_data(stream=255, flags=1, pts=2**40),
+                      mic_data_fields(stream=255, discontinuity=True, pts=2**40), canonical=True),
+        mic_data_case("reserved flag bits are ignored", mic_data(flags=0xFE), mic_data_fields()),
+        mic_data_case("a payload that is too short is rejected", mic_data()[:-1], None),
+        mic_data_case("a payload that is too long is rejected", mic_data() + b"\x00", None),
+        mic_data_case("no payload is rejected", mic_data(b""), None),
+        mic_data_case("body shorter than the header is rejected", mic_data()[:9], None),
+    ],
+    # reason: as in cameraStop.
+    "micStop": [
+        case("stopped by the user", struct.pack("<BB", 1, 0), {"streamId": 1, "reason": 0}, canonical=True),
+        case("another app took the microphone", struct.pack("<BB", 255, 2),
+             {"streamId": 255, "reason": 2}, canonical=True),
+        case("an unknown reason still stops, as an error", struct.pack("<BB", 1, 9),
+             {"streamId": 1, "reason": 4}),
+        case("unknown trailing bytes are ignored", struct.pack("<BB", 1, 1) + b"\xff",
+             {"streamId": 1, "reason": 1}),
+        case("1 byte is rejected", b"\x01", None),
+    ],
+    # Parsed by the tablet; "canonical" bodies are what the hosts serialize. kind: 0 ready, 1 failed.
+    "micControl": [
+        case("ready", struct.pack("<BBI", 1, 0, 0), {"streamId": 1, "kind": 0, "value": 0}, canonical=True),
+        case("failed", struct.pack("<BBI", 255, 1, 2), {"streamId": 255, "kind": 1, "value": 2},
+             canonical=True),
+        case("unknown trailing bytes are ignored", struct.pack("<BBI", 1, 0, 0) + b"\xff",
+             {"streamId": 1, "kind": 0, "value": 0}),
+        case("unknown kind is ignored", struct.pack("<BBI", 1, 2, 0), None),
         case("5 bytes is rejected", struct.pack("<BBI", 1, 0, 0)[:5], None),
     ],
 }

@@ -851,5 +851,238 @@
       "body": "0100000000",
       "expect": null
     }
+  ],
+  "micStart": [
+    {
+      "name": "48 kHz mono in 20 ms packets",
+      "body": "010001000180bb0000c003",
+      "expect": {
+        "streamId": 1,
+        "channels": 1,
+        "sampleRate": 48000,
+        "frameSamples": 960
+      },
+      "canonical": true
+    },
+    {
+      "name": "stereo in the longest packets",
+      "body": "0100ff000280bb0000400b",
+      "expect": {
+        "streamId": 255,
+        "channels": 2,
+        "sampleRate": 48000,
+        "frameSamples": 2880
+      },
+      "canonical": true
+    },
+    {
+      "name": "8 kHz in the shortest packets",
+      "body": "0100020001401f00002800",
+      "expect": {
+        "streamId": 2,
+        "channels": 1,
+        "sampleRate": 8000,
+        "frameSamples": 40
+      },
+      "canonical": true
+    },
+    {
+      "name": "unknown trailing bytes are ignored",
+      "body": "010001000180bb0000c003ff",
+      "expect": {
+        "streamId": 1,
+        "channels": 1,
+        "sampleRate": 48000,
+        "frameSamples": 960
+      }
+    },
+    {
+      "name": "version 2 is rejected",
+      "body": "020001000180bb0000c003",
+      "expect": null
+    },
+    {
+      "name": "Opus is rejected",
+      "body": "010001010180bb0000c003",
+      "expect": null
+    },
+    {
+      "name": "no channels is rejected",
+      "body": "010001000080bb0000c003",
+      "expect": null
+    },
+    {
+      "name": "3 channels is rejected",
+      "body": "010001000380bb0000c003",
+      "expect": null
+    },
+    {
+      "name": "a sample rate above 48 kHz is rejected",
+      "body": "010001000181bb0000c003",
+      "expect": null
+    },
+    {
+      "name": "a sample rate below 8 kHz is rejected",
+      "body": "01000100013f1f0000c003",
+      "expect": null
+    },
+    {
+      "name": "packets under 5 ms are rejected",
+      "body": "010001000180bb0000ef00",
+      "expect": null
+    },
+    {
+      "name": "packets over 60 ms are rejected",
+      "body": "010001000180bb0000410b",
+      "expect": null
+    },
+    {
+      "name": "10 bytes is rejected",
+      "body": "010001000180bb0000c0",
+      "expect": null
+    }
+  ],
+  "micData": [
+    {
+      "name": "sound",
+      "body": "010040e2010000000000a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409",
+      "expect": {
+        "streamId": 1,
+        "discontinuity": false,
+        "pts": 123456,
+        "payload": "a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409"
+      },
+      "canonical": true,
+      "payloadBytes": 80
+    },
+    {
+      "name": "sound after a gap",
+      "body": "ff010000000000010000a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409",
+      "expect": {
+        "streamId": 255,
+        "discontinuity": true,
+        "pts": 1099511627776,
+        "payload": "a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409"
+      },
+      "canonical": true,
+      "payloadBytes": 80
+    },
+    {
+      "name": "reserved flag bits are ignored",
+      "body": "01fe40e2010000000000a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409",
+      "expect": {
+        "streamId": 1,
+        "discontinuity": false,
+        "pts": 123456,
+        "payload": "a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409"
+      },
+      "payloadBytes": 80
+    },
+    {
+      "name": "a payload that is too short is rejected",
+      "body": "010040e2010000000000a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c4",
+      "expect": null,
+      "payloadBytes": 80
+    },
+    {
+      "name": "a payload that is too long is rejected",
+      "body": "010040e2010000000000a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c409a0f65cf918fcd4fe90014c040807c40900",
+      "expect": null,
+      "payloadBytes": 80
+    },
+    {
+      "name": "no payload is rejected",
+      "body": "010040e2010000000000",
+      "expect": null,
+      "payloadBytes": 80
+    },
+    {
+      "name": "body shorter than the header is rejected",
+      "body": "010040e20100000000",
+      "expect": null,
+      "payloadBytes": 80
+    }
+  ],
+  "micStop": [
+    {
+      "name": "stopped by the user",
+      "body": "0100",
+      "expect": {
+        "streamId": 1,
+        "reason": 0
+      },
+      "canonical": true
+    },
+    {
+      "name": "another app took the microphone",
+      "body": "ff02",
+      "expect": {
+        "streamId": 255,
+        "reason": 2
+      },
+      "canonical": true
+    },
+    {
+      "name": "an unknown reason still stops, as an error",
+      "body": "0109",
+      "expect": {
+        "streamId": 1,
+        "reason": 4
+      }
+    },
+    {
+      "name": "unknown trailing bytes are ignored",
+      "body": "0101ff",
+      "expect": {
+        "streamId": 1,
+        "reason": 1
+      }
+    },
+    {
+      "name": "1 byte is rejected",
+      "body": "01",
+      "expect": null
+    }
+  ],
+  "micControl": [
+    {
+      "name": "ready",
+      "body": "010000000000",
+      "expect": {
+        "streamId": 1,
+        "kind": 0,
+        "value": 0
+      },
+      "canonical": true
+    },
+    {
+      "name": "failed",
+      "body": "ff0102000000",
+      "expect": {
+        "streamId": 255,
+        "kind": 1,
+        "value": 2
+      },
+      "canonical": true
+    },
+    {
+      "name": "unknown trailing bytes are ignored",
+      "body": "010000000000ff",
+      "expect": {
+        "streamId": 1,
+        "kind": 0,
+        "value": 0
+      }
+    },
+    {
+      "name": "unknown kind is ignored",
+      "body": "010200000000",
+      "expect": null
+    },
+    {
+      "name": "5 bytes is rejected",
+      "body": "0100000000",
+      "expect": null
+    }
   ]
 }
