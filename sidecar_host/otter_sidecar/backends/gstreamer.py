@@ -77,7 +77,7 @@ class GStreamerCapture:
         while not self.stop.is_set():
             if self.session_closed and self.session_closed.is_set():
                 raise SetupRequired(
-                    _("The system ended screen sharing. Press Resume to share again.")
+                    _("The system ended screen sharing. Choose Try again to share again.")
                 )
             message = bus.pop_filtered(Gst.MessageType.ERROR | Gst.MessageType.EOS)
             if message:
@@ -87,7 +87,7 @@ class GStreamerCapture:
                         _("Screen capture stopped. {detail}").format(detail=error.message)
                     )
                 raise SetupRequired(
-                    _("The system ended screen sharing. Press Resume to share again.")
+                    _("The system ended screen sharing. Choose Try again to share again.")
                 )
             sample = sink.emit("try-pull-sample", 100 * Gst.MSECOND)
             if sample is None:

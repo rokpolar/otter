@@ -101,7 +101,7 @@ class WifiService:
         ]
         self.problem = ""
         if not served:
-            self.problem = _("Choose a private LAN or hotspot interface.")
+            self.problem = _("No local network to use. Connect to Wi-Fi or Ethernet, or choose another network in Settings.")
             return
         if not self.store:
             self.store = platform_store()
@@ -178,6 +178,7 @@ class WifiService:
                 approval="",
                 invitation="",
                 pin_code="",
+                expires=0,
                 activePeer="",
                 temporary=bool(self.store and not self.store.vault.persistent),
                 usbToken=self.usb[2] if self.usb and listener else "",
@@ -198,7 +199,7 @@ class WifiService:
             if not self.requested:
                 return wifi_unavailable(config)
             if not self.listener:
-                raise ConnectionError(_("Waiting for a paired tablet over Wi-Fi…"))
+                raise ConnectionError(_("Connect from a saved tablet or create a code."))
             return WifiConnection(self.listener)
 
     def offer(self, session, label):

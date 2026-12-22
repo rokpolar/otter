@@ -91,7 +91,7 @@ class TransportRoutingTests(unittest.TestCase):
     def test_disabled_sharing_requires_explicit_enable(self):
         errors = self.start(Options(transport=TransportConfig(kind="wifi")))
         self.assertEqual(
-            errors[0]["detail"], _("Turn on Wi-Fi sharing and select an available local interface.")
+            errors[0]["detail"], _("Turn on Accept Wi-Fi connections in Settings and choose a network.")
         )
         self.assertEqual(self.usb, [])
 

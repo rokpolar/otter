@@ -1,0 +1,174 @@
+"""The settings and the connection that the main window and the settings window share."""
+
+from dataclasses import replace
+
+from gi.repository import GLib
+from otter_sidecar.application.controller import HostController
+from otter_sidecar.domain.model import Options, TransportConfig
+
+from .settings import SidecarSettingsStore
+from .status import ConnectionMemory, HostStatus, host_status, priority
+
+STARTING = {"state": "preparing", "detail": "", "starting": True}
+
+
+class HostSession:
+    def __init__(self):
+        self.store = SidecarSettingsStore()
+        self.options = self.store.load() or Options()
+        self.memory = ConnectionMemory()
+        self.wifi: dict = {}
+        self.active = True
+        self.save_failed = False
+        self.listeners: list = []
+        self._event = STARTING
+        self._video: dict | None = None
+        self._code_wanted = False
+        self._sharing_requested = False
+        self._timers = {"restart": 0, "limit": 0}
+        self._closed = False
+        self.controller = HostController(lambda event: GLib.idle_add(self._apply, event))
+
+    @property
+    def status(self) -> HostStatus:
+        return host_status(
+            self._event, self.active, self.wifi, self.memory, self.options, self._video
+        )
+
+    @property
+    def priority(self) -> int:
+        return priority(self.options.bitrate, self._video["bitrate"] if self._video else 0)
+
+    @property
+    def preparing_code(self) -> bool:
+        return self._code_wanted
+
+    def start(self) -> None:
+        self.active = True
+        self.memory.reset()
+        self._event = STARTING
+        self._start_host()
+        self._notify()
+
+    def pause(self) -> None:
+        self._cancel("restart")
+        self._code_wanted = self.active = False
+        self.controller.pause()
+
+    def update(self, **changes) -> None:
+        """Saves the settings and, while running, reconnects with them."""
+        options = replace(self.options, **changes)
+        if self._closed or options == self.options:
+            return
+        self.options = options
+        try:
+            self.store.save(options)
+            self.save_failed = False
+        except OSError:
+            self.save_failed = True
+        if self.active:
+            self.memory.restart()
+            self._after("restart", 350, self._restart)
+            self._after("limit", 8000, self._restart_took_too_long)
+        self._notify()
+
+    def set_transport(self, kind: str) -> None:
+        """Wi-Fi as the connection method needs this PC to accept Wi-Fi connections."""
+        if kind == "wifi":
+            self._ensure_sharing()
+        self.update(transport=TransportConfig(kind))
+
+    def set_sharing(self, on: bool) -> None:
+        if on:
+            self._ensure_sharing()
+            return
+        self._sharing_requested = self._code_wanted = False
+        self.set_transport("usb")
+        self.send("sharing", False)
+
+    def create_code(self) -> None:
+        """A code is for connecting over Wi-Fi, so it also makes Wi-Fi the connection method."""
+        self._code_wanted = True
+        self.set_transport("wifi")
+        if not self.active:
+            self.start()
+        self._invite_when_ready()
+        self._notify()
+
+    def decide(self, allow: bool) -> None:
+        self.send("approve" if allow else "decline", self.wifi.get("approval"))
+
+    def send(self, action: str, value=None) -> None:
+        self.controller.wifi_command(action, value)
+
+    def diagnostics_text(self) -> str:
+        return self.controller.diagnostics(self.options)
+
+    def close(self) -> None:
+        self._closed = True
+        for name in self._timers:
+            self._cancel(name)
+        self.controller.close(wait=False)
+
+    def _start_host(self) -> None:
+        if self.options.transport.is_wifi:
+            self._ensure_sharing()
+        self.controller.start(self.options)
+
+    def _ensure_sharing(self) -> None:
+        # Asking again would close the open code and the connection.
+        if not self._sharing_requested:
+            self._sharing_requested = True
+            self.send("sharing", True)
+
+    def _restart(self) -> None:
+        if self.active:
+            self.memory.restart()
+            self._start_host()
+
+    def _restart_took_too_long(self) -> None:
+        self.memory.restarting = False
+        self._notify()
+
+    def _apply(self, event: dict) -> bool:
+        if self._closed:
+            return GLib.SOURCE_REMOVE
+        if event.get("wifi") is not None:
+            self.wifi = event["wifi"]
+            self._invite_when_ready()
+        else:
+            self.active = event.get("active", self.active)
+            self.memory.observe(event)
+            self._event = event
+            if event.get("width"):
+                self._video = event
+            elif event["state"] != "streaming":
+                self._video = None
+            if not self.active:
+                self._code_wanted = False
+        self._notify()
+        return GLib.SOURCE_REMOVE
+
+    def _invite_when_ready(self) -> None:
+        if self._code_wanted and self.wifi.get("port"):
+            self._code_wanted = False
+            self.send("invite")
+
+    def _notify(self) -> None:
+        for listener in list(self.listeners):
+            listener()
+
+    def _after(self, name: str, milliseconds: int, action) -> None:
+        self._cancel(name)
+
+        def fire() -> bool:
+            self._timers[name] = 0
+            action()
+            return GLib.SOURCE_REMOVE
+
+        self._timers[name] = GLib.timeout_add(milliseconds, fire)
+
+    def _cancel(self, name: str) -> None:
+        if self._timers[name]:
+            GLib.source_remove(self._timers[name])
+            self._timers[name] = 0

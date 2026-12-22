@@ -1,0 +1,79 @@
+<Window x:Class="Otter.Sidecar.Views.SettingsWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:views="clr-namespace:Otter.Sidecar.Views"
+        Title="{DynamicResource Str.Settings}" SizeToContent="Width" Height="720" ResizeMode="CanMinimize"
+        ShowInTaskbar="False" WindowStartupLocation="CenterOwner" Style="{StaticResource OtterWindow}">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Width="600" LayoutTransform="{DynamicResource TextScale}">
+            <StackPanel Margin="24,24,24,0">
+                <TextBlock Text="{DynamicResource Str.Connection}" Style="{StaticResource Heading}"/>
+                <views:SettingRow x:Name="MethodRow" Label="{DynamicResource Str.ConnectionMethod}" HasLine="False">
+                    <ComboBox x:Name="Method" SelectionChanged="MethodChanged" AutomationProperties.Name="{DynamicResource Str.ConnectionMethod}">
+                        <ComboBoxItem Tag="usb" Content="{DynamicResource Str.MethodUsb}"/>
+                        <ComboBoxItem Tag="wifi" Content="{DynamicResource Str.Wifi}"/>
+                    </ComboBox>
+                </views:SettingRow>
+                <views:SettingRow x:Name="SharingRow" Label="{DynamicResource Str.Sharing}" IsProblem="True">
+                    <CheckBox x:Name="Sharing" Style="{StaticResource Switch}" Click="SharingClicked" AutomationProperties.Name="{DynamicResource Str.Sharing}"/>
+                </views:SettingRow>
+                <views:SettingRow x:Name="AddressRow" Label="{DynamicResource Str.Address}">
+                    <TextBlock x:Name="Addresses" TextAlignment="Right"/>
+                </views:SettingRow>
+                <views:SettingRow x:Name="NetworkRow" Label="{DynamicResource Str.Network}">
+                    <ComboBox x:Name="Network" SelectionChanged="NetworkChanged" AutomationProperties.Name="{DynamicResource Str.Network}"/>
+                </views:SettingRow>
+            </StackPanel>
+
+            <StackPanel x:Name="TabletsGroup" Margin="24,32,24,0">
+                <TextBlock Text="{DynamicResource Str.SavedTablets}" Style="{StaticResource Heading}"/>
+                <StackPanel x:Name="Tablets"/>
+            </StackPanel>
+
+            <StackPanel Margin="24,32,24,0">
+                <TextBlock Text="{DynamicResource Str.Display}" Style="{StaticResource Heading}"/>
+                <views:SettingRow Label="{DynamicResource Str.Resolution}" HasLine="False">
+                    <ComboBox x:Name="Resolution" SelectionChanged="PictureChanged" AutomationProperties.Name="{DynamicResource Str.Resolution}">
+                        <ComboBoxItem Tag="fit1920" Content="{DynamicResource Str.Fit1920}"/>
+                        <ComboBoxItem Tag="followTablet" Content="{DynamicResource Str.FollowTablet}"/>
+                        <ComboBoxItem Tag="1920x1200" Content="1920×1200"/>
+                        <ComboBoxItem Tag="1600x1000" Content="1600×1000"/>
+                        <ComboBoxItem Tag="1280x800" Content="1280×800"/>
+                    </ComboBox>
+                </views:SettingRow>
+                <views:SettingRow Label="{DynamicResource Str.FrameRate}">
+                    <ComboBox x:Name="Fps" SelectionChanged="PictureChanged" AutomationProperties.Name="{DynamicResource Str.FrameRate}">
+                        <ComboBoxItem Tag="0" Content="{DynamicResource Str.FollowTablet}"/>
+                        <ComboBoxItem Tag="60" Content="60"/>
+                        <ComboBoxItem Tag="30" Content="30"/>
+                    </ComboBox>
+                </views:SettingRow>
+                <views:SettingRow Label="{DynamicResource Str.Bitrate}">
+                    <ComboBox x:Name="Bitrate" SelectionChanged="PictureChanged" AutomationProperties.Name="{DynamicResource Str.Bitrate}">
+                        <ComboBoxItem Tag="0" Content="{DynamicResource Str.FollowTablet}"/>
+                        <ComboBoxItem Tag="8" Content="8 Mbps"/>
+                        <ComboBoxItem Tag="18" Content="18 Mbps"/>
+                        <ComboBoxItem Tag="30" Content="30 Mbps"/>
+                        <ComboBoxItem Tag="4" Content="4 Mbps"/>
+                    </ComboBox>
+                </views:SettingRow>
+                <views:SettingRow Label="{DynamicResource Str.WindowsDisplay}">
+                    <Button x:Name="OpenDisplaysButton" Content="{DynamicResource Str.Open}" Click="OpenDisplays" AutomationProperties.Name="{DynamicResource Str.WindowsDisplay}"/>
+                </views:SettingRow>
+            </StackPanel>
+
+            <StackPanel Margin="24,32,24,24">
+                <TextBlock Text="{DynamicResource Str.InputAndHelp}" Style="{StaticResource Heading}"/>
+                <views:SettingRow Label="{DynamicResource Str.UsePointer}" HasLine="False">
+                    <CheckBox x:Name="InputEnabled" Style="{StaticResource Switch}" Click="InputClicked" ToolTip="{DynamicResource Str.PointerNote}" AutomationProperties.Name="{DynamicResource Str.UsePointer}"/>
+                </views:SettingRow>
+                <views:SettingRow Label="{DynamicResource Str.SetupGuide}">
+                    <Button Content="{DynamicResource Str.Open}" Click="OpenGuide" AutomationProperties.Name="{DynamicResource Str.SetupGuide}"/>
+                </views:SettingRow>
+                <views:SettingRow x:Name="DiagnosticsRow" Label="{DynamicResource Str.Diagnostics}" IsProblem="True">
+                    <Button x:Name="CopyReportButton" Content="{DynamicResource Str.Copy}" ToolTip="{DynamicResource Str.DiagnosticsNote}" Click="CopyReport" AutomationProperties.Name="{DynamicResource Str.CopyDiagnostics}"/>
+                </views:SettingRow>
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

@@ -16,240 +16,139 @@
         android:layout_height="match_parent"
         android:layout_gravity="center" />
 
-    <!-- Home / waiting overlay -->
+    <!-- Until the computer's screen shows: one sentence, and what the user can do about it. -->
     <ScrollView
-        android:id="@+id/homeOverlay"
+        android:id="@+id/home"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:background="@drawable/bg_gradient"
+        android:background="@color/tablet_ground"
+        android:clipToPadding="false"
         android:fillViewport="true">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:gravity="center_horizontal"
             android:orientation="vertical"
-            android:paddingHorizontal="24dp"
-            android:paddingVertical="36dp">
+            android:padding="@dimen/home_padding">
 
-            <!-- Otter Studio hero card -->
-            <com.google.android.material.card.MaterialCardView
-                style="@style/OtterCard"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content">
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:gravity="center_horizontal"
-                    android:orientation="vertical"
-                    android:paddingHorizontal="24dp"
-                    android:paddingVertical="28dp">
-
-                    <FrameLayout
-                        android:layout_width="76dp"
-                        android:layout_height="76dp"
-                        android:background="@drawable/bg_brand_badge"
-                        android:padding="4dp">
-
-                        <ImageView
-                            android:layout_width="match_parent"
-                            android:layout_height="match_parent"
-                            android:contentDescription="@string/app_name"
-                            android:src="@drawable/ic_launcher_foreground" />
-                    </FrameLayout>
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="16dp"
-                        android:text="@string/sidecar_title"
-                        android:textColor="@color/text_primary"
-                        android:textSize="28sp"
-                        android:textStyle="bold" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:gravity="center"
-                        android:text="@string/app_tagline"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="14sp" />
-
-                    <!-- Rounded status capsule -->
-                    <LinearLayout
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="22dp"
-                        android:background="@drawable/bg_status_pill"
-                        android:gravity="center_vertical"
-                        android:orientation="horizontal"
-                        android:paddingHorizontal="18dp"
-                        android:paddingVertical="10dp">
-
-                        <ProgressBar
-                            android:id="@+id/statusProgress"
-                            style="?android:attr/progressBarStyleSmall"
-                            android:layout_width="18dp"
-                            android:layout_height="18dp"
-                            android:indeterminate="true"
-                            android:visibility="gone" />
-
-                        <View
-                            android:id="@+id/statusDot"
-                            android:layout_width="10dp"
-                            android:layout_height="10dp"
-                            android:background="@drawable/status_dot" />
-
-                        <TextView
-                            android:id="@+id/statusText"
-                            android:layout_width="wrap_content"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="10dp"
-                            android:accessibilityLiveRegion="polite"
-                            android:text="@string/waiting"
-                            android:textColor="@color/text_primary"
-                            android:textSize="15sp"
-                            android:textStyle="bold" />
-                    </LinearLayout>
-
-                    <TextView
-                        android:id="@+id/configText"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:fontFamily="monospace"
-                        android:gravity="center"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="13sp" />
-
-                    <TextView
-                        android:id="@+id/hostText"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="4dp"
-                        android:gravity="center"
-                        android:textColor="@color/text_secondary"
-                        android:textSize="13sp"
-                        android:visibility="gone" />
-
-                    <!-- Primary action buttons -->
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="24dp"
-                        android:gravity="center"
-                        android:orientation="horizontal">
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/wifiButton"
-                            style="@style/OtterPrimaryButton"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_weight="1"
-                            android:text="@string/wifi"
-                            app:icon="@drawable/ic_wifi"
-                            app:iconGravity="textStart" />
-
-                        <com.google.android.material.button.MaterialButton
-                            android:id="@+id/settingsButton"
-                            style="@style/OtterOutlinedButton"
-                            android:layout_width="0dp"
-                            android:layout_height="wrap_content"
-                            android:layout_marginStart="12dp"
-                            android:layout_weight="1"
-                            android:text="@string/settings"
-                            app:icon="@drawable/ic_settings"
-                            app:iconGravity="textStart" />
-                    </LinearLayout>
-
-                    <com.google.android.material.button.MaterialButton
-                        android:id="@+id/disconnectButton"
-                        style="@style/OtterOutlinedButton"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="10dp"
-                        android:text="@string/wifi_disconnect"
-                        android:visibility="gone" />
-                </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
-
-            <!-- Quick connect guide card -->
-            <com.google.android.material.card.MaterialCardView
-                style="@style/OtterCard"
+            <TextView
+                android:id="@+id/title"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="16dp">
+                android:accessibilityHeading="true"
+                android:accessibilityLiveRegion="polite"
+                android:fontFamily="sans-serif-medium"
+                android:letterSpacing="-0.02"
+                android:textColor="@color/on_tablet"
+                android:textSize="@dimen/status_text" />
+
+            <TextView
+                android:id="@+id/hint"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:accessibilityLiveRegion="polite"
+                android:textColor="@color/on_tablet_muted"
+                android:textSize="@dimen/hint_text" />
+
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/helpButton"
+                style="@style/OtterButton.Tablet"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="20dp"
+                android:text="@string/usb_help" />
+
+            <Space
+                android:layout_width="0dp"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:minHeight="32dp" />
+
+            <LinearLayout
+                android:id="@+id/foot"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="bottom">
 
                 <LinearLayout
-                    android:layout_width="match_parent"
+                    android:id="@+id/pinGroup"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:orientation="vertical"
-                    android:padding="20dp">
-
-                    <TextView
-                        style="@style/OtterSectionTitle"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:text="@string/howto_title" />
+                    android:orientation="vertical">
 
                     <TextView
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="12dp"
-                        android:text="@string/howto_step1"
-                        android:textColor="@color/text_primary"
-                        android:textSize="14sp" />
+                        android:layout_marginBottom="12dp"
+                        android:fontFamily="sans-serif-medium"
+                        android:labelFor="@id/pin"
+                        android:text="@string/pin_label"
+                        android:textColor="@color/on_tablet"
+                        android:textSize="18sp" />
 
-                    <TextView
+                    <com.rokpolar.otter.sidecar.ui.PinView
+                        android:id="@+id/pin"
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:text="@string/howto_step2"
-                        android:textColor="@color/text_primary"
-                        android:textSize="14sp" />
-
-                    <TextView
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="8dp"
-                        android:text="@string/howto_step3"
-                        android:textColor="@color/text_primary"
-                        android:textSize="14sp" />
-
-                    <LinearLayout
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="14dp"
-                        android:background="@drawable/bg_input_field"
-                        android:orientation="vertical"
-                        android:padding="12dp">
-
-                        <TextView
-                            android:id="@+id/howtoUsbDebugging"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:text="@string/howto_usb_debugging"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="13sp" />
-
-                        <TextView
-                            android:id="@+id/howtoSamsung"
-                            android:layout_width="match_parent"
-                            android:layout_height="wrap_content"
-                            android:layout_marginTop="8dp"
-                            android:text="@string/howto_samsung_auto_blocker"
-                            android:textColor="@color/text_secondary"
-                            android:textSize="13sp"
-                            android:visibility="gone" />
-                    </LinearLayout>
+                        android:textColor="@color/on_tablet" />
                 </LinearLayout>
-            </com.google.android.material.card.MaterialCardView>
+
+                <LinearLayout
+                    android:id="@+id/savedComputers"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <Space
+                    android:layout_width="32dp"
+                    android:layout_height="28dp"
+                    android:layout_weight="1" />
+
+                <com.google.android.material.chip.ChipGroup
+                    android:id="@+id/actions"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    app:chipSpacingHorizontal="12dp"
+                    app:chipSpacingVertical="12dp">
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/reconnectButton"
+                    style="@style/OtterButton.Tablet.Primary"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/reconnect" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/cancelButton"
+                    style="@style/OtterButton.Tablet"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/cancel" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/scanButton"
+                    style="@style/OtterButton.Tablet"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/scan_qr"
+                    app:icon="@drawable/ic_scan" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/newComputerButton"
+                    style="@style/OtterButton.Tablet"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/new_computer" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/settingsButton"
+                    style="@style/OtterButton.Tablet.Bare"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/settings"
+                    app:icon="@drawable/ic_settings" />
+                </com.google.android.material.chip.ChipGroup>
+            </LinearLayout>
         </LinearLayout>
     </ScrollView>
 
-    <!-- Stats overlay while streaming -->
     <TextView
         android:id="@+id/statsText"
         android:layout_width="wrap_content"
@@ -257,10 +156,110 @@
         android:layout_gravity="bottom|start"
         android:layout_margin="14dp"
         android:background="@drawable/bg_stats_pill"
-        android:fontFamily="monospace"
+        android:fontFeatureSettings="tnum"
         android:paddingHorizontal="12dp"
         android:paddingVertical="6dp"
         android:textColor="#E6FFFFFF"
         android:textSize="13sp"
         android:visibility="gone" />
+
+    <!-- Back opens this over the computer's screen. The full-size parent keeps touches off it. -->
+    <FrameLayout
+        android:id="@+id/stripScreen"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no"
+        android:padding="24dp"
+        android:visibility="gone">
+
+        <ScrollView
+            android:id="@+id/strip"
+            android:layout_width="372dp"
+            android:layout_height="match_parent"
+            android:accessibilityPaneTitle="@string/strip"
+            android:background="@drawable/bg_strip"
+            android:clickable="true"
+            android:fillViewport="true">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="28dp">
+
+                <TextView
+                    android:id="@+id/stripTitle"
+                    style="@style/OtterText.Label"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityHeading="true"
+                    android:textSize="26sp" />
+
+                <TextView
+                    style="@style/OtterText.Label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="28dp"
+                    android:layout_marginBottom="10dp"
+                    android:text="@string/input" />
+
+                <com.rokpolar.otter.sidecar.ui.ChoiceView
+                    android:id="@+id/touchChoice"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <TextView
+                    style="@style/OtterText.Label"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="28dp"
+                    android:layout_marginBottom="10dp"
+                    android:text="@string/priority" />
+
+                <com.rokpolar.otter.sidecar.ui.ChoiceView
+                    android:id="@+id/priorityChoice"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content" />
+
+                <TextView
+                    android:id="@+id/priorityNote"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="@string/next_connection"
+                    android:textColor="@color/ink_muted"
+                    android:textSize="14sp" />
+
+                <Space
+                    android:layout_width="0dp"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:minHeight="28dp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/disconnectButton"
+                        style="@style/OtterButton.Remove"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginEnd="12dp"
+                        android:layout_weight="1"
+                        android:minHeight="56dp"
+                        android:text="@string/disconnect" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/closeStripButton"
+                        style="@style/OtterButton.Primary"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:minHeight="56dp"
+                        android:text="@string/close_strip" />
+                </LinearLayout>
+            </LinearLayout>
+        </ScrollView>
+    </FrameLayout>
 </merge>

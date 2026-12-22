@@ -56,7 +56,7 @@ CI 서명에 필요한 저장소 Secrets:
 | 항목 | 상태 | 내용 |
 | --- | --- | --- |
 | 권한 | ✅ | `INTERNET`은 ADB `127.0.0.1` 루프백과 로컬 Wi-Fi(TLS 1.3)에 씁니다. Wi-Fi 탐색·잠금에 `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `WAKE_LOCK`, `CHANGE_WIFI_MULTICAST_STATE`를 쓰고, `CAMERA`는 QR 스캔을 누를 때만 요청합니다. 외부 서버에 접속하는 코드는 없습니다 |
-| 내보낸 컴포넌트 | ✅ | `MainActivity`(런처·USB 액세서리 인텐트)만 exported. `SettingsActivity`와 `WifiActivity`는 비공개 |
+| 내보낸 컴포넌트 | ✅ | `MainActivity`(런처·USB 액세서리 인텐트)만 exported. `SettingsActivity`는 비공개 |
 | 소켓 노출 | ✅ | ADB 수신 소켓은 `127.0.0.1`에만 바인드하고 루프백이 아닌 연결은 거부합니다. Wi-Fi는 태블릿이 호스트의 고정 SPKI 핀을 검증해 발신 연결합니다 |
 | USB 사용자 동의 | ✅ | AOA는 Android 시스템 액세서리 대화상자, ADB는 USB 디버깅 승인 대화상자를 씁니다 |
 | AOA 식별 문자열 | ✅ | 설명 `Otter USB Display`, URI 없음 |

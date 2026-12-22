@@ -162,7 +162,7 @@ class GnomeBackend(PointerBackend):
                 raise InterruptedError()
             if self.closed.is_set():
                 raise SetupRequired(
-                    _("The system ended screen sharing. Press Resume to ask again.")
+                    _("The system ended screen sharing. Choose Try again to share again.")
                 )
             if time.monotonic() > deadline:
                 raise TimeoutError(_("GNOME couldn't prepare the shared stream."))

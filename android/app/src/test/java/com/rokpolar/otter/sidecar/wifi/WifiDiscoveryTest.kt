@@ -358,25 +358,24 @@ class AutoConnectTest {
     @Test
     fun picksTheLastConnectedCommittedComputerOnlyWhenEnabled() {
         val auto = AutoConnect()
-        assertEquals("Host 2", auto.choose(true, wifiMode = true, usbAttached = false, hosts = hosts)?.label)
-        assertNull(auto.choose(false, wifiMode = true, usbAttached = false, hosts = hosts))
-        assertNull(auto.choose(true, wifiMode = false, usbAttached = false, hosts = hosts))
-        assertNull("USB attached", auto.choose(true, wifiMode = true, usbAttached = true, hosts = hosts))
-        assertNull("never connected", auto.choose(true, true, false, listOf(host(4, null))))
-        assertNull(auto.choose(true, true, false, emptyList()))
+        assertEquals("Host 2", auto.choose(true, usbAttached = false, hosts = hosts)?.label)
+        assertNull(auto.choose(false, usbAttached = false, hosts = hosts))
+        assertNull("USB attached", auto.choose(true, usbAttached = true, hosts = hosts))
+        assertNull("never connected", auto.choose(true, false, listOf(host(4, null))))
+        assertNull(auto.choose(true, false, emptyList()))
     }
 
     @Test
     fun stopSuppressesUntilManualConnectOrNextLaunch() {
         val auto = AutoConnect()
         auto.onUserStop()
-        assertNull(auto.choose(true, true, false, hosts))
+        assertNull(auto.choose(true, false, hosts))
         auto.onManualConnect()
-        assertNotNull(auto.choose(true, true, false, hosts))
+        assertNotNull(auto.choose(true, false, hosts))
         auto.onUserStop()
-        assertNull(auto.choose(true, true, false, hosts))
+        assertNull(auto.choose(true, false, hosts))
         auto.onLaunch()
-        assertNotNull(auto.choose(true, true, false, hosts))
+        assertNotNull(auto.choose(true, false, hosts))
     }
 }
 

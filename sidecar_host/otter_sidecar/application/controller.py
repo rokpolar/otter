@@ -104,7 +104,8 @@ class HostController:
             self.generation += 1
             generation = self.generation
             self._cancel_current()
-        self._emit("preparing", _("Applying display settings…"), generation)
+        # `starting`: no tablet has answered yet, so the UI can keep saying it is waiting for one.
+        self._emit("preparing", _("Applying display settings…"), generation, starting=True)
 
     def pause(self) -> None:
         if self.wifi.worker:
@@ -113,7 +114,7 @@ class HostController:
             self.enabled = False
             self.generation += 1
             self._cancel_current()
-        self._emit("paused", _("Resume to find your tablet automatically."))
+        self._emit("paused", "")
 
     def close(self, wait: bool = True) -> None:
         self.pause()

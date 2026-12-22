@@ -1,0 +1,149 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using Otter.Sidecar.Localization;
+using Otter.Sidecar.Models;
+using Otter.Sidecar.Services;
+
+namespace Otter.Sidecar.Views;
+
+/// <summary>Everything that isn't changed every day, on one page.</summary>
+public partial class SettingsWindow : Window
+{
+    private readonly HostSession _session;
+    private bool _refreshing = true;
+    private WifiStatus? _listed;
+
+    public SettingsWindow(HostSession session)
+    {
+        _session = session;
+        Resources.MergedDictionaries.Add(Strings.Dictionary);
+        InitializeComponent();
+        Height = Math.Min(Height, SystemParameters.WorkArea.Height - 40);
+        _session.Changed += Refresh;
+        Closed += (_, _) => _session.Changed -= Refresh;
+        // The network list is empty until sharing is on or someone asks.
+        _session.Send("status");
+        Refresh();
+    }
+
+    private void Refresh()
+    {
+        _refreshing = true;
+        var options = _session.Options;
+        Pick(Method, options.Transport?.Kind ?? "usb");
+        Pick(Resolution, options.Resolution);
+        Pick(Fps, options.Fps.ToString());
+        Pick(Bitrate, options.Bitrate.ToString());
+        InputEnabled.IsChecked = options.InputEnabled;
+        MethodRow.Note = _session.OverWifi ? "" : Strings.Get("Str.TurnOnDebugging");
+
+        var wifi = _session.Wifi;
+        var sharing = wifi?.Enabled == true;
+        Sharing.IsChecked = sharing;
+        SharingRow.Note = wifi?.Problem ?? "";
+        AddressRow.Visibility = sharing && wifi!.Port > 0 ? Visibility.Visible : Visibility.Collapsed;
+        NetworkRow.Visibility = sharing ? Visibility.Visible : Visibility.Collapsed;
+        Addresses.Text = sharing ? string.Join("\n", wifi!.Addresses) : "";
+        AddressRow.ToolTip = sharing ? $"TCP {wifi!.Port}" : null;
+        if (wifi != null)
+        {
+            string[] networks = [Strings.Get("Str.Automatic"), .. wifi.Interfaces];
+            if (Network.ItemsSource is not string[] old || !old.SequenceEqual(networks))
+                Network.ItemsSource = networks;
+            Network.SelectedIndex = wifi.Interface.Length == 0 ? 0 : Array.IndexOf(networks, wifi.Interface);
+        }
+        // Rebuilding on every video report would take the keyboard focus away.
+        if (!ReferenceEquals(wifi, _listed) || wifi == null)
+            ShowTablets(_listed = wifi);
+        _refreshing = false;
+    }
+
+    private void ShowTablets(WifiStatus? wifi)
+    {
+        Tablets.Children.Clear();
+        if (wifi?.Usb.Length > 0)
+        {
+            var token = wifi.UsbToken;
+            AddTablet(wifi.Usb, Strings.Get("Str.ByCable"), Strings.Get("Str.SaveForWifi"), Strings.Get("Str.SaveForWifi"),
+                () => _session.Send("provision", token));
+        }
+        foreach (var peer in wifi?.Peers ?? [])
+            AddTablet(peer.Label, peer.Id == wifi!.ActivePeer ? Strings.Get("Str.ConnectedNow") : "",
+                Strings.Get("Str.Remove"), Strings.Format("Str.RemoveNamed", peer.Label), () => Remove(peer));
+        TabletsGroup.Visibility = Tablets.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    private void AddTablet(string name, string note, string action, string description, Action clicked)
+    {
+        var button = new Button { Content = action };
+        AutomationProperties.SetName(button, description);
+        button.Click += (_, _) => clicked();
+        Tablets.Children.Add(new SettingRow { Label = name, Note = note, HasLine = Tablets.Children.Count > 0, Content = button });
+    }
+
+    private void Remove(Tablet tablet)
+    {
+        if (MessageBox.Show(this, Strings.Format("Str.RemoveNote", tablet.Label), Strings.Get("Str.RemoveTitle"),
+                MessageBoxButton.OKCancel, MessageBoxImage.None, MessageBoxResult.Cancel) == MessageBoxResult.OK)
+            _session.Send("revoke", tablet.Id);
+    }
+
+    private static void Pick(ComboBox box, string tag) =>
+        box.SelectedItem = box.Items.Cast<ComboBoxItem>().FirstOrDefault(item => (string)item.Tag == tag);
+
+    private static string Tagged(ComboBox box) => (string)((ComboBoxItem)box.SelectedItem).Tag;
+
+    private void MethodChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_refreshing)
+            _session.SetTransport(Tagged(Method));
+    }
+
+    private void SharingClicked(object sender, RoutedEventArgs e) => _session.SetSharing(Sharing.IsChecked == true);
+
+    private void NetworkChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_refreshing && Network.SelectedIndex >= 0)
+            _session.Send("interface", Network.SelectedIndex == 0 ? "" : Network.SelectedItem);
+    }
+
+    private void PictureChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_refreshing)
+            _session.Update(_session.Options with
+            {
+                Resolution = Tagged(Resolution),
+                Fps = int.Parse(Tagged(Fps)),
+                Bitrate = int.Parse(Tagged(Bitrate)),
+            });
+    }
+
+    private void InputClicked(object sender, RoutedEventArgs e) =>
+        _session.Update(_session.Options with { InputEnabled = InputEnabled.IsChecked == true });
+
+    private void CopyReport(object sender, RoutedEventArgs e)
+    {
+        if (_session.CopyDiagnostics())
+            CopyReportButton.SetResourceReference(ContentProperty, "Str.Copied");
+    }
+
+    private void OpenDisplays(object sender, RoutedEventArgs e) => OpenExternal("ms-settings:display");
+
+    private void OpenGuide(object sender, RoutedEventArgs e) =>
+        OpenExternal(Path.Combine(AppContext.BaseDirectory, "SidecarRuntime", "SIDECAR-HOSTS.md"));
+
+    private void OpenExternal(string target)
+    {
+        try
+        {
+            Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+        }
+        catch (Exception error) when (error is IOException or System.ComponentModel.Win32Exception)
+        {
+            DiagnosticsRow.Note = Strings.Format("Str.OpenFailed", error.Message);
+        }
+    }
+}

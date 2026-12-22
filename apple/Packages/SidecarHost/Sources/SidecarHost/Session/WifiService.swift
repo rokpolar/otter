@@ -188,11 +188,6 @@ final class WifiService: ObservableObject {
         refresh()
     }
 
-    func disconnectActive() {
-        listener?.disconnectActive()
-        refresh()
-    }
-
     func copyInvitation() {
         guard let text = invitation?.text else { return }
         NSPasteboard.general.clearContents()

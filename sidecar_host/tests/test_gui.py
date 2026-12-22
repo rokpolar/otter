@@ -7,6 +7,35 @@ from pathlib import Path
 from unittest.mock import patch
 
 
+WIFI = {
+    "enabled": True,
+    "interface": "",
+    "interfaces": ["wlan0"],
+    "addresses": ["192.168.0.7"],
+    "port": 27184,
+    "problem": "",
+    "peers": [{"id": "a", "label": "Tab"}],
+    "pending": "",
+    "approval": "",
+    "invitation": "",
+    "pin_code": "",
+    "expires": 0,
+    "activePeer": "a",
+    "temporary": False,
+    "usbToken": "",
+    "usb": "",
+}
+VIDEO = {"width": 1920, "height": 1200, "bitrate": 18, "measuredFps": 60}
+EVENTS = (
+    {"state": "waiting", "detail": "", "active": True},
+    {"state": "preparing", "detail": "", "active": True},
+    {"state": "streaming", "detail": "", "active": True, **VIDEO},
+    {"state": "error", "detail": "", "active": True},
+    {"state": "paused", "detail": "", "active": False},
+    {"state": "error", "detail": "", "active": False},
+)
+
+
 @unittest.skipUnless(
     sys.platform.startswith("linux") and os.environ.get("DISPLAY"), "GTK/Xvfb smoke test"
 )
@@ -48,16 +77,17 @@ class GtkTests(unittest.TestCase):
             application.activate()
             window = application.get_active_window()
             page = window.get_content().get_last_child()
+            resolution = page.open_settings().resolution
             try:
                 context = GLib.MainContext.default()
                 deadline = time.monotonic() + 3
                 while time.monotonic() < deadline:
                     while context.pending():
                         context.iteration(False)
-                    for widget in descendants(page.resolution):
+                    for widget in descendants(resolution):
                         if (
                             isinstance(widget, Gtk.Label)
-                            and widget.get_text() == "1920 long side (device ratio)"
+                            and widget.get_text() == "1920 long side"
                             and widget.get_mapped()
                             and widget.get_width() > 0
                         ):
@@ -87,7 +117,7 @@ class GtkTests(unittest.TestCase):
 
         gi.require_version("Gtk", "4.0")
         gi.require_version("Adw", "1")
-        from gi.repository import Adw, GLib
+        from gi.repository import Adw, GLib, Gtk
         from otter.ui.sidecar_page import SidecarPage
 
         Adw.init()
@@ -98,17 +128,28 @@ class GtkTests(unittest.TestCase):
             application=application, default_width=900, default_height=700
         )
         try:
-            window.set_content(page)
+            content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
+            content.append(page)
+            window.set_content(content)
             window.present()
             context = GLib.MainContext.default()
             while context.pending():
                 context.iteration(False)
-            page.mode.set_selected(1)
-            self.assertFalse(page.position.get_visible())
-            page.mode.set_selected(0)
-            self.assertTrue(page.position.get_visible())
-            self.assertEqual(len(page.resolution.values), 5)
-            self.assertEqual(page._options().mode, "extend")
+            page.mode.buttons["mirror"].set_active(True)
+            self.assertEqual(page.session.options.mode, "mirror")
+            page.desk.arrange("extend", "left")
+            self.assertTrue(page.mode.buttons["extend"].get_active())
+            self.assertEqual(page.session.options.position, "left")
+            settings = page.open_settings()
+            self.assertEqual(len(settings.resolution.values), 5)
+            settings.close()
+            self.assertIsNone(page.settings)
+            for wifi in (WIFI, WIFI | {"invitation": "otter-pair:x", "pin_code": "482917"}):
+                page.session._apply({"state": "wifi", "wifi": wifi})
+            for status in (*EVENTS, EVENTS[0]):
+                page.session._apply(status)
+                while context.pending():
+                    context.iteration(False)
             self.assertTrue(page.diagnostics_text().startswith("Otter host diagnostics"))
         finally:
             page.close()

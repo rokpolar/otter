@@ -249,8 +249,8 @@ class AutoConnect {
     }
 
     /** The computer to reconnect to now, or null. */
-    fun choose(enabled: Boolean, wifiMode: Boolean, usbAttached: Boolean, hosts: List<SavedHost>): SavedHost? {
-        if (!enabled || !wifiMode || usbAttached || suppressed) return null
+    fun choose(enabled: Boolean, usbAttached: Boolean, hosts: List<SavedHost>): SavedHost? {
+        if (!enabled || usbAttached || suppressed) return null
         return hosts.filter { it.committed && it.lastConnectedMillis != null }.maxByOrNull { it.lastConnectedMillis!! }
     }
 
@@ -289,5 +289,5 @@ class PairingTargets {
     fun matching(manual: List<WifiContract.Endpoint>) =
         hosts.values.filter { host -> endpoints(host).any { it in manual } }
 
-    fun endpoints(host: HostDiscovery.Computer) = addresses.getValue(host.id)
+    fun endpoints(host: HostDiscovery.Computer) = addresses[host.id] ?: listOf(host.endpoint)
 }

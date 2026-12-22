@@ -7,20 +7,20 @@ gi.require_version("Gtk", "4.0")
 from gi.repository import Adw, Gtk
 
 from .ui.sidecar_page import SidecarPage
-from .ui.theme import apply_studio_theme
+from .ui.theme import apply_theme
 
 
 class SidecarApplication(Adw.Application):
     def do_activate(self):
-        apply_studio_theme()
+        apply_theme()
         window = self.get_active_window()
         if window is None:
             page = SidecarPage()
             window = Adw.ApplicationWindow(
-                application=self, title="Otter", default_width=820, default_height=760
+                application=self, title="Otter", resizable=False
             )
+            window.add_css_class("otter")
             header = Adw.HeaderBar()
-            header.add_css_class("flat")
             content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
             content.append(header)
             content.append(page)

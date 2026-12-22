@@ -132,18 +132,6 @@ final class WifiListener {
         streams.forEach { $0.close() }
     }
 
-    /// Ends the active session (the user disconnected it on the Mac).
-    func disconnectActive() {
-        let stream = condition.withLock { () -> NetworkByteStream? in
-            defer {
-                slot = nil
-                condition.broadcast()
-            }
-            return slot?.session.stream
-        }
-        stream?.close()
-    }
-
     var activePeer: Data? { condition.withLock { slot?.session.peerID } }
 
     // MARK: - Bonjour

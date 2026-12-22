@@ -11,7 +11,7 @@ public final class SidecarController: ObservableObject {
 
     let appState = AppState()
     let wifi = WifiService()
-    private let statusBar = StatusBarController()
+    private lazy var statusBar = StatusBarController(controller: self)
     private var session: StreamSession?
     private var started = false
     private var sessionGeneration = 0
@@ -19,6 +19,12 @@ public final class SidecarController: ObservableObject {
     private var recovery = WifiRecovery()
     private let paths = NWPathMonitor()
     private var observers = Set<AnyCancellable>()
+    /// The user asked for a pairing code and Wi-Fi isn't listening yet.
+    @Published private(set) var isPreparingCode = false
+    /// Open the app's windows; the main window sets these, and the menu bar uses them. Until it has
+    /// appeared once, opening the app again makes SwiftUI show it.
+    var showMainWindow: () -> Void = { NSWorkspace.shared.open(Bundle.main.bundleURL) }
+    var showSettings: () -> Void = { NSWorkspace.shared.open(Bundle.main.bundleURL) }
 
     private init() {
         let center = NSWorkspace.shared.notificationCenter
@@ -49,8 +55,16 @@ public final class SidecarController: ObservableObject {
             var settings = self.appState.wifi
             settings.sharingEnabled = false
             self.appState.setWifi(settings)
+            self.isPreparingCode = false
         }
+        NotificationCenter.default.publisher(for: NSApplication.didChangeScreenParametersNotification)
+            .sink { [weak self] _ in self?.appState.refreshDisplays() }.store(in: &observers)
+        // A tablet waiting for an answer needs the window, even if it was closed.
+        wifi.$invitation.map { $0?.pending != nil }.removeDuplicates().filter { $0 }
+            .sink { [weak self] _ in self?.showMainWindow() }.store(in: &observers)
     }
+
+    var status: HostStatus { appState.status(invitation: wifi.invitation, wifiProblem: wifi.problem) }
 
     private func checkInterfaces() {
         guard recovery.changed(LocalNetworkPolicy.current().interfaces), wifi.isSharing else { return }
@@ -61,6 +75,7 @@ public final class SidecarController: ObservableObject {
     public func start() {
         guard !started else { return }
         started = true
+        appState.refreshDisplays()
         statusBar.install()
         syncWifiSharing()
         refreshPermission()
@@ -78,8 +93,8 @@ public final class SidecarController: ObservableObject {
             appState.isSessionRunning = false
             sessionGeneration += 1
             session?.stop()
-            applyStatus(
-                SessionSnapshot(state: .waiting, detail: L("Resume to find your tablet automatically.")))
+            appState.apply(SessionSnapshot())
+            appState.forgetConnection()
         } else {
             appState.isSessionRunning = true
             tick()
@@ -126,6 +141,17 @@ public final class SidecarController: ObservableObject {
         wifi.requestUSBProvision()
     }
 
+    /// Opens a pairing code, turning Wi-Fi sharing on first if needed (an explicit action, so the
+    /// saved switch follows).
+    func createCode() {
+        guard wifi.currentListener == nil else {
+            wifi.createInvitation()
+            return
+        }
+        isPreparingCode = true
+        setWifiSharing(true)
+    }
+
     /// The listener runs whenever sharing is on, in every connection method: in a USB mode it
     /// serves USB-provisioned tablets after the cable is unplugged (`RacingTransport`).
     private func syncWifiSharing() {
@@ -135,6 +161,10 @@ public final class SidecarController: ObservableObject {
     /// Wi-Fi mode swaps between waiting and listening. A USB mode restarts only a session that
     /// is still waiting, so an active USB session is never cut by turning sharing on.
     private func listenerChanged() {
+        if isPreparingCode, wifi.currentListener != nil {
+            isPreparingCode = false
+            wifi.createInvitation()
+        }
         if appState.transportMode == .wifi || appState.snapshot.state == .waiting || appState.snapshot.state == .error {
             restartSession()
         }
@@ -151,7 +181,12 @@ public final class SidecarController: ObservableObject {
     func restartSession() {
         sessionGeneration += 1
         if appState.isSessionRunning {
-            applyStatus(SessionSnapshot(state: .connected, detail: L("Applying display settings…")))
+            appState.willRestart()
+            appState.apply(
+                appState.memory.isRestarting
+                    ? SessionSnapshot(
+                        state: .connected, detail: L("Applying display settings…"), link: appState.snapshot.link)
+                    : SessionSnapshot())
         }
         session?.stop()
         if appState.isSessionRunning {
@@ -160,7 +195,10 @@ public final class SidecarController: ObservableObject {
     }
 
     func refreshPermission() {
+        let inputWasAllowed = appState.inputAllowed
         appState.inputAllowed = AXIsProcessTrusted()
+        // A session tells the tablet once, when it starts, whether it takes touch and pen.
+        if appState.inputAllowed, !inputWasAllowed, appState.snapshot.state == .streaming { restartSession() }
         let allowed = CGPreflightScreenCaptureAccess()
         if allowed != appState.screenRecordingAllowed {
             appState.screenRecordingAllowed = allowed
@@ -172,7 +210,7 @@ public final class SidecarController: ObservableObject {
     private func tick() {
         guard started, !recovery.sleeping, appState.isSessionRunning, session == nil else { return }
         guard appState.screenRecordingAllowed else {
-            applyStatus(SessionSnapshot(state: .error, detail: CaptureError.permissionRequired.localizedDescription))
+            appState.apply(SessionSnapshot(state: .error, detail: CaptureError.permissionRequired.localizedDescription))
             return
         }
         sessionGeneration += 1
@@ -185,7 +223,7 @@ public final class SidecarController: ObservableObject {
                     guard let self, self.sessionGeneration == generation,
                         self.appState.isSessionRunning
                     else { return }
-                    self.applyStatus(snapshot)
+                    self.appState.apply(snapshot)
                 }
             },
             onStopped: { [weak self] requiresUserAction in
@@ -238,11 +276,6 @@ public final class SidecarController: ObservableObject {
             onEnded: { [weak self] in
                 DispatchQueue.main.async { self?.wifi.usbEnded() }
             })
-    }
-
-    private func applyStatus(_ snapshot: SessionSnapshot) {
-        appState.apply(snapshot)
-        statusBar.update(with: snapshot)
     }
 }
 

@@ -155,7 +155,7 @@ enum CaptureError: Error, LocalizedError {
         case .startTimedOut: return L("Screen sharing took too long to start. Reconnecting.")
         case .videoStalled: return L("Video stopped. Reconnecting.")
         case .permissionRequired:
-            return L("Screen recording permission for this Otter isn't active yet. Allow Otter under “Allow Screen Recording…” and reopen the app.")
+            return L("Otter doesn't have Screen Recording permission yet. Allow it in System Settings, then open Otter again.")
         }
     }
 }

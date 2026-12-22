@@ -120,6 +120,7 @@ class WifiListener:
                 invitation=c.encode_invitation(offer.invitation) if offer and not pending else "",
                 approval=c.b64encode(offer.invitation.id) if pending else "",
                 pending=pending["label"] if pending else "",
+                expires=offer.invitation.expires if offer and not pending else 0,
                 activePeer=self.slot[0] if self.slot else "",
             )
 

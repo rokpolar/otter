@@ -5,7 +5,7 @@ from ..i18n import _
 
 
 def wifi_unavailable(config):
-    raise SetupRequired(_("Turn on Wi-Fi sharing and select an available local interface."))
+    raise SetupRequired(_("Turn on Accept Wi-Fi connections in Settings and choose a network."))
 
 
 class WifiConnection:
@@ -16,7 +16,7 @@ class WifiConnection:
         self.features = 0
 
     def connect(self, stop, emit):
-        emit("waiting", _("Waiting for a paired tablet over Wi-Fi…"))
+        emit("waiting", _("Connect from a saved tablet or create a code."))
         listener = self.listener
         with listener.cv:
             listener.waiter = self

@@ -1,17 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg_dark">#F2F6F8</color>
-    <color name="bg_card">#FFFFFF</color>
-    <color name="bg_card_alt">#EBF1F4</color>
-    <color name="bg_card_stroke">#D4E0E6</color>
-    <color name="accent">#0E748A</color>
-    <color name="accent_soft">#E3F4F8</color>
-    <color name="accent_border">#B3DFE9</color>
-    <color name="on_accent">#FFFFFF</color>
-    <color name="text_primary">#0F1D24</color>
-    <color name="text_secondary">#526570</color>
-    <color name="dot_waiting">#607580</color>
-    <color name="dot_connected">#B4690E</color>
-    <color name="dot_streaming">#12805C</color>
+    <color name="ground">#FFFFFF</color>
+    <color name="surface">#EFF3F1</color>
+    <color name="ink">#10201F</color>
+    <color name="ink_muted">#4E605C</color>
+    <color name="line">#D5DDDA</color>
+    <color name="line_strong">#748580</color>
+    <color name="tablet_ground">#EBCB45</color>
+    <color name="on_tablet">#1E1B06</color>
+    <color name="on_tablet_muted">#4D430C</color>
+    <color name="river">#0E6670</color>
+    <color name="on_river">#FFFFFF</color>
+    <color name="urchin">#AD3325</color>
     <color name="launcher_bg">#FFFFFF</color>
 </resources>

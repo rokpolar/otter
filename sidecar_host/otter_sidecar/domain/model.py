@@ -19,8 +19,8 @@ TRANSPORTS = ("usb", "wifi")
 WIFI_PORT = 27184
 
 TITLES = {
-    "waiting": "Waiting for tablet",
-    "preparing": "Preparing screen sharing",
+    "waiting": "Waiting for a tablet",
+    "preparing": "Sending the screen to the tablet",
     "streaming": "Sharing screen",
     "error": "Check the connection",
     "paused": "Paused",

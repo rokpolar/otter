@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <dimen name="home_padding">24dp</dimen>
+    <dimen name="status_text">30sp</dimen>
+    <dimen name="hint_text">17sp</dimen>
+</resources>

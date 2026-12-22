@@ -1,42 +1,97 @@
 import AppKit
+import Combine
 
-/// Owns the macOS menu-bar status item reflecting the current [SessionSnapshot].
-final class StatusBarController {
+/// The menu bar item. It stays when the window is closed, says the same sentence as the main
+/// window, and builds its menu each time it opens.
+final class StatusBarController: NSObject, NSMenuDelegate {
+    private unowned let controller: SidecarController
     private var statusItem: NSStatusItem?
-    private var statusMenuItem: NSMenuItem?
     private var currentSymbol: String?
+    private var observers = Set<AnyCancellable>()
+
+    init(controller: SidecarController) {
+        self.controller = controller
+    }
 
     func install() {
         guard statusItem == nil else { return }
         let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
         statusItem = item
-        setSymbol("display")
-
         let menu = NSMenu()
-        let status = NSMenuItem(title: L("Waiting for tablet"), action: nil, keyEquivalent: "")
-        status.isEnabled = false
-        statusMenuItem = status
-        menu.addItem(status)
+        menu.delegate = self
+        menu.autoenablesItems = false
         item.menu = menu
+        // Sent before the change, so read the status on the next turn of the main queue.
+        controller.appState.objectWillChange.merge(with: controller.wifi.objectWillChange)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in self?.updateSymbol() }.store(in: &observers)
+        updateSymbol()
     }
 
-    func update(with snapshot: SessionSnapshot) {
-        let symbol: String
-        switch snapshot.state {
-        case .waiting, .connected: symbol = "display"
-        case .streaming: symbol = "display.2"
-        case .error: symbol = "display.trianglebadge.exclamationmark"
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        Self.fill(menu, status: controller.status, mode: controller.appState.displayMode, target: self)
+    }
+
+    static func fill(_ menu: NSMenu, status: HostStatus, mode: DisplayMode, target: StatusBarController?) {
+        menu.removeAllItems()
+        let head = NSMenuItem(title: status.title, action: nil, keyEquivalent: "")
+        let text = NSMutableAttributedString(
+            string: status.title,
+            attributes: [.font: NSFont.systemFont(ofSize: 14, weight: .semibold), .foregroundColor: NSColor.labelColor])
+        if let facts = status.facts {
+            text.append(NSAttributedString(
+                string: "\n" + facts,
+                attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.secondaryLabelColor]))
         }
-        setSymbol(symbol)
-        statusMenuItem?.title =
-            snapshot.detail.isEmpty
-            ? snapshot.statusTitle : "\(snapshot.statusTitle) — \(snapshot.detail)"
+        head.attributedTitle = text
+        head.isEnabled = false
+        menu.addItem(head)
+        menu.addItem(.separator())
+
+        func add(_ title: String, _ action: Selector, _ key: String = "") {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: key)
+            item.target = target
+            menu.addItem(item)
+        }
+        switch status.step {
+        case .permission, .asking, .failed:
+            break
+        case .waiting, .pairing, .connecting, .live, .lost:
+            add(mode == .mirror ? L("Switch to Extend") : L("Switch to Mirror"), #selector(switchMode))
+            add(L("Pause"), #selector(toggleSession))
+        case .paused:
+            add(L("Resume"), #selector(toggleSession))
+        }
+        if menu.items.last?.isSeparatorItem == false { menu.addItem(.separator()) }
+        add(L("Open Otter"), #selector(openMain))
+        add(L("Settings…"), #selector(openSettings))
+        menu.addItem(.separator())
+        add(L("Quit Otter"), #selector(quit), "q")
     }
 
-    private func setSymbol(_ symbol: String) {
-        guard currentSymbol != symbol, let button = statusItem?.button else { return }
+    @objc private func switchMode() {
+        controller.appState.setDisplayMode(controller.appState.displayMode == .mirror ? .extend : .mirror)
+        controller.restartSession()
+    }
+
+    @objc private func toggleSession() { controller.toggleSession() }
+    @objc private func openMain() { controller.showMainWindow() }
+    @objc private func openSettings() { controller.showSettings() }
+    @objc private func quit() { NSApp.terminate(nil) }
+
+    private func updateSymbol() {
+        let status = controller.status
+        let symbol: String
+        switch status.step {
+        case .live: symbol = "display.2"
+        case .permission, .asking, .failed, .lost: symbol = "display.trianglebadge.exclamationmark"
+        case .waiting, .pairing, .connecting, .paused: symbol = "display"
+        }
+        guard let button = statusItem?.button else { return }
+        button.toolTip = status.title
+        guard currentSymbol != symbol else { return }
         currentSymbol = symbol
-        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Sidecar")
+        let image = NSImage(systemSymbolName: symbol, accessibilityDescription: "Otter")
         image?.isTemplate = true
         button.image = image
     }

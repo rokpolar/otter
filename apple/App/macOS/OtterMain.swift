@@ -3,7 +3,12 @@ import SidecarHost
 import SwiftUI
 
 final class OtterDelegate: NSObject, NSApplicationDelegate {
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        SidecarController.shared.start()
+    }
+
+    /// The menu bar item keeps the connection reachable after the window is closed.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
 
     func applicationWillTerminate(_ notification: Notification) {
         SidecarController.shared.stop()
@@ -15,10 +20,12 @@ struct OtterApp: App {
     @NSApplicationDelegateAdaptor(OtterDelegate.self) private var delegate
 
     var body: some Scene {
-        Window("Otter", id: "main") {
+        Window("Otter", id: SidecarScreen.windowID) {
             SidecarScreen()
-                .frame(minWidth: 540, minHeight: 540)
         }
-        .defaultSize(width: 720, height: 780)
+        .windowStyle(.hiddenTitleBar)
+        .windowResizability(.contentSize)
+
+        Settings { SidecarSettings() }
     }
 }

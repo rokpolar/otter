@@ -63,6 +63,9 @@ class SessionController(
 
         fun showWaiting(@StringRes detail: Int?)
 
+        /** The computer ended a session that was running. Called just before [showWaiting]. */
+        fun connectionLost() {}
+
         fun showConnected()
 
         fun showConfigured(width: Int, height: Int)
@@ -351,6 +354,7 @@ class SessionController(
                             }
                             host.runOnUi {
                                 if (host.alive && version == generation.get()) {
+                                    host.connectionLost()
                                     host.showWaiting(null)
                                     retry(version, policy.afterSessionEnd(request))
                                 }
