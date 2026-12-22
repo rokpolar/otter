@@ -25,6 +25,10 @@ for otter_attempt in {1..30}; do
     fi
     sleep 1
 done
+OTTER_TEST_PIPEWIRE=1 PYTHONPATH=sidecar_host /usr/bin/python3 -m unittest discover -s sidecar_host/tests -p test_pipewire.py -v || {
+    cat /tmp/otter-pipewire.log /tmp/otter-wireplumber.log
+    exit 1
+}
 OTTER_TEST_GNOME=1 PYTHONPATH=sidecar_host /usr/bin/python3 -m unittest discover -s sidecar_host/tests -p test_gnome.py -v || {
     cat /tmp/otter-mutter.log /tmp/otter-pipewire.log /tmp/otter-wireplumber.log
     exit 1

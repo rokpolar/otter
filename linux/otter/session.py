@@ -23,6 +23,7 @@ class HostSession:
         self.camera: dict = {}  # The tablet camera in this connection; empty when not offered.
         self.camera_problem = ""
         self.preparing_camera = False
+        self.mic: dict = {}  # The tablet microphone, likewise.
         self.active = True
         self.save_failed = False
         self.listeners: list = []
@@ -177,6 +178,8 @@ class HostSession:
             self._invite_when_ready()
         elif event.get("camera") is not None:
             self.camera = event["camera"]
+        elif event.get("mic") is not None:
+            self.mic = event["mic"]
         else:
             self.active = event.get("active", self.active)
             self.memory.observe(event)

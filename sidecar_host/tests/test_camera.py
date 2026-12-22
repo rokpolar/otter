@@ -246,7 +246,11 @@ class CameraSessionTests(unittest.TestCase):
 
     def make(self, factory):
         return HostController(
-            self.events.append, self.Connection, self.Backend, camera_factory=factory
+            self.events.append,
+            self.Connection,
+            self.Backend,
+            camera_factory=factory,
+            mic_factory=lambda: None,
         )
 
     def flags(self):

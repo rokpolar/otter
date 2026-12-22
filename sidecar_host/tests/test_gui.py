@@ -150,6 +150,7 @@ class GtkTests(unittest.TestCase):
                 while context.pending():
                     context.iteration(False)
             self._camera_states(page)
+            self._mic_states(page)
             self.assertTrue(page.diagnostics_text().startswith("Otter host diagnostics"))
         finally:
             page.close()
@@ -177,3 +178,20 @@ class GtkTests(unittest.TestCase):
                 self.assertTrue(settings.prepare_row.note.get_text())
                 settings.close()
                 run.assert_not_called()  # Looking never asks for an administrator.
+
+    def _mic_states(self, page):
+        from otter.mic import Setup
+
+        page.session._apply(EVENTS[2])
+        mic = {"device": "Otter Microphone", "state": "active"}
+        page.session._apply({"state": "mic", "mic": mic})
+        self.assertIn("Otter Microphone", page.mic.get_text())
+        self.assertTrue(page.mic.get_visible())
+        page.session._apply(EVENTS[0])  # Not connected any more.
+        self.assertFalse(page.mic.get_visible())
+        page.session._apply({"state": "mic", "mic": {}})
+        for state in Setup:
+            with patch("otter.mic.inspect", return_value=state):
+                settings = page.open_settings()
+                self.assertTrue(settings.mic_row.note.get_text())
+                settings.close()

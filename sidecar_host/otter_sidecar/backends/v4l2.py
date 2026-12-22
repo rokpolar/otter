@@ -13,6 +13,7 @@ from pathlib import Path
 from ..domain.ports import CameraSink, CameraSinkError
 from ..i18n import _
 from ..protocol.camera import MAX_CAMERA_FPS, MAX_CAMERA_WIDTH, CameraFailure, CameraStart
+from .gstreamer import load_gstreamer
 
 DEVICE_LABEL = "Otter Camera"
 LOOPBACK_DRIVER = "v4l2 loopback"
@@ -83,20 +84,6 @@ def find_device(
     found = [query(path) for path in (video_paths() if paths is None else paths)]
     free = [device for device in found if device and device.is_free]
     return min(free, key=lambda device: device.label != DEVICE_LABEL, default=None)
-
-
-def load_gstreamer():
-    """The Gst module, or None when it or an element the camera needs is missing."""
-    try:
-        import gi
-
-        gi.require_version("Gst", "1.0")
-        from gi.repository import Gst
-
-        Gst.init(None)
-    except (ImportError, ValueError):
-        return None
-    return Gst
 
 
 def find_decoder(Gst) -> str | None:
