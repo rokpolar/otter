@@ -57,12 +57,13 @@ otter_import() {
 }
 
 otter_verify() {
-  local app="$1" signer actual expected
+  local app="$1" signer actual expected_root expected_leaf
   signer="$(tr '[:upper:]' '[:lower:]' <<<"$2")"
-  expected="designated => identifier \"com.rokpolar.otter\" and certificate leaf = H\"$signer\""
+  expected_root="designated => identifier \"com.rokpolar.otter\" and certificate root = H\"$signer\""
+  expected_leaf="designated => identifier \"com.rokpolar.otter\" and certificate leaf = H\"$signer\""
   actual="$(codesign -d -r- "$app" 2>/dev/null)"
-  [[ "$actual" == "$expected" ]] ||
-    otter_fail "$(printf '앱의 서명 요구 사항이 릴리스 인증서와 다릅니다. 업데이트하면 권한이 풀립니다.\n예상: %s\n실제: %s' "$expected" "$actual")"
+  [[ "$actual" == "$expected_root" || "$actual" == "$expected_leaf" ]] ||
+    otter_fail "$(printf '앱의 서명 요구 사항이 릴리스 인증서와 다릅니다. 업데이트하면 권한이 풀립니다.\n예상: %s\n실제: %s' "$expected_root" "$actual")"
   printf '%s\n' "$actual"
 }
 
