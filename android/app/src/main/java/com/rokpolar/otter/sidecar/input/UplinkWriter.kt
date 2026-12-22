@@ -1,6 +1,7 @@
 package com.rokpolar.otter.sidecar.input
 
 import com.rokpolar.otter.sidecar.protocol.CameraMessages
+import com.rokpolar.otter.sidecar.protocol.MicMessages
 import com.rokpolar.otter.sidecar.protocol.PacketType
 import com.rokpolar.otter.sidecar.protocol.ProtocolWriter
 import com.rokpolar.otter.sidecar.protocol.TouchAction
@@ -13,9 +14,10 @@ import java.util.ArrayDeque
  *
  * 1. Input and control: touch, pen, gestures, heartbeats. Never dropped; if the computer stops
  *    reading and 256 of them pile up, the connection ends.
- * 2. (Audio goes here once the microphone is added.)
- * 3. Camera: one packet being written and one waiting. It drops frames instead of piling them up,
- *    and never counts toward the limit above.
+ * 2. Microphone: up to 100 ms of sound waits. When there is more, the oldest goes.
+ * 3. Camera: one packet being written and one waiting. It drops frames instead of piling them up.
+ *
+ * Neither the microphone nor the camera counts toward the limit for input.
  */
 class UplinkWriter(
     private val output: OutputStream,
@@ -25,6 +27,7 @@ class UplinkWriter(
 
     private val lock = Object()
     private val pending = ArrayDeque<Event>()
+    private val mic = MicLane()
     private val camera = CameraLane()
     private var stopped = false
     private val worker = Thread({ drain() }, "OtterUplink").also { it.start() }
@@ -62,10 +65,10 @@ class UplinkWriter(
     }
 
     /** Announces a camera stream. Frames of any other stream are refused from here on. */
-    fun startCamera(streamId: Int, body: ByteArray): Boolean = offer { it.start(streamId, body) }
+    fun startCamera(streamId: Int, body: ByteArray): Boolean = change { camera.start(streamId, body) }
 
     /** Ends the stream and forgets what has not been sent of it. */
-    fun stopCamera(streamId: Int, body: ByteArray): Boolean = offer { it.stop(streamId, body) }
+    fun stopCamera(streamId: Int, body: ByteArray): Boolean = change { camera.stop(streamId, body) }
 
     /** Never blocks. See [CameraOffer] for what the encoder has to do next. */
     fun sendCameraFrame(streamId: Int, idr: Boolean, body: ByteArray): CameraOffer =
@@ -74,10 +77,23 @@ class UplinkWriter(
             camera.offer(streamId, idr, body).also { lock.notifyAll() }
         }
 
-    private fun offer(change: (CameraLane) -> Unit): Boolean =
+    /** Announces a microphone stream. Sound of any other stream is refused from here on. */
+    fun startMic(streamId: Int, body: ByteArray): Boolean = change { mic.start(streamId, body) }
+
+    /** Ends the stream and forgets what has not been sent of it. */
+    fun stopMic(streamId: Int, body: ByteArray): Boolean = change { mic.stop(streamId, body) }
+
+    /** Never blocks. Takes [body], a MIC_DATA body, over: it may still be marked as following a gap. */
+    fun sendMicData(streamId: Int, body: ByteArray): MicOffer =
+        synchronized(lock) {
+            if (stopped) return MicOffer.CLOSED
+            mic.offer(streamId, body).also { lock.notifyAll() }
+        }
+
+    private fun change(edit: () -> Unit): Boolean =
         synchronized(lock) {
             if (stopped) return false
-            change(camera)
+            edit()
             lock.notifyAll()
             true
         }
@@ -87,9 +103,9 @@ class UplinkWriter(
             while (true) {
                 val event =
                     synchronized(lock) {
-                        while (!stopped && pending.isEmpty() && camera.isEmpty) lock.wait()
+                        while (!stopped && pending.isEmpty() && mic.isEmpty && camera.isEmpty) lock.wait()
                         if (stopped) return
-                        pending.pollFirst() ?: camera.next()
+                        pending.pollFirst() ?: mic.next() ?: checkNotNull(camera.next())
                     }
                 ProtocolWriter.writePacket(event.type, event.body, output)
             }
@@ -107,6 +123,7 @@ class UplinkWriter(
         synchronized(lock) {
             stopped = true
             pending.clear()
+            mic.clear()
             camera.clear()
             lock.notifyAll()
         }
@@ -128,36 +145,96 @@ enum class CameraOffer {
     CLOSED,
 }
 
+enum class MicOffer {
+    QUEUED,
+    /** Queued, but the oldest sound that was waiting had to go. */
+    DROPPED_OLDEST,
+    /** The connection or this stream has ended: stop the microphone. */
+    CLOSED,
+}
+
 /**
- * What waits to be sent of the camera: at most the end of one stream, the start of the next, and one
- * frame. Every frame but an IDR builds on the one before it, so once a frame is dropped the
- * computer gets none until the next IDR.
+ * What waits to be sent of one stream after another: at most the end of one, the start of the next,
+ * and the media of the current one.
  */
-internal class CameraLane {
+internal abstract class MediaLane(private val startType: Int, private val stopType: Int) {
     private val changes = ArrayDeque<UplinkWriter.Event>()
-    private var frame: UplinkWriter.Event? = null
-    private var stream: Int? = null
-    private var waitingForIdr = true
+    protected var stream: Int? = null
+        private set
 
     val isEmpty: Boolean
-        get() = changes.isEmpty() && frame == null
+        get() = changes.isEmpty() && !hasMedia
+
+    protected abstract val hasMedia: Boolean
+
+    protected abstract fun nextMedia(): UplinkWriter.Event?
+
+    protected abstract fun forgetMedia()
 
     fun start(streamId: Int, body: ByteArray) {
         // The computer takes a START as the end of any earlier stream.
         changes.clear()
-        changes.addLast(event(PacketType.CAMERA_START, body))
-        frame = null
+        changes.addLast(event(startType, body))
+        forgetMedia()
         stream = streamId
-        waitingForIdr = true
     }
 
     fun stop(streamId: Int, body: ByteArray) {
         if (stream != streamId) return
         stream = null
-        frame = null
+        forgetMedia()
         // Also after a START that is still waiting: it may have replaced the STOP of the stream before.
-        changes.addLast(event(PacketType.CAMERA_STOP, body))
+        changes.addLast(event(stopType, body))
     }
+
+    fun next(): UplinkWriter.Event? = changes.pollFirst() ?: nextMedia()
+
+    fun clear() {
+        changes.clear()
+        forgetMedia()
+        stream = null
+    }
+
+    protected fun event(type: Int, body: ByteArray) = UplinkWriter.Event(type, -1, -1, body)
+}
+
+/** Sound that is late is worth less than sound that is new, so the oldest goes first. */
+internal class MicLane : MediaLane(PacketType.MIC_START, PacketType.MIC_STOP) {
+    private val waiting = ArrayDeque<UplinkWriter.Event>()
+
+    override val hasMedia: Boolean
+        get() = waiting.isNotEmpty()
+
+    fun offer(streamId: Int, body: ByteArray): MicOffer {
+        if (stream != streamId) return MicOffer.CLOSED
+        waiting.addLast(event(PacketType.MIC_DATA, body))
+        if (waiting.size <= MAX_WAITING) return MicOffer.QUEUED
+        waiting.removeFirst()
+        // Whatever goes out next follows the gap.
+        MicMessages.markDiscontinuity(waiting.first().body)
+        return MicOffer.DROPPED_OLDEST
+    }
+
+    override fun nextMedia(): UplinkWriter.Event? = waiting.pollFirst()
+
+    override fun forgetMedia() = waiting.clear()
+
+    companion object {
+        /** 100 ms in packets of 20 ms. */
+        const val MAX_WAITING = 5
+    }
+}
+
+/**
+ * At most one frame waits. Every frame but an IDR builds on the one before it, so once a frame is
+ * dropped the computer gets none until the next IDR.
+ */
+internal class CameraLane : MediaLane(PacketType.CAMERA_START, PacketType.CAMERA_STOP) {
+    private var frame: UplinkWriter.Event? = null
+    private var waitingForIdr = true
+
+    override val hasMedia: Boolean
+        get() = frame != null
 
     fun offer(streamId: Int, idr: Boolean, body: ByteArray): CameraOffer {
         if (stream != streamId) return CameraOffer.CLOSED
@@ -173,14 +250,10 @@ internal class CameraLane {
         return CameraOffer.QUEUED
     }
 
-    fun next(): UplinkWriter.Event =
-        changes.pollFirst() ?: checkNotNull(frame).also { frame = null }
+    override fun nextMedia(): UplinkWriter.Event? = frame.also { frame = null }
 
-    fun clear() {
-        changes.clear()
+    override fun forgetMedia() {
         frame = null
-        stream = null
+        waitingForIdr = true
     }
-
-    private fun event(type: Int, body: ByteArray) = UplinkWriter.Event(type, -1, -1, body)
 }

@@ -12,6 +12,10 @@
          QR or turns the tablet camera on during a connection. Never used in the background. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- To be the computer's microphone. Requested when the user turns the tablet microphone on during a
+         connection. Never used in the background. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-feature android:name="android.hardware.microphone" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-feature android:name="android.hardware.usb.accessory" android:required="false" />
 
