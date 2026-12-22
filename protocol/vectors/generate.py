@@ -50,7 +50,7 @@ def caps(os_id, flags, version=1, tail=b""):
 
 
 def caps_fields(os_id, extended=False, input=False, pressure=False, tilt=False, gestures=False,
-                wifi_pairing=False):
+                wifi_pairing=False, camera=False, mic=False):
     return {
         "os": os_id,
         "extended": extended,
@@ -59,6 +59,8 @@ def caps_fields(os_id, extended=False, input=False, pressure=False, tilt=False, 
         "tilt": tilt,
         "gestures": gestures,
         "wifiPairing": wifi_pairing,
+        "camera": camera,
+        "mic": mic,
     }
 
 
@@ -68,6 +70,33 @@ def gesture(kind, phase, x, y, dx, dy, tail=b""):
 
 def gesture_fields(kind, phase, x, y, dx, dy):
     return {"kind": kind, "phase": phase, "x": x, "y": y, "dx": dx, "dy": dy}
+
+
+CAMERA_SPS, CAMERA_PPS = bytes.fromhex("6742c01f"), bytes.fromhex("68ce3c80")
+
+
+def camera_start(stream=1, codec=0, facing=0, fps=30, width=1280, height=720, version=1,
+                 sps=CAMERA_SPS, pps=CAMERA_PPS, tail=b""):
+    head = struct.pack("<HBBBBHH", version, stream, codec, facing, fps, width, height)
+    return head + struct.pack("<H", len(sps)) + sps + struct.pack("<H", len(pps)) + pps + tail
+
+
+def camera_start_fields(stream=1, facing=0, fps=30, width=1280, height=720):
+    return {"streamId": stream, "facing": facing, "fps": fps, "width": width, "height": height,
+            "sps": CAMERA_SPS.hex(), "pps": CAMERA_PPS.hex()}
+
+
+def camera_frame(nals, stream=1, flags=1, pts=123456, count=None, tail=b""):
+    body = struct.pack("<BBQH", stream, flags, pts, len(nals) if count is None else count)
+    return body + b"".join(struct.pack("<I", len(n)) + n for n in nals) + tail
+
+
+def case(name, body, expect, canonical=False):
+    result = {"name": name, "body": body.hex(), "expect": expect}
+    return result | ({"canonical": True} if canonical else {})
+
+
+P_SLICE = bytes.fromhex("419a")
 
 
 vectors = {
@@ -188,7 +217,7 @@ vectors = {
     ],
     # Parsed by the tablet. "canonical" bodies are what the hosts serialize.
     # os: 1 macOS, 2 Windows, 3 Linux. flags: 1 extended, 2 input, 4 pressure, 8 tilt, 16 gestures,
-    # 32 USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md).
+    # 32 USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md), 64 tablet camera, 128 tablet microphone.
     "caps": [
         {
             "name": "macOS extended display with pressure, tilt and gestures",
@@ -217,11 +246,23 @@ vectors = {
         {
             "name": "unknown flag bits, unknown os and trailing bytes are ignored",
             "body": caps(9, 0xFFFF_FFE1, tail=b"\xff").hex(),
-            "expect": caps_fields(0, extended=True, wifi_pairing=True),
+            "expect": caps_fields(0, extended=True, wifi_pairing=True, camera=True, mic=True),
         },
         {
-            "name": "bits above the Wi-Fi pairing bit are ignored",
-            "body": caps(2, 0xFFFF_FFC0).hex(),
+            "name": "Linux that takes the tablet camera",
+            "body": caps(3, 0b1010011).hex(),
+            "expect": caps_fields(3, extended=True, input=True, gestures=True, camera=True),
+            "canonical": True,
+        },
+        {
+            "name": "the microphone bit is separate from the camera bit",
+            "body": caps(3, 0b10000000).hex(),
+            "expect": caps_fields(3, mic=True),
+            "canonical": True,
+        },
+        {
+            "name": "bits above the microphone bit are ignored",
+            "body": caps(2, 0xFFFF_FF00).hex(),
             "expect": caps_fields(2),
         },
         {"name": "6 bytes is rejected", "body": caps(1, 1)[:6].hex(), "expect": None},
@@ -276,6 +317,72 @@ vectors = {
         {"name": "7 bytes is rejected", "body": TOUCH_BODY[:7].hex(), "expect": None},
         {"name": "action 4 is rejected", "body": (b"\x04" + TOUCH_BODY[1:]).hex(), "expect": None},
         {"name": "tool 3 is rejected", "body": (TOUCH_BODY[:1] + b"\x03" + TOUCH_BODY[2:]).hex(), "expect": None},
+    ],
+    # 0x20-0x22 are parsed by a host that set the camera bit; "canonical" bodies are what the tablet
+    # serializes. A rejected body ends only the camera stream, never the display session.
+    # facing: 0 front, 1 back, 2 external. codec: 0 H.264.
+    "cameraStart": [
+        case("front camera, 720p at 30 fps", camera_start(), camera_start_fields(), canonical=True),
+        case("back camera at the largest size", camera_start(255, facing=1, width=1920, height=1080),
+             camera_start_fields(255, facing=1, width=1920, height=1080), canonical=True),
+        case("external camera at 15 fps", camera_start(2, facing=2, fps=15, width=640, height=480),
+             camera_start_fields(2, facing=2, fps=15, width=640, height=480), canonical=True),
+        case("unknown trailing bytes are ignored", camera_start(tail=b"\xff"), camera_start_fields()),
+        case("version 2 is rejected", camera_start(version=2), None),
+        case("unknown codec is rejected", camera_start(codec=1), None),
+        case("unknown facing is rejected", camera_start(facing=3), None),
+        case("0 fps is rejected", camera_start(fps=0), None),
+        case("31 fps is rejected", camera_start(fps=31), None),
+        case("width above 1920 is rejected", camera_start(width=1922), None),
+        case("height above 1080 is rejected", camera_start(height=1082), None),
+        case("zero width is rejected", camera_start(width=0), None),
+        case("odd height is rejected", camera_start(height=719), None),
+        case("empty sps is rejected", camera_start(sps=b""), None),
+        case("a NAL that is not an sps is rejected", camera_start(sps=CAMERA_PPS), None),
+        case("pps length past the body is rejected", camera_start()[:-1], None),
+        case("body shorter than the header is rejected", camera_start()[:9], None),
+    ],
+    # flags: 1 IDR, which must match the NALs. Other flag bits are reserved and ignored.
+    "cameraFrame": [
+        case("IDR frame", camera_frame([IDR]),
+             {"streamId": 1, "idr": True, "pts": 123456, "nals": [IDR.hex()]}, canonical=True),
+        case("dependent frame with two NALs", camera_frame([P_SLICE, SEI], 255, 0, 2**40),
+             {"streamId": 255, "idr": False, "pts": 2**40, "nals": [P_SLICE.hex(), SEI.hex()]},
+             canonical=True),
+        case("reserved flag bits are ignored", camera_frame([IDR], flags=0xFF),
+             {"streamId": 1, "idr": True, "pts": 123456, "nals": [IDR.hex()]}),
+        case("body shorter than the header is rejected", camera_frame([])[:11], None),
+        case("zero NAL count is rejected", camera_frame([]), None),
+        case("empty NAL is rejected", camera_frame([b""]), None),
+        case("NAL longer than the body is rejected", camera_frame([IDR])[:-1], None),
+        case("NAL count above the body is rejected", camera_frame([IDR], count=2), None),
+        case("trailing bytes are rejected", camera_frame([IDR], tail=b"\x00"), None),
+        case("IDR flag without an IDR NAL is rejected", camera_frame([P_SLICE]), None),
+        case("IDR NAL without the flag is rejected", camera_frame([IDR], flags=0), None),
+    ],
+    # reason: 0 user, 1 permission, 2 another app took the camera, 3 heat, 4 error.
+    "cameraStop": [
+        case("stopped by the user", struct.pack("<BB", 1, 0), {"streamId": 1, "reason": 0}, canonical=True),
+        case("stopped by heat", struct.pack("<BB", 255, 3), {"streamId": 255, "reason": 3}, canonical=True),
+        case("an unknown reason still stops, as an error", struct.pack("<BB", 1, 9),
+             {"streamId": 1, "reason": 4}),
+        case("unknown trailing bytes are ignored", struct.pack("<BB", 1, 2) + b"\xff",
+             {"streamId": 1, "reason": 2}),
+        case("1 byte is rejected", b"\x01", None),
+    ],
+    # Parsed by the tablet; "canonical" bodies are what the hosts serialize.
+    # kind: 0 ready, 1 failed, 2 request IDR, 3 bitrate cap in kbps.
+    "cameraControl": [
+        case("ready", struct.pack("<BBI", 1, 0, 0), {"streamId": 1, "kind": 0, "value": 0}, canonical=True),
+        case("failed", struct.pack("<BBI", 1, 1, 2), {"streamId": 1, "kind": 1, "value": 2}, canonical=True),
+        case("IDR request", struct.pack("<BBI", 255, 2, 0), {"streamId": 255, "kind": 2, "value": 0},
+             canonical=True),
+        case("bitrate cap", struct.pack("<BBI", 1, 3, 1500), {"streamId": 1, "kind": 3, "value": 1500},
+             canonical=True),
+        case("unknown trailing bytes are ignored", struct.pack("<BBI", 1, 0, 0) + b"\xff",
+             {"streamId": 1, "kind": 0, "value": 0}),
+        case("unknown kind is ignored", struct.pack("<BBI", 1, 4, 0), None),
+        case("5 bytes is rejected", struct.pack("<BBI", 1, 0, 0)[:5], None),
     ],
 }
 

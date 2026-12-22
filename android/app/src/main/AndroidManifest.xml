@@ -8,7 +8,8 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Discovery: hear the computer's UDP announcements and mDNS while finding a saved computer. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
-    <!-- Only to scan a pairing QR code, requested when the user taps Scan QR. -->
+    <!-- To scan a pairing QR code, and to be the computer's webcam. Requested when the user taps Scan
+         QR or turns the tablet camera on during a connection. Never used in the background. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />

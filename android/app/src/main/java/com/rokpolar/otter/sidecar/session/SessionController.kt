@@ -7,6 +7,7 @@ import androidx.annotation.StringRes
 import com.rokpolar.otter.sidecar.R
 import com.rokpolar.otter.sidecar.diagnostics.Diagnostics
 import com.rokpolar.otter.sidecar.input.TouchSender
+import com.rokpolar.otter.sidecar.protocol.CameraControl
 import com.rokpolar.otter.sidecar.protocol.HelloMessage
 import com.rokpolar.otter.sidecar.protocol.HostCaps
 import com.rokpolar.otter.sidecar.settings.AppSettings
@@ -78,6 +79,9 @@ class SessionController(
         fun showStats(stats: StreamStats)
 
         fun showHostCaps(caps: HostCaps)
+
+        /** The computer's answer to the camera stream this tablet sends. */
+        fun cameraControl(control: CameraControl) {}
 
         fun reconnect()
 
@@ -334,6 +338,9 @@ class SessionController(
                     },
                     onHostCaps = { current, caps ->
                         updateSessionUi(current) { host.showHostCaps(caps) }
+                    },
+                    onCameraControl = { current, control ->
+                        updateSessionUi(current) { host.cameraControl(control) }
                     },
                     onCongested = { current ->
                         if (request is ConnectionRequest.Wifi && !request.lowerQuality) {

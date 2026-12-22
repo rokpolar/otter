@@ -6,6 +6,7 @@ python.install_sources(
     'otter/__init__.py',
     'otter/__main__.py',
     'otter/app.py',
+    'otter/camera.py',
     'otter/desk_layout.py',
     'otter/packages.py',
     'otter/session.py',
@@ -48,6 +49,23 @@ install_data(
   install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'scalable' / 'apps',
 )
 
+# Run through pkexec from the settings window (otter/camera.py), never while installing.
+helper_dir = get_option('libexecdir') / 'otter'
+install_data(
+  'scripts/prepare-camera.sh',
+  rename: 'prepare-camera',
+  install_dir: helper_dir,
+  install_mode: 'rwxr-xr-x',
+)
+policy_conf = configuration_data()
+policy_conf.set('HELPER', get_option('prefix') / helper_dir / 'prepare-camera')
+configure_file(
+  input: 'data/com.rokpolar.otter.policy.in',
+  output: 'com.rokpolar.otter.policy',
+  configuration: policy_conf,
+  install: true,
+  install_dir: get_option('datadir') / 'polkit-1' / 'actions',
+)
 
 # Shared Windows/Ubuntu USB host; macOS continues to use its native package.
 python.install_sources(
@@ -73,6 +91,7 @@ python.install_sources(
 python.install_sources(
   [
     '../sidecar_host/otter_sidecar/protocol/__init__.py',
+    '../sidecar_host/otter_sidecar/protocol/camera.py',
     '../sidecar_host/otter_sidecar/protocol/packets.py',
     '../sidecar_host/otter_sidecar/protocol/h264.py',
   ],
@@ -113,6 +132,7 @@ python.install_sources(
     '../sidecar_host/otter_sidecar/backends/dbus.py',
     '../sidecar_host/otter_sidecar/backends/gnome.py',
     '../sidecar_host/otter_sidecar/backends/x11.py',
+    '../sidecar_host/otter_sidecar/backends/v4l2.py',
     '../sidecar_host/otter_sidecar/backends/win32.py',
     '../sidecar_host/otter_sidecar/backends/windows.py',
   ],
@@ -122,6 +142,7 @@ python.install_sources(
 python.install_sources(
   [
     '../sidecar_host/otter_sidecar/application/__init__.py',
+    '../sidecar_host/otter_sidecar/application/camera.py',
     '../sidecar_host/otter_sidecar/application/diagnostics.py',
     '../sidecar_host/otter_sidecar/application/streaming.py',
     '../sidecar_host/otter_sidecar/application/video_sender.py',

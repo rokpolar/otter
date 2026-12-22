@@ -78,7 +78,7 @@ class VectorTests(unittest.TestCase):
     def test_host_serializes_canonical_caps(self):
         bits = {"extended": p.CAPS_EXTENDED, "input": p.CAPS_INPUT}
         bits |= {"pressure": p.CAPS_PRESSURE, "tilt": p.CAPS_TILT, "gestures": p.CAPS_GESTURES}
-        bits |= {"wifiPairing": p.CAPS_WIFI_PAIRING}
+        bits |= {"wifiPairing": p.CAPS_WIFI_PAIRING, "camera": p.CAPS_CAMERA, "mic": p.CAPS_MIC}
         for case in VECTORS["caps"]:
             if case.get("canonical"):
                 with self.subTest(case["name"]):
@@ -86,6 +86,55 @@ class VectorTests(unittest.TestCase):
                     flags = sum(bit for name, bit in bits.items() if want[name])
                     wire = p.caps(want["os"], flags)
                     self.assertEqual(wire, p.packet(p.CAPS, bytes.fromhex(case["body"])))
+
+    def check_parser(self, name, parser, fields):
+        """`fields` turns a parsed body into the vector's "expect"."""
+        for case in VECTORS[name]:
+            with self.subTest(case["name"]):
+                body = bytes.fromhex(case["body"])
+                if case["expect"] is None:
+                    self.assertRaises(ValueError, parser, body)
+                else:
+                    self.assertEqual(fields(parser(body)), case["expect"])
+
+    def test_camera_from_the_tablet(self):
+        self.check_parser(
+            "cameraStart",
+            p.CameraStart.parse,
+            lambda start: {
+                "streamId": start.stream_id,
+                "facing": start.facing,
+                "fps": start.fps,
+                "width": start.width,
+                "height": start.height,
+                "sps": start.sps.hex(),
+                "pps": start.pps.hex(),
+            },
+        )
+        self.check_parser(
+            "cameraFrame",
+            p.CameraFrame.parse,
+            lambda frame: {
+                "streamId": frame.stream_id,
+                "idr": frame.idr,
+                "pts": frame.pts_micros,
+                "nals": [nal.hex() for nal in frame.nals],
+            },
+        )
+        self.check_parser(
+            "cameraStop",
+            p.CameraStop.parse,
+            lambda stop: {"streamId": stop.stream_id, "reason": stop.reason},
+        )
+
+    def test_host_serializes_canonical_camera_control(self):
+        for case in VECTORS["cameraControl"]:
+            if case.get("canonical"):
+                with self.subTest(case["name"]):
+                    want = case["expect"]
+                    wire = p.camera_control(want["streamId"], want["kind"], want["value"])
+                    body = bytes.fromhex(case["body"])
+                    self.assertEqual(wire, p.packet(p.PacketType.CAMERA_CONTROL, body))
 
     def test_out_of_range_tablet_size_is_fit_like_the_macos_host(self):
         def hello(width, height):

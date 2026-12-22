@@ -90,7 +90,7 @@ CI 서명에 필요한 저장소 Secrets:
 
 | 항목 | 상태 | 내용 |
 | --- | --- | --- |
-| 권한 | ✅ | `INTERNET`은 ADB `127.0.0.1` 루프백과 로컬 Wi-Fi(TLS 1.3)에 씁니다. Wi-Fi 탐색·잠금에 `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `WAKE_LOCK`, `CHANGE_WIFI_MULTICAST_STATE`를 쓰고, `CAMERA`는 QR 스캔을 누를 때만 요청합니다. 외부 서버에 접속하는 코드는 없습니다 |
+| 권한 | ✅ | `INTERNET`은 ADB `127.0.0.1` 루프백과 로컬 Wi-Fi(TLS 1.3)에 씁니다. Wi-Fi 탐색·잠금에 `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `WAKE_LOCK`, `CHANGE_WIFI_MULTICAST_STATE`를 쓰고, `CAMERA`는 QR 스캔을 누를 때와 연결 중에 태블릿 카메라를 켤 때만 요청합니다. 백그라운드 촬영과 포그라운드 서비스는 없습니다. 외부 서버에 접속하는 코드는 없습니다 |
 | 내보낸 컴포넌트 | ✅ | `MainActivity`(런처·USB 액세서리 인텐트)만 exported. `SettingsActivity`는 비공개 |
 | 소켓 노출 | ✅ | ADB 수신 소켓은 `127.0.0.1`에만 바인드하고 루프백이 아닌 연결은 거부합니다. Wi-Fi는 태블릿이 호스트의 고정 SPKI 핀을 검증해 발신 연결합니다 |
 | USB 사용자 동의 | ✅ | AOA는 Android 시스템 액세서리 대화상자, ADB는 USB 디버깅 승인 대화상자를 씁니다 |
@@ -102,7 +102,7 @@ CI 서명에 필요한 저장소 Secrets:
 
 | 항목 | 상태 | 내용 |
 | --- | --- | --- |
-| 개인정보 안내 | ✅ | [PRIVACY.md](PRIVACY.md). 수집·전송하는 개인 데이터가 없습니다(분석·광고·충돌 보고 SDK 없음). 스토어용 별도 URL은 필요 없습니다 |
+| 개인정보 안내 | ✅ | [PRIVACY.md](PRIVACY.md). 개발자나 외부 서버로 보내는 개인 데이터가 없습니다(분석·광고·충돌 보고 SDK 없음). 태블릿 카메라 영상은 사용자의 컴퓨터로만 갑니다. 스토어용 별도 URL은 필요 없습니다 |
 | 라이선스 | ✅ | 저장소는 [MIT](../LICENSE)(2026-12-04 결정). Android 앱은 설정 › 오픈소스 라이선스에서 AndroidX·Material 등 Apache-2.0 고지를 보여 줍니다 |
 | 호스트 필요 안내 | ⚠️ | 데스크톱 호스트가 없으면 앱은 대기 화면만 보여 줍니다. 릴리스 노트와 README 첫 화면에 "컴퓨터용 Otter와 함께 쓰는 앱"임을 적습니다 |
 
@@ -114,6 +114,19 @@ CI 서명에 필요한 저장소 Secrets:
 | 다중 창·크기 변경 | ✅ | `configChanges`를 보강했습니다. Galaxy A17 자유 창, TB710FU 분할 화면 실기 확인 |
 | 스타일러스 | ✅ | 필압·기울기·호버·지우개 전송, 로컬 잉크 미리보기 |
 | 키보드·마우스 | ❓ | 태블릿에 연결한 외부 입력 장치 동작은 미확인 |
+
+## 태블릿 카메라(Ubuntu)
+
+에뮬레이터와 자동 테스트로만 확인했습니다. 아래를 실기로 확인하기 전에는 릴리스 노트에 "확인하지 않음"으로 적습니다.
+
+| 항목 | 상태 | 내용 |
+| --- | --- | --- |
+| 가상 카메라가 회의 앱에 보임(C0) | ❓ | Secure Boot를 켠 Ubuntu 24.04·26.04에서 [`check_ubuntu_camera.py`](../scripts/bench/check_ubuntu_camera.py)로 Chrome, Firefox, Zoom, Discord, OBS와 OBS 가상 카메라 공존을 확인합니다. Chrome이나 Firefox에서 보이지 않으면 카메라를 배포하지 않습니다 |
+| 화면과 동시 사용(C1) | ❓ | 실제 태블릿에서 720p 24 fps 이상, 카메라 지연 중앙값 200 ms 이하, 터치 지연 증가 p95 20 ms 이하, 10분 동안 화면 fps 저하 10% 이하 |
+| 설치 → 준비 → Chrome 회의 → 끄기 | ❓ | 깨끗한 Ubuntu에 `.deb`를 설치해 1회 확인합니다. 설치만으로 관리자 암호를 묻거나 모듈을 불러오지 않아야 합니다 |
+| 끄기와 해제 | ❓ | 태블릿 끄기 버튼, 연결 끊기, 케이블 뽑기, 홈 버튼, 화면 잠금 뒤 태블릿 카메라 표시등이 바로 꺼지고, 1초 안에 Otter가 `/dev/video*`를 놓습니다 |
+| 방향 | ❓ | 전면·후면을 가로·세로·거꾸로 들고 바로 서는지, 전면 영상의 글자가 반전되지 않는지 확인합니다 |
+| `.deb` 제거 | ❓ | `/etc/modules-load.d/otter-camera.conf`와 `/etc/modprobe.d/otter-camera.conf`가 남지 않습니다 |
 
 ## 안정성·진단
 

@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.view.Surface
 import com.rokpolar.otter.sidecar.diagnostics.Diagnostics
 import com.rokpolar.otter.sidecar.input.TouchSender
+import com.rokpolar.otter.sidecar.protocol.CameraControl
 import com.rokpolar.otter.sidecar.protocol.ConfigMessage
 import com.rokpolar.otter.sidecar.protocol.FrameRef
 import com.rokpolar.otter.sidecar.protocol.HelloMessage
@@ -36,6 +37,7 @@ class VideoSession(
     private val onRendered: (VideoSession) -> Unit,
     private val onStats: (VideoSession, StreamStats) -> Unit,
     private val onHostCaps: (VideoSession, HostCaps) -> Unit,
+    private val onCameraControl: (VideoSession, CameraControl) -> Unit = { _, _ -> },
     private val onCongested: (VideoSession) -> Unit = {},
     private val wifiFeatures: Int = 0,
     /** Set on USB sessions only: USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md). */
@@ -149,6 +151,7 @@ class VideoSession(
                         sender.sendControl(PacketType.WIFI_OFFER, it)
                     }
                 }
+                is CameraControl -> onCameraControl(this, message)
                 null -> continue
             }
         }

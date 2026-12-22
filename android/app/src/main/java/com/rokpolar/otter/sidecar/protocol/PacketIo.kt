@@ -18,6 +18,11 @@ object PacketType {
     const val WIFI_OFFER: Int = 0x15
     const val WIFI_PROVISION: Int = 0x16
     const val WIFI_PROVISION_RESULT: Int = 0x17
+    /** The tablet's camera (CameraMessages.kt), only for hosts whose CAPS has the camera bit. */
+    const val CAMERA_START: Int = 0x20
+    const val CAMERA_FRAME: Int = 0x21
+    const val CAMERA_STOP: Int = 0x22
+    const val CAMERA_CONTROL: Int = 0x23
 }
 
 /** A packet whose body lives in a reused buffer at [bodyOffset, bodyOffset + bodyLength). */

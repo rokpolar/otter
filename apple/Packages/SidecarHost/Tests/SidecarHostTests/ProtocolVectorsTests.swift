@@ -52,6 +52,26 @@ final class ProtocolVectorsTests: XCTestCase {
         }
     }
 
+    /// This host never offers a camera, but a tablet that sends one anyway must not end the session.
+    func testCameraPacketsAreSkipped() throws {
+        var wire = Data()
+        for (kind, name) in [(0x20, "cameraStart"), (0x21, "cameraFrame"), (0x22, "cameraStop")] {
+            for test in cases(name) {
+                let body = hex(test["body"])
+                wire.appendUInt32LE(UInt32(body.count + 1))
+                wire.append(UInt8(kind))
+                wire.append(body)
+            }
+        }
+        wire.append(contentsOf: [2, 0, 0, 0, PacketType.touch.rawValue, 9])
+        let stream = InputStream(data: wire)
+        stream.open()
+        defer { stream.close() }
+        let (type, body) = try readPacket(from: stream)
+        XCTAssertEqual(type, .touch)
+        XCTAssertEqual(body, Data([9]))
+    }
+
     func testHello() {
         for test in cases("hello") {
             let name = test["name"] as! String
@@ -110,6 +130,7 @@ final class ProtocolVectorsTests: XCTestCase {
         let bits: [(String, CapsMessage.Flags)] = [
             ("extended", .extended), ("input", .input), ("pressure", .pressure), ("tilt", .tilt),
             ("gestures", .gestures), ("wifiPairing", .wifiPairing),
+            ("camera", .camera), ("mic", .mic),
         ]
         let cases = cases("caps").filter {
             $0["canonical"] as? Bool == true && ($0["expect"] as! [String: Any])["os"] as! Int == 1

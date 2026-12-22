@@ -104,6 +104,8 @@ class ProtocolTest {
             val body = caps.body()
             assertEquals(caps, HostCaps.parse(body, 0, body.size))
         }
+        val camera = HostCaps(HostOs.LINUX, true, true, false, false, true, camera = true)
+        assertEquals(camera, HostCaps.parse(camera.body(), 0, 7))
         val mac = HostCaps(HostOs.MACOS, false, true, true, true, true)
         assertEquals(mac, HostCaps.parse(mac.body(), 0, 7))
     }

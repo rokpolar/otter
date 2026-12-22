@@ -149,9 +149,31 @@ class GtkTests(unittest.TestCase):
                 page.session._apply(status)
                 while context.pending():
                     context.iteration(False)
+            self._camera_states(page)
             self.assertTrue(page.diagnostics_text().startswith("Otter host diagnostics"))
         finally:
             page.close()
             page.controller.thread.join(timeout=2)
             window.destroy()
         self.assertFalse(page.controller.thread.is_alive())
+
+    def _camera_states(self, page):
+        from otter.camera import CameraSetup, Setup
+
+        active = {"device": "Otter Camera", "width": 1280, "height": 720, "fps": 30}
+        page.session._apply(EVENTS[2])
+        page.session._apply({"state": "camera", "camera": active | {"state": "active"}})
+        self.assertTrue(page.camera.get_visible())
+        self.assertIn("1280×720", page.camera.get_text())
+        page.session._apply({"state": "camera", "camera": {}})
+        self.assertFalse(page.camera.get_visible())
+        for state in Setup:
+            with (
+                patch("otter.camera.inspect", return_value=CameraSetup(state, "Otter Camera")),
+                patch("otter.session.run_helper") as run,
+            ):
+                settings = page.open_settings()
+                self.assertEqual(settings.prepare.get_visible(), state != Setup.READY)
+                self.assertTrue(settings.prepare_row.note.get_text())
+                settings.close()
+                run.assert_not_called()  # Looking never asks for an administrator.

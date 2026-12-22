@@ -1,8 +1,9 @@
 """Platform backend factory selecting Windows, GNOME Wayland, or X11 lazily."""
 
 import os
+import sys
 
-from ..domain.ports import DisplayBackend
+from ..domain.ports import CameraSink, DisplayBackend
 
 
 def create_linux_backend(options, video, stop, emit) -> DisplayBackend:
@@ -23,7 +24,17 @@ def create_platform_backend(options, video, stop, emit) -> DisplayBackend:
     return create_linux_backend(options, video, stop, emit)
 
 
+def create_camera_sink() -> CameraSink | None:
+    """The virtual camera for this session, or None where there isn't a usable one."""
+    if not sys.platform.startswith("linux"):
+        return None
+    from .v4l2 import V4l2CameraSink
+
+    return V4l2CameraSink.available()
+
+
 __all__ = [
+    "create_camera_sink",
     "create_linux_backend",
     "create_platform_backend",
 ]

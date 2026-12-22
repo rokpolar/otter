@@ -85,6 +85,10 @@ struct CapsMessage {
         static let gestures = Flags(rawValue: 1 << 4)
         /// USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md). Advertised only on USB sessions.
         static let wifiPairing = Flags(rawValue: 1 << 5)
+        /// The tablet's camera and microphone, packets 0x20-0x27. This host has no virtual camera or
+        /// microphone, so it never sets these, and `readPacket` skips those packets like any it doesn't know.
+        static let camera = Flags(rawValue: 1 << 6)
+        static let mic = Flags(rawValue: 1 << 7)
     }
 
     static let macOS: UInt8 = 1

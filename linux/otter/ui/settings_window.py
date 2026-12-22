@@ -6,6 +6,7 @@ import subprocess
 from gi.repository import Adw, Gtk
 from otter_sidecar.i18n import _
 
+from .. import camera
 from ..packages import INSTALL_COMMAND
 from .widgets import SettingRow, button, label, line, name
 
@@ -75,6 +76,7 @@ class SettingsWindow(Adw.Window):
         self.tablets = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         content.append(self.tablets)
         content.append(self._build_display())
+        content.append(self._build_camera())
         content.append(self._build_help())
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         box.append(Adw.HeaderBar())
@@ -167,6 +169,47 @@ class SettingsWindow(Adw.Window):
             self.displays_row,
         )
 
+    def _build_camera(self) -> Gtk.Box:
+        self.prepare = button(_("Prepare tablet camera"), self._prepare_camera)
+        self.prepare_row = SettingRow(_("Virtual camera"), self.prepare)
+        self.keep_camera = Switch(
+            _("Keep it ready after a restart"),
+            lambda on: self.session.prepare_camera("--persist" if on else "--forget"),
+        )
+        self.keep_row = SettingRow(_("Keep it ready after a restart"), self.keep_camera)
+        self.camera_setup: camera.CameraSetup | None = None
+        self.camera_seen: tuple | None = None
+        return self._group(_("Tablet camera"), self.prepare_row, self.keep_row)
+
+    def _prepare_camera(self) -> None:
+        if self.camera_setup.state == camera.Setup.NEEDED:
+            self.session.prepare_camera()
+            return
+        # Nothing to ask an administrator for: look again at what the user changed.
+        self.camera_seen = None
+        self.session.camera_changed()
+
+    def _refresh_camera(self) -> None:
+        session = self.session
+        seen = (session.preparing_camera, session.camera_problem, session.camera.get("state"))
+        if seen == self.camera_seen:
+            return  # Looking at the devices on every video report would be wasteful.
+        self.camera_seen = seen
+        busy, problem, state = seen
+        setup = self.camera_setup = camera.inspect()
+        live = state in ("starting", "active")
+        ready = setup.state == camera.Setup.READY or live
+        note = camera.camera_note(session.camera) if live else camera.setup_note(setup)
+        self.prepare_row.set_note(problem or note)
+        needed = setup.state == camera.Setup.NEEDED
+        self.prepare.set_label(_("Prepare tablet camera") if needed else _("Try again"))
+        self.prepare.set_visible(not ready)
+        self.prepare.set_sensitive(not busy)
+        self.keep_camera.select(setup.persisted)
+        self.keep_camera.set_sensitive(not busy)
+        for widget in (self.keep_row, self.keep_row.line):
+            widget.set_visible(ready or setup.persisted)
+
     def _build_help(self) -> Gtk.Box:
         self.input = Switch(
             _("Control the PC with touch and pen"),
@@ -210,6 +253,7 @@ class SettingsWindow(Adw.Window):
         self.fps.select(options.fps)
         self.bitrate.select(options.bitrate)
         self.input.select(options.input_enabled)
+        self._refresh_camera()
         # Rebuilding on every video report would take the keyboard focus away.
         if self.listed is wifi:
             return
