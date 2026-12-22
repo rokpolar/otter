@@ -102,7 +102,11 @@ public partial class SettingsWindow : Window
             _session.SetTransport(Tagged(Method));
     }
 
-    private void SharingClicked(object sender, RoutedEventArgs e) => _session.SetSharing(Sharing.IsChecked == true);
+    private void SharingChanged(object sender, RoutedEventArgs e)
+    {
+        if (!_refreshing)
+            _session.SetSharing(Sharing.IsChecked == true);
+    }
 
     private void NetworkChanged(object sender, SelectionChangedEventArgs e)
     {
@@ -121,8 +125,11 @@ public partial class SettingsWindow : Window
             });
     }
 
-    private void InputClicked(object sender, RoutedEventArgs e) =>
-        _session.Update(_session.Options with { InputEnabled = InputEnabled.IsChecked == true });
+    private void InputChanged(object sender, RoutedEventArgs e)
+    {
+        if (!_refreshing)
+            _session.Update(_session.Options with { InputEnabled = InputEnabled.IsChecked == true });
+    }
 
     private void CopyReport(object sender, RoutedEventArgs e)
     {

@@ -15,7 +15,7 @@
                     </ComboBox>
                 </views:SettingRow>
                 <views:SettingRow x:Name="SharingRow" Label="{DynamicResource Str.Sharing}" IsProblem="True">
-                    <CheckBox x:Name="Sharing" Style="{StaticResource Switch}" Click="SharingClicked" AutomationProperties.Name="{DynamicResource Str.Sharing}"/>
+                    <CheckBox x:Name="Sharing" Style="{StaticResource Switch}" Checked="SharingChanged" Unchecked="SharingChanged" AutomationProperties.Name="{DynamicResource Str.Sharing}"/>
                 </views:SettingRow>
                 <views:SettingRow x:Name="AddressRow" Label="{DynamicResource Str.Address}">
                     <TextBlock x:Name="Addresses" TextAlignment="Right"/>
@@ -65,7 +65,7 @@
             <StackPanel Margin="24,32,24,24">
                 <TextBlock Text="{DynamicResource Str.InputAndHelp}" Style="{StaticResource Heading}"/>
                 <views:SettingRow Label="{DynamicResource Str.UsePointer}" HasLine="False">
-                    <CheckBox x:Name="InputEnabled" Style="{StaticResource Switch}" Click="InputClicked" ToolTip="{DynamicResource Str.PointerNote}" AutomationProperties.Name="{DynamicResource Str.UsePointer}"/>
+                    <CheckBox x:Name="InputEnabled" Style="{StaticResource Switch}" Checked="InputChanged" Unchecked="InputChanged" ToolTip="{DynamicResource Str.PointerNote}" AutomationProperties.Name="{DynamicResource Str.UsePointer}"/>
                 </views:SettingRow>
                 <views:SettingRow Label="{DynamicResource Str.SetupGuide}">
                     <Button Content="{DynamicResource Str.Open}" Click="OpenGuide" AutomationProperties.Name="{DynamicResource Str.SetupGuide}"/>
