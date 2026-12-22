@@ -73,6 +73,8 @@
     <sys:String x:Key="Str.Bitrate">비트레이트</sys:String>
     <sys:String x:Key="Str.WindowsDisplay">Windows 디스플레이 설정</sys:String>
     <sys:String x:Key="Str.Open">열기</sys:String>
+    <sys:String x:Key="Str.Language">언어</sys:String>
+    <sys:String x:Key="Str.SystemDefault">시스템 기본값</sys:String>
     <sys:String x:Key="Str.InputAndHelp">입력과 도움</sys:String>
     <sys:String x:Key="Str.UsePointer">터치와 펜으로 PC 조작</sys:String>
     <sys:String x:Key="Str.PointerNote">펜은 마우스 포인터로 동작합니다. 필압과 기울기는 Mac에서 쓸 수 있습니다.</sys:String>

@@ -73,6 +73,8 @@
     <sys:String x:Key="Str.Bitrate">Bitrate</sys:String>
     <sys:String x:Key="Str.WindowsDisplay">Windows display settings</sys:String>
     <sys:String x:Key="Str.Open">Open</sys:String>
+    <sys:String x:Key="Str.Language">Language</sys:String>
+    <sys:String x:Key="Str.SystemDefault">System default</sys:String>
     <sys:String x:Key="Str.InputAndHelp">Input and help</sys:String>
     <sys:String x:Key="Str.UsePointer">Control the PC with touch and pen</sys:String>
     <sys:String x:Key="Str.PointerNote">The pen works as a mouse pointer. Pressure and tilt work on a Mac.</sys:String>
