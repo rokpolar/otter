@@ -179,7 +179,7 @@ struct SettingsView: View {
         group(L("Display")) {
             scale
             OtterLine()
-            SettingRow(label: L("Resolution")) {
+            SettingRow(label: L("Resolution"), note: state.resolutionNote) {
                 menu(L("Resolution"), state.resolution, ResolutionChoice.allCases, \.title) {
                     state.setResolution($0)
                     actions.restart()

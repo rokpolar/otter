@@ -4,15 +4,24 @@ import android.content.Context
 import android.util.DisplayMetrics
 import com.rokpolar.otter.sidecar.protocol.HostCaps
 import com.rokpolar.otter.sidecar.protocol.HostOs
+import kotlin.math.roundToInt
 
 enum class ResolutionPreset(val key: String, val landscapeSize: Pair<Int, Int>?) {
     NATIVE("native", null),
+    /** Long side 2560 at the screen's own ratio, never scaled up. The computers have the same step. */
+    FIT2560("fit2560", null),
     P1920("1920x1200", 1920 to 1200),
     P1600("1600x1000", 1600 to 1000),
     P1280("1280x800", 1280 to 800);
 
     /** Presets are landscape sizes; a screen held in portrait gets them turned. */
     fun resolve(screenWidth: Int, screenHeight: Int): Pair<Int, Int> {
+        if (this == FIT2560) {
+            val scale = minOf(1.0, 2560.0 / maxOf(screenWidth, screenHeight, 1))
+            if (scale == 1.0) return screenWidth to screenHeight
+            fun even(value: Int) = (value * scale).roundToInt() and 1.inv()
+            return even(screenWidth) to even(screenHeight)
+        }
         val landscape = landscapeSize ?: return screenWidth to screenHeight
         return if (screenHeight > screenWidth) landscape.second to landscape.first else landscape
     }
@@ -40,11 +49,18 @@ data class VideoProfile(val resolution: ResolutionPreset, val fps: Int, val bitr
  * User-configurable stream settings, sent to the host in the HELLO packet.
  * Touch, ink and connection-details changes apply at once, the others on the next connection.
  */
-class AppSettings(private val prefs: SettingsStore) {
+class AppSettings(
+    private val prefs: SettingsStore,
+    /** The screen's width and height, for what depends on the size [ResolutionPreset.NATIVE] means. */
+    private val screen: () -> Pair<Int, Int> = { 0 to 0 },
+) {
     // Keep legacy SharedPreferences file name so installed upgrades retain user preferences.
     constructor(
         context: Context
-    ) : this(SharedPreferencesStore(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)))
+    ) : this(
+        SharedPreferencesStore(context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)),
+        { context.resources.displayMetrics.let { it.widthPixels to it.heightPixels } },
+    )
 
     var resolutionPreset: ResolutionPreset
         get() = ResolutionPreset.fromKey(prefs.getString(KEY_RESOLUTION, ResolutionPreset.NATIVE.key))
@@ -86,9 +102,22 @@ class AppSettings(private val prefs: SettingsStore) {
         get() = prefs.getInt(KEY_WIFI_FPS, WIFI_DEFAULT_PROFILE.fps)
         set(value) = prefs.edit { putInt(KEY_WIFI_FPS, value) }
 
+    /** Until the user picks one it follows the resolution: 8 Mbps blurs text above 1920. */
     var wifiBitrateMbps: Int
-        get() = prefs.getInt(KEY_WIFI_BITRATE, WIFI_DEFAULT_PROFILE.bitrateMbps)
+        get() =
+            prefs.getInt(
+                KEY_WIFI_BITRATE,
+                if (wifiAbove1920) WIFI_HIGH_RESOLUTION_BITRATE else WIFI_DEFAULT_PROFILE.bitrateMbps,
+            )
         set(value) = prefs.edit { putInt(KEY_WIFI_BITRATE, value) }
+
+    /** The Wi-Fi resolution is above the computers' default, so it has to be raised there too. */
+    val wifiAbove1920: Boolean
+        get() {
+            val (width, height) = screen()
+            val (askedWidth, askedHeight) = wifiResolutionPreset.resolve(width, height)
+            return maxOf(askedWidth, askedHeight) > 1920
+        }
 
     /** Opt-in: without a cable, connect to the last computer by itself. Off by default. */
     var wifiAutoConnect: Boolean
@@ -154,6 +183,16 @@ class AppSettings(private val prefs: SettingsStore) {
 
         /** Proposed Wi-Fi default (plan section 9): 1920-wide, 30 fps, 8 Mbps. */
         val WIFI_DEFAULT_PROFILE = VideoProfile(ResolutionPreset.P1920, 30, 8)
+
+        /** The Wi-Fi bitrate above 1920: 2560×1600 has 1.8 times the pixels of 1920×1200. */
+        const val WIFI_HIGH_RESOLUTION_BITRATE = 18
+
+        /**
+         * The computer's resolution setting made the picture smaller than this tablet asked for. A
+         * mirrored screen of another shape still fills one side, so that doesn't count.
+         */
+        fun reducedByComputer(asked: Pair<Int, Int>, sent: Pair<Int, Int>): Boolean =
+            sent.first < asked.first - 1 && sent.second < asked.second - 1
 
         fun helloSize(preset: ResolutionPreset, screenWidth: Int, screenHeight: Int): Pair<Int, Int> =
             preset.resolve(screenWidth, screenHeight)

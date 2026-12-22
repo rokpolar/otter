@@ -33,6 +33,7 @@ public sealed record HostEvent(
     [property: JsonPropertyName("wifi")] WifiStatus? Wifi = null,
     [property: JsonPropertyName("starting")] bool Starting = false,
     [property: JsonPropertyName("congested")] bool Congested = false,
+    [property: JsonPropertyName("resolutionNote")] string ResolutionNote = "",
     [property: JsonPropertyName("rtt")] double? Rtt = null,
     [property: JsonPropertyName("report")] System.Text.Json.JsonElement? Report = null)
 {

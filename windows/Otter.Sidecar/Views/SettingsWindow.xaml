@@ -32,9 +32,10 @@
 
             <StackPanel Margin="24,32,24,0">
                 <TextBlock Text="{DynamicResource Str.Display}" Style="{StaticResource Heading}"/>
-                <views:SettingRow Label="{DynamicResource Str.Resolution}" HasLine="False">
+                <views:SettingRow x:Name="ResolutionRow" Label="{DynamicResource Str.Resolution}" HasLine="False">
                     <ComboBox x:Name="Resolution" SelectionChanged="PictureChanged" AutomationProperties.Name="{DynamicResource Str.Resolution}">
                         <ComboBoxItem Tag="fit1920" Content="{DynamicResource Str.Fit1920}"/>
+                        <ComboBoxItem Tag="fit2560" Content="{DynamicResource Str.Fit2560}"/>
                         <ComboBoxItem Tag="followTablet" Content="{DynamicResource Str.FollowTablet}"/>
                         <ComboBoxItem Tag="1920x1200" Content="1920×1200"/>
                         <ComboBoxItem Tag="1600x1000" Content="1600×1000"/>

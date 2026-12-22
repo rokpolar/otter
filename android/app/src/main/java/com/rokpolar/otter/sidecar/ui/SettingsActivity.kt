@@ -188,8 +188,24 @@ class SettingsActivity : AppCompatActivity() {
         val presets = ResolutionPreset.entries
         val names =
             presets.map { preset ->
-                preset.landscapeSize?.let { "${it.first}×${it.second}" } ?: getString(R.string.resolution_native)
+                when (preset) {
+                    ResolutionPreset.NATIVE -> getString(R.string.resolution_native)
+                    ResolutionPreset.FIT2560 -> getString(R.string.resolution_fit2560)
+                    else -> preset.landscapeSize!!.let { "${it.first}×${it.second}" }
+                }
             }
+        val bitrates = listOf(8 to "8", 18 to "18", 30 to "30")
+        val bitrate = ChoiceView(this)
+        bitrate.contentDescription = getString(R.string.bitrate)
+        lateinit var resolutionNote: TextView
+        /** Over Wi-Fi the bitrate follows the resolution until the user picks one. */
+        fun showResolution() {
+            resolutionNote.isVisible = wifi && settings.wifiAbove1920
+            val current = if (wifi) settings.wifiBitrateMbps else settings.bitrateMbps
+            bitrate.show(bitrates, nearestPriority(current)) {
+                if (wifi) settings.wifiBitrateMbps = it else settings.bitrateMbps = it
+            }
+        }
         var current = presets.indexOf(profile.resolution)
         val resolution = button(R.string.resolution) {}
         resolution.text = names[current]
@@ -201,19 +217,19 @@ class SettingsActivity : AppCompatActivity() {
                     resolution.text = names[index]
                     if (wifi) settings.wifiResolutionPreset = presets[index]
                     else settings.resolutionPreset = presets[index]
+                    showResolution()
                     dialog.dismiss()
                 }
                 .setNegativeButton(R.string.cancel, null)
                 .show()
         }
-        row(group, getString(R.string.resolution), resolution)
+        resolutionNote =
+            row(group, getString(R.string.resolution), resolution, getString(R.string.resolution_computer_too))
         choiceRow(group, R.string.frame_rate, listOf(60 to "60", 30 to "30"), profile.fps) {
             if (wifi) settings.wifiFps = it else settings.fps = it
         }
-        val bitrates = listOf(8 to "8", 18 to "18", 30 to "30")
-        choiceRow(group, R.string.bitrate, bitrates, nearestPriority(profile.bitrateMbps)) {
-            if (wifi) settings.wifiBitrateMbps = it else settings.bitrateMbps = it
-        }
+        row(group, getString(R.string.bitrate), bitrate)
+        showResolution()
         return group
     }
 

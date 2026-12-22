@@ -23,6 +23,8 @@ struct SessionSnapshot: Equatable {
     var wifiCongested = false
     /// The link the session is on: the selected one, or Wi-Fi when a paired tablet got there first.
     var link: TransportMode?
+    /// What the connected tablet asked for, before this Mac's resolution setting.
+    var tabletSize: TabletSize?
 
     /// The snapshot without the measurements that change every two seconds while streaming.
     var withoutMeasurements: Self {
@@ -212,6 +214,8 @@ final class AppState: ObservableObject {
     func setResolution(_ value: ResolutionChoice) {
         resolution = value
         UserDefaults.standard.set(value.rawValue, forKey: videoKeys.resolution)
+        // Over Wi-Fi a bitrate nobody chose depends on the resolution.
+        bitrate = Self.loadVideo(for: transportMode, from: .standard).2
     }
 
     func setDisplayScale(_ value: DisplayScale) {
@@ -244,6 +248,15 @@ final class AppState: ObservableObject {
         objectWillChange.send()
         UserDefaults.standard.set(
             value.rawValue, forKey: linkInUse == .wifi ? WifiSettings.Keys.bitrate : Keys.bitrate)
+    }
+
+    /// Why the picture on the tablet is smaller than one side asked for. Only for the link whose
+    /// choices Settings shows.
+    var resolutionNote: String? {
+        guard snapshot.state == .streaming, let tablet = snapshot.tabletSize,
+            linkInUse.isUSB == transportMode.isUSB
+        else { return nil }
+        return preferences.resolutionNote(for: tablet, overWifi: linkInUse == .wifi)
     }
 
     func setPlacement(_ value: TabletPlacement) {

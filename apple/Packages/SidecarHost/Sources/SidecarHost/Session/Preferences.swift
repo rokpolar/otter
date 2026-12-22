@@ -27,6 +27,7 @@ enum TransportMode: String, CaseIterable, Identifiable {
 enum ResolutionChoice: String, CaseIterable, Identifiable {
     /// The default: long side 1920 at the device's aspect ratio. Same rule as otter_sidecar/domain/model.py.
     case fit1920
+    case fit2560
     case followTablet
     case p1920
     case p1600
@@ -37,6 +38,7 @@ enum ResolutionChoice: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .fit1920: return L("1920 long side")
+        case .fit2560: return L("2560 long side")
         case .followTablet: return L("Match the tablet")
         case .p1920: return "1920 × 1200"
         case .p1600: return "1600 × 1000"
@@ -46,12 +48,24 @@ enum ResolutionChoice: String, CaseIterable, Identifiable {
 
     var size: (Int, Int)? {
         switch self {
-        case .fit1920, .followTablet: return nil
+        case .fit1920, .fit2560, .followTablet: return nil
         case .p1920: return (1920, 1200)
         case .p1600: return (1600, 1000)
         case .p1280: return (1280, 800)
         }
     }
+
+    /// The long side to scale down to at the tablet's ratio.
+    var longSide: Int? {
+        switch self {
+        case .fit1920: return 1920
+        case .fit2560: return 2560
+        case .followTablet, .p1920, .p1600, .p1280: return nil
+        }
+    }
+
+    /// Can be sharper than 1920, if the tablet asks for more.
+    var isAbove1920: Bool { self == .fit2560 || self == .followTablet }
 }
 
 struct DisplayScale: RawRepresentable, Equatable {
@@ -159,6 +173,12 @@ enum DisplayPosition: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// The size a tablet asked for in its HELLO.
+struct TabletSize: Equatable {
+    var width: Int
+    var height: Int
+}
+
 struct StreamPreferences {
     var resolution: ResolutionChoice
     var fps: FpsChoice
@@ -190,9 +210,9 @@ struct StreamPreferences {
     func resolve(tabletWidth: Int, tabletHeight: Int, tabletFps: Int, tabletBitrate: Int) -> VideoSettings {
         var width = Double(tabletWidth)
         var height = Double(tabletHeight)
-        switch (resolution, resolution.size) {
-        case (.fit1920, _):
-            let scale = min(1, 1920 / max(width, height, 1))
+        switch (resolution.longSide, resolution.size) {
+        case (let longSide?, _):
+            let scale = min(1, Double(longSide) / max(width, height, 1))
             (width, height) = (width * scale, height * scale)
         case (_, let fixed?):
             // Fixed choices are landscape; a device connected in portrait gets them turned.
@@ -207,6 +227,26 @@ struct StreamPreferences {
             fps: fps.value ?? tabletFps,
             bitrateMbps: bitrate.value ?? tabletBitrate
         )
+    }
+
+    /// Why the picture is smaller than one side asked for. The host only scales down, so a sharper
+    /// picture needs both settings. Same rule as Options.resolution_note in otter_sidecar/domain/model.py.
+    func resolutionNote(for tablet: TabletSize, overWifi: Bool) -> String? {
+        let video = resolve(tabletWidth: tablet.width, tabletHeight: tablet.height, tabletFps: 0, tabletBitrate: 0)
+        let asked = max(tablet.width, tablet.height)
+        let size = "\(tablet.width)×\(tablet.height)"
+        // Rounding to an even size is not a reduction, and followTablet only meets encoder limits.
+        if resolution != .followTablet, max(video.width, video.height) < asked - 1 {
+            return String(
+                format: L("The tablet asked for %@. This setting reduces it to %@."),
+                size, "\(video.width)×\(video.height)")
+        }
+        // Over USB a tablet asks for its own size by default, so there is nothing to raise.
+        if overWifi, resolution.isAbove1920, asked <= 1920 {
+            return String(
+                format: L("The tablet asked for %@. For a sharper picture, raise the resolution on the tablet too."), size)
+        }
+        return nil
     }
 }
 
@@ -248,12 +288,17 @@ struct WifiSettings: Equatable {
         defaults.set(interface, forKey: Keys.interface)
     }
 
-    /// The Wi-Fi video choices, stored separately from USB; missing keys use `defaultVideo`.
+    /// The Wi-Fi video choices, stored separately from USB; missing keys use `defaultVideo`. 8 Mbps
+    /// blurs text above 1920, so there an unset bitrate is the tablet's: it asks for more only when
+    /// it asks for more pixels, and for less when its user lowers the quality.
     static func loadVideo(from defaults: UserDefaults) -> (ResolutionChoice, FpsChoice, BitrateChoice) {
-        (
-            ResolutionChoice(rawValue: defaults.string(forKey: Keys.resolution) ?? "") ?? defaultVideo.resolution,
+        let resolution =
+            ResolutionChoice(rawValue: defaults.string(forKey: Keys.resolution) ?? "") ?? defaultVideo.resolution
+        return (
+            resolution,
             FpsChoice(rawValue: defaults.string(forKey: Keys.fps) ?? "") ?? defaultVideo.fps,
-            BitrateChoice(rawValue: defaults.string(forKey: Keys.bitrate) ?? "") ?? defaultVideo.bitrate
+            BitrateChoice(rawValue: defaults.string(forKey: Keys.bitrate) ?? "")
+                ?? (resolution.isAbove1920 ? .followTablet : defaultVideo.bitrate)
         )
     }
 }

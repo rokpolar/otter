@@ -21,6 +21,7 @@ class SessionTests(unittest.TestCase):
         self.events, self.operations, self.packets, self.touches = [], [], [], []
         self.gestures, self.caps = [], []
         self.clients = []
+        self.tablet = (1280, 800)
         owner = self
 
         class Connection(TransportConnection):
@@ -36,7 +37,9 @@ class SessionTests(unittest.TestCase):
                 pass
 
             def connect(self, stop, emit):
-                self.peer.sendall(packet(HELLO, struct.pack("<HIIIHH", 1, 1280, 800, 160, 30, 8)))
+                self.peer.sendall(
+                    packet(HELLO, struct.pack("<HIIIHH", 1, *owner.tablet, 160, 30, 8))
+                )
 
                 def tablet():
                     try:
@@ -136,6 +139,21 @@ class SessionTests(unittest.TestCase):
         self.wait(lambda: "connection-close" in self.operations)
         self.assertIn("input-cancel", self.operations)
         self.assertEqual(self.events[-1]["state"], "paused")
+
+    def test_streaming_events_say_when_the_setting_reduces_the_picture(self):
+        def streaming():
+            return [e for e in self.events if e["state"] == "streaming" and "width" in e]
+
+        self.tablet = (3200, 2000)
+        self.controller.start(Options(resolution="fit2560"))
+        self.wait(streaming)
+        self.assertEqual((streaming()[0]["width"], streaming()[0]["height"]), (2560, 1600))
+        self.assertIn("2560×1600", streaming()[0]["resolutionNote"])
+        self.events.clear()
+        self.controller.start(Options(resolution="followTablet"))
+        self.wait(streaming)
+        self.assertEqual(streaming()[-1]["width"], 3200)
+        self.assertNotIn("resolutionNote", streaming()[-1])
 
     def test_restart_waits_for_previous_capture_cleanup(self):
         self.controller.start(Options(mode="mirror"))

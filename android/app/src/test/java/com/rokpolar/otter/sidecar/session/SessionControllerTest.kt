@@ -73,7 +73,7 @@ class SessionControllerTest {
 
         override fun showConnected() = Unit
 
-        override fun showConfigured(width: Int, height: Int) = Unit
+        override fun showConfigured(width: Int, height: Int, asked: Pair<Int, Int>) = Unit
 
         override fun showStreaming() = Unit
 

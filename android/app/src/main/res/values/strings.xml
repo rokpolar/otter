@@ -105,6 +105,9 @@
     <string name="section_wifi_picture">Picture over Wi-Fi</string>
     <string name="resolution">Resolution</string>
     <string name="resolution_native">Same as this tablet</string>
+    <string name="resolution_fit2560">2560 long side</string>
+    <string name="resolution_computer_too">Choose 2560 long side or Match the tablet in Otter on the computer too.</string>
+    <string name="resolution_reduced">The computer reduced %1$d×%2$d to %3$d×%4$d. Change the resolution in Otter on the computer.</string>
     <string name="frame_rate">Frame rate</string>
     <string name="bitrate">Bitrate (Mbps)</string>
     <string name="section_screen">Screen</string>

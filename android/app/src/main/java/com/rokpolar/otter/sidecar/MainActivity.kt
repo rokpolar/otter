@@ -239,8 +239,15 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         render()
     }
 
-    override fun showConfigured(width: Int, height: Int) {
+    override fun showConfigured(width: Int, height: Int, asked: Pair<Int, Int>) {
         surfaceInput.applyAspectRatio(width, height)
+        // Over a cable the smaller picture is the usual one; only Wi-Fi needs the explanation.
+        val reduced = wifiChoice != null && AppSettings.reducedByComputer(asked, width to height)
+        val note = findViewById<TextView>(R.id.resolutionNote)
+        note.isVisible = reduced
+        if (reduced) {
+            setText(note, getString(R.string.resolution_reduced, asked.first, asked.second, width, height))
+        }
     }
 
     override fun showStreaming() {

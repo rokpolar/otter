@@ -29,6 +29,7 @@ final class StreamSession {
     /// The link this session connected over. In a USB mode with Wi-Fi sharing on, a paired
     /// tablet may connect over Wi-Fi instead (`RacingTransport`).
     private var link: TransportMode
+    private var tabletSize: TabletSize?
     private var offeredWifi = false
     /// Counts connections (guarded by `lifecycleLock`), so a control packet queued for one
     /// connection is never written after it ended, nor marks the next one broken.
@@ -95,7 +96,8 @@ final class StreamSession {
                 framesDropped: gate.framesDropped,
                 displayID: display.virtualID,
                 wifiCongested: state == .streaming && congested,
-                link: link
+                link: link,
+                tabletSize: tabletSize
             ))
     }
 
@@ -162,6 +164,7 @@ final class StreamSession {
 
         let (stream, hello) = try connectTablet()
         let (tabletWidth, tabletHeight) = (Int(hello.width), Int(hello.height))
+        tabletSize = TabletSize(width: tabletWidth, height: tabletHeight)
         let preferences = link == .wifi ? (wifiPreferences ?? self.preferences) : self.preferences
         let resolved = preferences.resolve(
             tabletWidth: tabletWidth,
@@ -211,6 +214,7 @@ final class StreamSession {
     private func connectTablet() throws -> (any ByteStream, HelloMessage) {
         let transport = makeTransport()
         link = transportMode
+        tabletSize = nil
         offeredWifi = false
         try lifecycleLock.withLock {
             guard !stopRequested else { throw CancellationError() }

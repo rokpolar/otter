@@ -7,8 +7,10 @@ from ..i18n import _
 # fit1920 (the default): long side 1920 at the device's own aspect ratio, so no black bars and
 # a phone held upright stays portrait. Full tablet resolution such as 3200x2000 holds macOS capture
 # to about 41 fps (docs/BENCHMARKS.md section 8) and gives the software encoders on Windows and
-# Ubuntu 2.8x the pixels. Same rule as ResolutionChoice.fit1920 on macOS.
-RESOLUTIONS = ("fit1920", "followTablet", "1920x1200", "1600x1000", "1280x800")
+# Ubuntu 2.8x the pixels. fit2560 is the step between the two. Same rule as
+# ResolutionChoice.longSide on macOS.
+FIT_LONG_SIDE = {"fit1920": 1920, "fit2560": 2560}
+RESOLUTIONS = (*FIT_LONG_SIDE, "followTablet", "1920x1200", "1600x1000", "1280x800")
 
 MODES = ("extend", "mirror")
 POSITIONS = ("left", "right", "above", "below")
@@ -141,8 +143,8 @@ class Options:
         # Orientation and ratio come from the device's own HELLO (1..8192 each); the encoder
         # limits are applied last, to both sides together.
         width, height = float(hello.width), float(hello.height)
-        if self.resolution == "fit1920":
-            width, height = fit_long_side(width, height, 1920)
+        if self.resolution in FIT_LONG_SIDE:
+            width, height = fit_long_side(width, height, FIT_LONG_SIDE[self.resolution])
         elif self.resolution != "followTablet":
             fixed_w, fixed_h = map(int, self.resolution.split("x"))
             # Fixed choices are landscape; a device connected in portrait gets them turned.
@@ -154,6 +156,25 @@ class Options:
             self.fps or min(hello.fps, 60),
             self.bitrate or hello.bitrate,
         )
+
+    def resolution_note(self, hello) -> str:
+        """Why the picture is smaller than one side asked for, or "". The host only scales down, so
+        a sharper picture needs both settings. Same rule as StreamPreferences.resolutionNote."""
+        video = self.resolve(hello)
+        asked, used = max(hello.width, hello.height), max(video.width, video.height)
+        size = f"{hello.width}×{hello.height}"
+        # Rounding to an even size is not a reduction, and followTablet only meets encoder limits.
+        if self.resolution != "followTablet" and used < asked - 1:
+            return _("The tablet asked for {asked}. This setting reduces it to {used}.").format(
+                asked=size, used=f"{video.width}×{video.height}"
+            )
+        # Over USB a tablet asks for its own size by default, so there is nothing to raise.
+        wants_more = self.resolution in ("fit2560", "followTablet")
+        if self.transport.is_wifi and wants_more and asked <= 1920:
+            return _(
+                "The tablet asked for {asked}. For a sharper picture, raise the resolution on the tablet too."
+            ).format(asked=size)
+        return ""
 
 
 @dataclass(frozen=True)

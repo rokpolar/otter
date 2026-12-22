@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from otter_sidecar import protocol as p
-from otter_sidecar.domain.model import Options, Video
+from otter_sidecar.domain.model import Options, TransportConfig, Video
 
 VECTORS = json.loads(
     (Path(__file__).resolve().parents[2] / "protocol/vectors/v1.json").read_text(encoding="utf-8")
@@ -110,6 +110,37 @@ class VectorTests(unittest.TestCase):
         self.assertEqual(size(2960, 1848), (1920, 1198))  # 1.6017, even height
         self.assertEqual(size(2800, 1752), (1920, 1200))
         self.assertEqual(size(1280, 800), (1280, 800))  # never upscaled
+
+    def test_fit2560_keeps_the_ratio_and_never_scales_up(self):
+        def size(width, height):
+            video = Options(resolution="fit2560").resolve(p.Hello(width, height, 60, 18))
+            return video.width, video.height
+
+        self.assertEqual(size(3200, 2000), (2560, 1600))
+        self.assertEqual(size(2000, 3200), (1600, 2560))
+        self.assertEqual(size(2960, 1848), (2560, 1598))
+        self.assertEqual(size(2560, 1440), (2560, 1440))
+        self.assertEqual(size(1920, 1200), (1920, 1200))
+        self.assertEqual(size(4096, 4096), (2400, 2400))
+
+    def test_the_note_names_the_side_that_limits_the_picture(self):
+        def note(width, height, resolution, kind="wifi"):
+            options = Options(resolution=resolution, transport=TransportConfig(kind))
+            return options.resolution_note(p.Hello(width, height, 30, 8))
+
+        for kind in ("wifi", "usb"):
+            reduced = note(3200, 2000, "fit1920", kind)
+            self.assertIn("3200×2000", reduced)
+            self.assertIn("1920×1200", reduced)
+            self.assertEqual(note(3200, 2000, "followTablet", kind), "")
+            self.assertEqual(note(1920, 1200, "fit1920", kind), "")
+            self.assertEqual(note(2560, 1600, "fit2560", kind), "")
+            self.assertEqual(note(1591, 1851, "fit1920", kind), "")  # rounded to even
+        self.assertIn("2560×1600", note(3200, 2000, "fit2560"))
+        # The tablet's Wi-Fi default is 1920, so raising only the host's setting changes nothing.
+        for resolution in ("fit2560", "followTablet"):
+            self.assertIn("1920×1200", note(1920, 1200, resolution))
+            self.assertEqual(note(1920, 1200, resolution, "usb"), "")
 
     def test_portrait_device_gets_a_portrait_display(self):
         def size(width, height, resolution="fit1920"):

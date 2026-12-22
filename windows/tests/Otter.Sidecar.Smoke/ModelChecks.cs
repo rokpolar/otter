@@ -13,6 +13,16 @@ internal static class ModelChecks
         LostTablet();
         Restart();
         Layout();
+        ResolutionNote();
+    }
+
+    /// <summary>The Python host writes the note; an event without one leaves the line hidden.</summary>
+    private static void ResolutionNote()
+    {
+        static HostEvent Read(string json) => System.Text.Json.JsonSerializer.Deserialize<HostEvent>(json)!;
+        Equal(Read("""{"state":"streaming","width":1920,"resolutionNote":"reduced"}""").ResolutionNote, "reduced");
+        Equal(Read("""{"state":"streaming","width":1920}""").ResolutionNote, "");
+        Equal(new SidecarOptions().Resolution, "fit1920");
     }
 
     private static HostStatus Status(HostEvent value, ConnectionMemory memory, SidecarOptions? options = null,

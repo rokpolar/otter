@@ -35,6 +35,7 @@ public partial class SettingsWindow : Window
         var options = _session.Options;
         Pick(Method, options.Transport?.Kind ?? "usb");
         Pick(Resolution, options.Resolution);
+        ResolutionRow.Note = _session.ResolutionNote;
         Pick(Fps, options.Fps.ToString());
         Pick(Bitrate, options.Bitrate.ToString());
         InputEnabled.IsChecked = options.InputEnabled;

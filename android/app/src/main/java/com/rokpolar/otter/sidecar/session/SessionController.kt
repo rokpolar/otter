@@ -68,7 +68,8 @@ class SessionController(
 
         fun showConnected()
 
-        fun showConfigured(width: Int, height: Int)
+        /** The computer sends [width]×[height]; [asked] is what the tablet's HELLO asked for. */
+        fun showConfigured(width: Int, height: Int, asked: Pair<Int, Int>)
 
         fun showStreaming()
 
@@ -323,7 +324,7 @@ class SessionController(
                     surface,
                     hello,
                     onConfigured = { current, width, height ->
-                        updateSessionUi(current) { host.showConfigured(width, height) }
+                        updateSessionUi(current) { host.showConfigured(width, height, hello.width to hello.height) }
                     },
                     onRendered = { current ->
                         updateSessionUi(current) { host.showStreaming() }

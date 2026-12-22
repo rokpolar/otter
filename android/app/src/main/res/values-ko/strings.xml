@@ -99,6 +99,9 @@
     <string name="section_wifi_picture">Wi-Fi 화면</string>
     <string name="resolution">해상도</string>
     <string name="resolution_native">이 태블릿과 같음</string>
+    <string name="resolution_fit2560">긴 쪽 2560</string>
+    <string name="resolution_computer_too">컴퓨터의 Otter 설정에서도 ‘긴 쪽 2560’이나 ‘태블릿에 맞춤’을 고르십시오.</string>
+    <string name="resolution_reduced">컴퓨터가 %1$d×%2$d 해상도를 %3$d×%4$d 해상도로 줄였습니다. 컴퓨터의 Otter 설정에서 해상도를 바꾸십시오.</string>
     <string name="frame_rate">초당 프레임</string>
     <string name="bitrate">비트레이트(Mbps)</string>
     <string name="section_screen">화면</string>

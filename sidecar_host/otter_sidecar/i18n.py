@@ -8,6 +8,7 @@ import os
 
 KO = {
     "1920 long side": "긴 쪽 1920",
+    "2560 long side": "긴 쪽 2560",
     "Accept Wi-Fi connections": "Wi-Fi로 연결 받기",
     "Allow": "허용",
     "An X11 display and GStreamer ximagesrc are required. On Wayland, use GNOME.": "X11 화면과 GStreamer ximagesrc가 필요합니다. Wayland는 GNOME에서 사용하십시오.",
@@ -122,6 +123,8 @@ KO = {
     "The pen works as a mouse pointer. Pressure and tilt work on a Mac.": "펜은 마우스 포인터로 동작합니다. 필압과 기울기는 Mac에서 쓸 수 있습니다.",
     "The settings message is too large.": "설정 메시지가 너무 큽니다.",
     "The system ended screen sharing. Choose Try again to share again.": "시스템에서 화면 공유가 종료됐습니다. 다시 공유하려면 ‘다시 시도’를 누르십시오.",
+    "The tablet asked for {asked}. For a sharper picture, raise the resolution on the tablet too.": "태블릿이 {asked} 해상도를 요청했습니다. 더 선명하게 보려면 태블릿에서도 해상도를 높이십시오.",
+    "The tablet asked for {asked}. This setting reduces it to {used}.": "태블릿이 {asked} 해상도를 요청했습니다. 이 설정에 따라 {used} 해상도로 줄였습니다.",
     "The tablet connection closed.": "태블릿 연결이 종료됐습니다.",
     "The tablet could not save Wi-Fi pairing.": "태블릿에 Wi-Fi 페어링 정보를 저장하지 못했습니다.",
     "The tablet is above the PC": "태블릿이 PC 위쪽에 있습니다",
