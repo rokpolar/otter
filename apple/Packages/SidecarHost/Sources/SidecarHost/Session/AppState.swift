@@ -103,7 +103,7 @@ final class AppState: ObservableObject {
             DisplayMode(rawValue: defaults.string(forKey: Keys.displayMode) ?? "") ?? .extend
         placement = TabletPlacement.load()
         wifi = WifiSettings.load(from: defaults)
-        Localization.use(Translation(language))
+        Localization.use(LocalizationTable(language))
     }
 
     /// USB and Wi-Fi keep separate video choices (plan section 9); the pickers edit the
@@ -281,8 +281,8 @@ final class AppState: ObservableObject {
 
     /// Changes the language of everything on screen. Returns how to translate text that was looked
     /// up before the change and kept.
-    func setLanguage(_ value: AppLanguage, translation: Translation? = nil) -> (String) -> String {
-        let (old, new) = (Localization.current, translation ?? Translation(value))
+    func setLanguage(_ value: AppLanguage, translation: LocalizationTable? = nil) -> (String) -> String {
+        let (old, new) = (Localization.current, translation ?? LocalizationTable(value))
         let retranslate = { new.retranslate($0, from: old) }
         Localization.use(new)
         language = value

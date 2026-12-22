@@ -61,7 +61,7 @@ enum AppLanguage: String, CaseIterable, Identifiable {
 }
 
 /// One language's Localizable.strings. The English text is the key, so English has no entries.
-struct Translation {
+struct LocalizationTable {
     private let entries: [String: String]
 
     init(_ language: AppLanguage, resources: URL? = Bundle.main.resourceURL) {
@@ -93,11 +93,11 @@ struct Translation {
 /// The translation in use. Session threads look up text too, so it is behind a lock.
 enum Localization {
     private static let lock = NSLock()
-    private static var active = Translation(.system)
+    private static var active = LocalizationTable(.system)
 
-    static var current: Translation { lock.withLock { active } }
+    static var current: LocalizationTable { lock.withLock { active } }
 
-    static func use(_ translation: Translation) { lock.withLock { active = translation } }
+    static func use(_ translation: LocalizationTable) { lock.withLock { active = translation } }
 }
 
 /// Looks up user-facing text in the chosen language (apple/Resources/<lang>.lproj). The English text

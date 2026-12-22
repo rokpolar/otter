@@ -50,8 +50,8 @@ final class LocalizationTests: XCTestCase {
         return result
     }
 
-    private func translation(_ language: String) throws -> Translation {
-        Translation(try XCTUnwrap(AppLanguage(rawValue: language)), resources: Self.resources)
+    private func translation(_ language: String) throws -> LocalizationTable {
+        LocalizationTable(try XCTUnwrap(AppLanguage(rawValue: language)), resources: Self.resources)
     }
 
     func testEveryKeyIsTranslatedAndEveryTranslationIsUsed() throws {
