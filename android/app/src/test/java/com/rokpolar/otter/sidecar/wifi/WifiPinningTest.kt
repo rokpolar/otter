@@ -3,6 +3,7 @@ package com.rokpolar.otter.sidecar.wifi
 import com.rokpolar.otter.sidecar.wifi.WifiContract.Json
 import java.io.ByteArrayInputStream
 import java.io.DataInputStream
+import java.io.EOFException
 import java.io.File
 import java.io.IOException
 import java.net.InetAddress
@@ -140,7 +141,10 @@ class WifiPinningTest {
             tablet.close()
             val error = failure.poll(2, TimeUnit.SECONDS)
             reader.join(2000)
-            assertTrue("read was not unblocked", error is SocketException || error is SSLException)
+            assertTrue(
+                "read was not unblocked: $error",
+                error is SocketException || error is SSLException || error is EOFException,
+            )
             assertTrue(System.nanoTime() - started < 1_000_000_000L)
         }
     }

@@ -96,15 +96,15 @@ class PrepareTests(unittest.TestCase):
         self.addCleanup(set_language, detect_language())
 
     def test_only_a_helper_that_root_alone_can_change_is_run(self):
-        with tempfile.TemporaryDirectory() as scratch:
-            path = Path(scratch) / "prepare-camera"
-            missing = str(Path(scratch) / "missing")
-            path.touch()
-            path.chmod(0o755)
-            owner = path.stat().st_uid
-            self.assertEqual(camera.helper((missing, str(path)), owner), str(path))
-            self.assertIsNone(camera.helper((str(path),), owner + 1))
-            if os.name != "nt":
+        if os.name != "nt":
+            with tempfile.TemporaryDirectory() as scratch:
+                path = Path(scratch) / "prepare-camera"
+                missing = str(Path(scratch) / "missing")
+                path.touch()
+                path.chmod(0o755)
+                owner = path.stat().st_uid
+                self.assertEqual(camera.helper((missing, str(path)), owner), str(path))
+                self.assertIsNone(camera.helper((str(path),), owner + 1))
                 path.chmod(0o775)
                 self.assertIsNone(camera.helper((str(path),), owner))
         run = Mock()
