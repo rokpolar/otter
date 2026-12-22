@@ -91,6 +91,6 @@ CI 서명에 필요한 저장소 Secrets:
 
 | 플랫폼 | 상태 | 내용 |
 | --- | --- | --- |
-| macOS | ✅ | CI DMG(임시 서명, 공증 없음)를 그대로 올립니다(2026-12-04 결정). Apple Silicon 전용(arm64), macOS 14 이상. 사용자는 처음 한 번 개인정보 보호 및 보안 › 그래도 열기로 엽니다(README, 릴리스 노트). 임시 서명이라 업데이트 후 화면 기록·손쉬운 사용·로컬 네트워크 권한을 다시 허용해야 할 수 있습니다. 비공개 CGVirtualDisplay API를 써서 Mac App Store에는 낼 수 없습니다 |
+| macOS | ✅ | CI DMG(임시 서명, 공증 없음)를 그대로 올립니다(2026-12-04 결정). Apple Silicon 전용(arm64), macOS 14 이상. DMG를 열면 Otter를 응용 프로그램 폴더로 끌어 놓는 창이 나옵니다(`apple/scripts/dmg-window.swift`). 사용자는 처음 한 번 개인정보 보호 및 보안 › 그래도 열기로 엽니다(README, 릴리스 노트). 임시 서명이라 업데이트하면 화면 기록·손쉬운 사용·로컬 네트워크 권한을 다시 허용해야 합니다. 권한 버튼을 누르면 앱이 이전 서명에 묶인 화면 기록·손쉬운 사용 기록을 지우고 새로 묻습니다. 고정 인증서로 서명한 로컬 빌드는 권한이 유지됩니다. 비공개 CGVirtualDisplay API를 써서 Mac App Store에는 낼 수 없습니다 |
 | Windows | ✅ | CI x64 ZIP(자체 포함 .NET, `SidecarRuntime`)을 코드 서명 없이 올립니다(2026-12-06 결정, #63). SmartScreen 경고는 **추가 정보 → 실행**으로 넘깁니다(README, 릴리스 노트). Smart App Control이 켜진 Windows 11은 지원하지 않습니다. Python·FFmpeg·adb(Wi-Fi 키 생성에는 `openssl` 또는 `cryptography`)는 따로 설치해야 합니다. WPF 앱과 실제 USB/Wi-Fi 태블릿을 함께 쓴 실기는 아직 하지 않았으며(2026-12-08 결정), 릴리스 노트에 확인하지 않은 항목으로 적습니다 |
 | Ubuntu | ✅ | `.deb`(1.1.0)를 첨부합니다. Ubuntu 26.04 GNOME Wayland 실제 PC에서 USB 미러링, 오른쪽 확장, 탭, 케이블 재연결을 확인했습니다(2026-12-09). Ubuntu 24.04와 실제 무선망 Wi-Fi 연결은 아직 확인하지 않았습니다. 알려진 문제 2개(공유 중 화면 잠금, 배율 150% 확장)와 미확인 항목은 릴리스 노트에 적습니다 |
