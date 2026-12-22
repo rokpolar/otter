@@ -283,7 +283,9 @@
         "pressure": true,
         "tilt": true,
         "gestures": true,
-        "wifiPairing": false
+        "wifiPairing": false,
+        "camera": false,
+        "mic": false
       },
       "canonical": true
     },
@@ -297,7 +299,9 @@
         "pressure": false,
         "tilt": false,
         "gestures": true,
-        "wifiPairing": false
+        "wifiPairing": false,
+        "camera": false,
+        "mic": false
       },
       "canonical": true
     },
@@ -311,7 +315,9 @@
         "pressure": false,
         "tilt": false,
         "gestures": false,
-        "wifiPairing": false
+        "wifiPairing": false,
+        "camera": false,
+        "mic": false
       },
       "canonical": true
     },
@@ -325,7 +331,9 @@
         "pressure": true,
         "tilt": true,
         "gestures": true,
-        "wifiPairing": true
+        "wifiPairing": true,
+        "camera": false,
+        "mic": false
       },
       "canonical": true
     },
@@ -339,12 +347,46 @@
         "pressure": false,
         "tilt": false,
         "gestures": false,
-        "wifiPairing": true
+        "wifiPairing": true,
+        "camera": true,
+        "mic": true
       }
     },
     {
-      "name": "bits above the Wi-Fi pairing bit are ignored",
-      "body": "010002c0ffffff",
+      "name": "Linux that takes the tablet camera",
+      "body": "01000353000000",
+      "expect": {
+        "os": 3,
+        "extended": true,
+        "input": true,
+        "pressure": false,
+        "tilt": false,
+        "gestures": true,
+        "wifiPairing": false,
+        "camera": true,
+        "mic": false
+      },
+      "canonical": true
+    },
+    {
+      "name": "the microphone bit is separate from the camera bit",
+      "body": "01000380000000",
+      "expect": {
+        "os": 3,
+        "extended": false,
+        "input": false,
+        "pressure": false,
+        "tilt": false,
+        "gestures": false,
+        "wifiPairing": false,
+        "camera": false,
+        "mic": true
+      },
+      "canonical": true
+    },
+    {
+      "name": "bits above the microphone bit are ignored",
+      "body": "01000200ffffff",
       "expect": {
         "os": 2,
         "extended": false,
@@ -352,7 +394,9 @@
         "pressure": false,
         "tilt": false,
         "gestures": false,
-        "wifiPairing": false
+        "wifiPairing": false,
+        "camera": false,
+        "mic": false
       }
     },
     {
@@ -500,6 +544,311 @@
     {
       "name": "tool 3 is rejected",
       "body": "0103ffff00800080c07f",
+      "expect": null
+    }
+  ],
+  "cameraStart": [
+    {
+      "name": "front camera, 720p at 30 fps",
+      "body": "01000100001e0005d00204006742c01f040068ce3c80",
+      "expect": {
+        "streamId": 1,
+        "facing": 0,
+        "fps": 30,
+        "width": 1280,
+        "height": 720,
+        "sps": "6742c01f",
+        "pps": "68ce3c80"
+      },
+      "canonical": true
+    },
+    {
+      "name": "back camera at the largest size",
+      "body": "0100ff00011e8007380404006742c01f040068ce3c80",
+      "expect": {
+        "streamId": 255,
+        "facing": 1,
+        "fps": 30,
+        "width": 1920,
+        "height": 1080,
+        "sps": "6742c01f",
+        "pps": "68ce3c80"
+      },
+      "canonical": true
+    },
+    {
+      "name": "external camera at 15 fps",
+      "body": "01000200020f8002e00104006742c01f040068ce3c80",
+      "expect": {
+        "streamId": 2,
+        "facing": 2,
+        "fps": 15,
+        "width": 640,
+        "height": 480,
+        "sps": "6742c01f",
+        "pps": "68ce3c80"
+      },
+      "canonical": true
+    },
+    {
+      "name": "unknown trailing bytes are ignored",
+      "body": "01000100001e0005d00204006742c01f040068ce3c80ff",
+      "expect": {
+        "streamId": 1,
+        "facing": 0,
+        "fps": 30,
+        "width": 1280,
+        "height": 720,
+        "sps": "6742c01f",
+        "pps": "68ce3c80"
+      }
+    },
+    {
+      "name": "version 2 is rejected",
+      "body": "02000100001e0005d00204006742c01f040068ce3c80",
+      "expect": null
+    },
+    {
+      "name": "unknown codec is rejected",
+      "body": "01000101001e0005d00204006742c01f040068ce3c80",
+      "expect": null
+    },
+    {
+      "name": "unknown facing is rejected",
+      "body": "01000100031e0005d00204006742c01f040068ce3c80",
+      "expect": null
+    },
+    {
+      "name": "0 fps is rejected",
+      "body": "0100010000000005d00204006742c01f040068ce3c80",
+      "expect": null
+    },
+    {
+      "name": "31 fps is rejected",
+      "body": "01000100001f0005d00204006742c01f040068ce3c80",
+      "expect": null
+    },
+    {
+      "name": "width above 1920 is rejected",
+      "body": "01000100001e8207d00204006742c01f040068ce3c80",
+      "expect": null
+    },
+    {
+      "name": "height above 1080 is rejected",
+      "body": "01000100001e00053a0404006742c01f040068ce3c80",
+      "expect": null
+    },
+    {
+      "name": "zero width is rejected",
+      "body": "01000100001e0000d00204006742c01f040068ce3c80",
+      "expect": null
+    },
+    {
+      "name": "odd height is rejected",
+      "body": "01000100001e0005cf0204006742c01f040068ce3c80",
+      "expect": null
+    },
+    {
+      "name": "empty sps is rejected",
+      "body": "01000100001e0005d0020000040068ce3c80",
+      "expect": null
+    },
+    {
+      "name": "a NAL that is not an sps is rejected",
+      "body": "01000100001e0005d002040068ce3c80040068ce3c80",
+      "expect": null
+    },
+    {
+      "name": "pps length past the body is rejected",
+      "body": "01000100001e0005d00204006742c01f040068ce3c",
+      "expect": null
+    },
+    {
+      "name": "body shorter than the header is rejected",
+      "body": "01000100001e0005d0",
+      "expect": null
+    }
+  ],
+  "cameraFrame": [
+    {
+      "name": "IDR frame",
+      "body": "010140e2010000000000010003000000658884",
+      "expect": {
+        "streamId": 1,
+        "idr": true,
+        "pts": 123456,
+        "nals": [
+          "658884"
+        ]
+      },
+      "canonical": true
+    },
+    {
+      "name": "dependent frame with two NALs",
+      "body": "ff000000000000010000020002000000419a020000000601",
+      "expect": {
+        "streamId": 255,
+        "idr": false,
+        "pts": 1099511627776,
+        "nals": [
+          "419a",
+          "0601"
+        ]
+      },
+      "canonical": true
+    },
+    {
+      "name": "reserved flag bits are ignored",
+      "body": "01ff40e2010000000000010003000000658884",
+      "expect": {
+        "streamId": 1,
+        "idr": true,
+        "pts": 123456,
+        "nals": [
+          "658884"
+        ]
+      }
+    },
+    {
+      "name": "body shorter than the header is rejected",
+      "body": "010140e201000000000000",
+      "expect": null
+    },
+    {
+      "name": "zero NAL count is rejected",
+      "body": "010140e20100000000000000",
+      "expect": null
+    },
+    {
+      "name": "empty NAL is rejected",
+      "body": "010140e2010000000000010000000000",
+      "expect": null
+    },
+    {
+      "name": "NAL longer than the body is rejected",
+      "body": "010140e20100000000000100030000006588",
+      "expect": null
+    },
+    {
+      "name": "NAL count above the body is rejected",
+      "body": "010140e2010000000000020003000000658884",
+      "expect": null
+    },
+    {
+      "name": "trailing bytes are rejected",
+      "body": "010140e201000000000001000300000065888400",
+      "expect": null
+    },
+    {
+      "name": "IDR flag without an IDR NAL is rejected",
+      "body": "010140e2010000000000010002000000419a",
+      "expect": null
+    },
+    {
+      "name": "IDR NAL without the flag is rejected",
+      "body": "010040e2010000000000010003000000658884",
+      "expect": null
+    }
+  ],
+  "cameraStop": [
+    {
+      "name": "stopped by the user",
+      "body": "0100",
+      "expect": {
+        "streamId": 1,
+        "reason": 0
+      },
+      "canonical": true
+    },
+    {
+      "name": "stopped by heat",
+      "body": "ff03",
+      "expect": {
+        "streamId": 255,
+        "reason": 3
+      },
+      "canonical": true
+    },
+    {
+      "name": "an unknown reason still stops, as an error",
+      "body": "0109",
+      "expect": {
+        "streamId": 1,
+        "reason": 4
+      }
+    },
+    {
+      "name": "unknown trailing bytes are ignored",
+      "body": "0102ff",
+      "expect": {
+        "streamId": 1,
+        "reason": 2
+      }
+    },
+    {
+      "name": "1 byte is rejected",
+      "body": "01",
+      "expect": null
+    }
+  ],
+  "cameraControl": [
+    {
+      "name": "ready",
+      "body": "010000000000",
+      "expect": {
+        "streamId": 1,
+        "kind": 0,
+        "value": 0
+      },
+      "canonical": true
+    },
+    {
+      "name": "failed",
+      "body": "010102000000",
+      "expect": {
+        "streamId": 1,
+        "kind": 1,
+        "value": 2
+      },
+      "canonical": true
+    },
+    {
+      "name": "IDR request",
+      "body": "ff0200000000",
+      "expect": {
+        "streamId": 255,
+        "kind": 2,
+        "value": 0
+      },
+      "canonical": true
+    },
+    {
+      "name": "bitrate cap",
+      "body": "0103dc050000",
+      "expect": {
+        "streamId": 1,
+        "kind": 3,
+        "value": 1500
+      },
+      "canonical": true
+    },
+    {
+      "name": "unknown trailing bytes are ignored",
+      "body": "010000000000ff",
+      "expect": {
+        "streamId": 1,
+        "kind": 0,
+        "value": 0
+      }
+    },
+    {
+      "name": "unknown kind is ignored",
+      "body": "010400000000",
+      "expect": null
+    },
+    {
+      "name": "5 bytes is rejected",
+      "body": "0100000000",
       "expect": null
     }
   ]

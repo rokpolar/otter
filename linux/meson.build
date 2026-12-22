@@ -73,6 +73,7 @@ python.install_sources(
 python.install_sources(
   [
     '../sidecar_host/otter_sidecar/protocol/__init__.py',
+    '../sidecar_host/otter_sidecar/protocol/camera.py',
     '../sidecar_host/otter_sidecar/protocol/packets.py',
     '../sidecar_host/otter_sidecar/protocol/h264.py',
   ],

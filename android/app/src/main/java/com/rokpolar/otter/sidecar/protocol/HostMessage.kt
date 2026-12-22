@@ -15,6 +15,7 @@ fun Packet.decodeHostMessage(): HostMessage? =
         PacketType.FRAME ->
             FrameRef.parse(buffer, bodyOffset, bodyLength) ?: error("Invalid video frame")
         PacketType.CAPS -> HostCaps.parse(buffer, bodyOffset, bodyLength)
+        PacketType.CAMERA_CONTROL -> CameraControl.parse(buffer, bodyOffset, bodyLength)
         else -> null
     }
 
@@ -118,6 +119,10 @@ data class HostCaps(
     val gestures: Boolean = false,
     /** The host offers USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md); USB sessions only. */
     val wifiPairing: Boolean = false,
+    /** The host has a virtual camera ready for this tablet's camera. */
+    val camera: Boolean = false,
+    /** Reserved for this tablet's microphone; no host sets it yet. */
+    val mic: Boolean = false,
 ) : HostMessage {
     /** The CAPS body this was parsed from; parse(body()) gives back an equal value. */
     fun body(): ByteArray {
@@ -128,6 +133,8 @@ data class HostCaps(
         if (tilt) flags = flags or TILT
         if (gestures) flags = flags or GESTURES
         if (wifiPairing) flags = flags or WIFI_PAIRING
+        if (camera) flags = flags or CAMERA
+        if (mic) flags = flags or MIC
         return ByteBuffer.allocate(7)
             .order(ByteOrder.LITTLE_ENDIAN)
             .putShort(HelloMessage.PROTOCOL_VERSION.toShort())
@@ -143,6 +150,8 @@ data class HostCaps(
         private const val TILT = 8
         private const val GESTURES = 16
         private const val WIFI_PAIRING = 32
+        private const val CAMERA = 64
+        private const val MIC = 128
 
         fun parse(buffer: ByteArray, offset: Int, length: Int): HostCaps? {
             if (length < 7) return null
@@ -159,6 +168,8 @@ data class HostCaps(
                 flags and TILT != 0,
                 flags and GESTURES != 0,
                 flags and WIFI_PAIRING != 0,
+                flags and CAMERA != 0,
+                flags and MIC != 0,
             )
         }
     }

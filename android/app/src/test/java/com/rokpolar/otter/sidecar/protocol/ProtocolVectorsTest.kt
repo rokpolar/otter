@@ -108,8 +108,65 @@ class ProtocolVectorsTest {
                     want.getBoolean("tilt"),
                     want.getBoolean("gestures"),
                     want.optBoolean("wifiPairing"),
+                    want.getBoolean("camera"),
+                    want.getBoolean("mic"),
                 )
             assertEquals(name, expected, parsed)
+        }
+    }
+
+    @Test
+    fun serializesCanonicalCameraPackets() {
+        fun check(kind: String, serialize: (JSONObject) -> ByteArray) {
+            val canonical = cases(kind).filter { it.optBoolean("canonical") }
+            assertTrue(kind, canonical.isNotEmpty())
+            for (case in canonical) {
+                val body = serialize(case.getJSONObject("expect"))
+                assertArrayEquals(case.getString("name"), hex(case.getString("body")), body)
+            }
+        }
+        check("cameraStart") { want ->
+            CameraMessages.start(
+                want.getInt("streamId"),
+                CameraFacing.entries.first { it.code == want.getInt("facing") },
+                want.getInt("fps"),
+                want.getInt("width"),
+                want.getInt("height"),
+                hex(want.getString("sps")),
+                hex(want.getString("pps")),
+            )
+        }
+        check("cameraFrame") { want ->
+            val nals = want.getJSONArray("nals")
+            CameraMessages.frame(
+                want.getInt("streamId"),
+                want.getBoolean("idr"),
+                want.getLong("pts"),
+                List(nals.length()) { hex(nals.getString(it)) },
+            )
+        }
+        check("cameraStop") { want ->
+            val reason = CameraStopReason.entries.first { it.code == want.getInt("reason") }
+            CameraMessages.stop(want.getInt("streamId"), reason)
+        }
+    }
+
+    @Test
+    fun parsesCameraControl() {
+        for (case in cases("cameraControl")) {
+            val name = case.getString("name")
+            val body = hex(case.getString("body"))
+            val packet = Packet(PacketType.CAMERA_CONTROL, byteArrayOf(0x23) + body, 1, body.size)
+            val parsed = packet.decodeHostMessage() as CameraControl?
+            if (case.isNull("expect")) {
+                assertNull(name, parsed)
+                continue
+            }
+            val want = case.getJSONObject("expect")
+            requireNotNull(parsed) { name }
+            assertEquals(name, want.getInt("streamId"), parsed.streamId)
+            assertEquals(name, want.getInt("kind"), parsed.kind.code)
+            assertEquals(name, want.getLong("value"), parsed.value)
         }
     }
 
