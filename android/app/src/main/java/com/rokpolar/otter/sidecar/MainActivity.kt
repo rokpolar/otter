@@ -15,6 +15,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.provider.Settings
 import android.util.DisplayMetrics
+import android.view.Gravity
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -23,6 +24,7 @@ import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -35,9 +37,11 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import com.google.android.material.materialswitch.MaterialSwitch
 import com.google.android.material.snackbar.Snackbar
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
@@ -63,6 +67,7 @@ import com.rokpolar.otter.sidecar.ui.DeskView
 import com.rokpolar.otter.sidecar.ui.keepWords
 import com.rokpolar.otter.sidecar.ui.message
 import com.rokpolar.otter.sidecar.ui.nearestPriority
+import com.rokpolar.otter.sidecar.ui.showsStats
 import com.rokpolar.otter.sidecar.wifi.AutoConnect
 import com.rokpolar.otter.sidecar.wifi.HostDiscovery
 import com.rokpolar.otter.sidecar.wifi.ManualAddress
@@ -614,7 +619,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         val step = state.step
         home.isVisible = step != Step.LIVE
         if (step != Step.LIVE) showStrip(false)
-        statsText.isVisible = step == Step.LIVE && settings.showStats && !strip.isVisible
+        placeStats()
         setText(title, getString(state.title, computerName()))
         setText(hint, state.hint?.let(::getString).orEmpty())
         hint.isVisible = state.hint != null
@@ -689,6 +694,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         findViewById<View>(R.id.strip).apply {
             layoutParams = layoutParams.also { it.width = (width * density).toInt() }
         }
+        placeStats()
     }
 
     // ---- The strip over the computer's screen ----
@@ -696,7 +702,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
     private fun showStrip(visible: Boolean) {
         if (strip.isVisible == visible) return
         strip.isVisible = visible
-        statsText.isVisible = !visible && link == Link.STREAMING && settings.showStats
+        placeStats()
         if (!visible) return
         findViewById<TextView>(R.id.stripTitle).text = computerName()
         findViewById<ChoiceView>(R.id.touchChoice)
@@ -722,9 +728,29 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
                 if (wifi?.lowerQuality == true) 8 else nearestPriority(bitrate),
                 ::setPriority,
             )
+        findViewById<MaterialSwitch>(R.id.statsSwitch).apply {
+            isChecked = settings.showStats
+            setOnCheckedChangeListener { _, checked ->
+                settings.showStats = checked
+                placeStats()
+            }
+        }
         // An accessory can be opened only once per plug, so it keeps this session.
         show(R.id.priorityNote, sessions.activeRequest is ConnectionRequest.UsbAccessory)
         findViewById<View>(R.id.closeStripButton).requestFocus()
+    }
+
+    /** The strip covers the usual corner, so the connection details move to the other one. */
+    private fun placeStats() {
+        statsText.isVisible =
+            showsStats(
+                on = settings.showStats,
+                streaming = link == Link.STREAMING,
+                stripOpen = strip.isVisible,
+                windowWidthDp = resources.configuration.screenWidthDp,
+            )
+        val side = if (strip.isVisible) Gravity.END else Gravity.START
+        statsText.updateLayoutParams<FrameLayout.LayoutParams> { gravity = Gravity.BOTTOM or side }
     }
 
     private fun setPriority(bitrateMbps: Int) {

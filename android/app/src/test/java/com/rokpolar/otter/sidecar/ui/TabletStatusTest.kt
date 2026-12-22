@@ -90,6 +90,21 @@ class TabletStatusTest {
     }
 
     @Test
+    fun connectionDetailsFollowTheSwitchWhileStreaming() {
+        for (stripOpen in listOf(false, true)) {
+            assertTrue(showsStats(on = true, streaming = true, stripOpen, windowWidthDp = 1280))
+            assertFalse(showsStats(on = false, streaming = true, stripOpen, windowWidthDp = 1280))
+            assertFalse(showsStats(on = true, streaming = false, stripOpen, windowWidthDp = 1280))
+        }
+    }
+
+    @Test
+    fun connectionDetailsWaitForTheStripToCloseInANarrowWindow() {
+        assertFalse(showsStats(on = true, streaming = true, stripOpen = true, windowWidthDp = 411))
+        assertTrue(showsStats(on = true, streaming = true, stripOpen = false, windowWidthDp = 411))
+    }
+
+    @Test
     fun priorityIsTheNearestBitrate() {
         assertEquals(listOf(8, 18, 30), listOf(4, 20, 30).map(::nearestPriority))
     }

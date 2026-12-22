@@ -36,6 +36,19 @@ class AppSettingsTest {
         assertEquals(VideoProfile(ResolutionPreset.NATIVE, 60, 18), settings.usbProfile)
         assertEquals(VideoProfile(ResolutionPreset.P1920, 30, 8), settings.wifiProfile)
         assertFalse(settings.wifiAutoConnect)
+        assertFalse(settings.showStats)
+    }
+
+    @Test
+    fun connectionDetailsKeepWhatTheUserChose() {
+        // Turned on in an older version, where that was also the default.
+        val store = MapSettingsStore("show_stats" to true)
+        val settings = AppSettings(store)
+        assertTrue(settings.showStats)
+        settings.showStats = false
+        assertFalse(AppSettings(store).showStats)
+        settings.showStats = true
+        assertTrue(AppSettings(store).showStats)
     }
 
     @Test

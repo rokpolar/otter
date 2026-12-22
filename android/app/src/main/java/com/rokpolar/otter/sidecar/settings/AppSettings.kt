@@ -38,7 +38,7 @@ data class VideoProfile(val resolution: ResolutionPreset, val fps: Int, val bitr
 
 /**
  * User-configurable stream settings, sent to the host in the HELLO packet.
- * Touch and ink changes apply at once, the others on the next connection.
+ * Touch, ink and connection-details changes apply at once, the others on the next connection.
  */
 class AppSettings(private val prefs: SettingsStore) {
     // Keep legacy SharedPreferences file name so installed upgrades retain user preferences.
@@ -58,8 +58,9 @@ class AppSettings(private val prefs: SettingsStore) {
         get() = prefs.getInt(KEY_BITRATE, 18)
         set(value) = prefs.edit { putInt(KEY_BITRATE, value) }
 
+    /** The resolution, fps and Mbps over the computer's screen. Off unless the user turned it on. */
     var showStats: Boolean
-        get() = prefs.getBoolean(KEY_SHOW_STATS, true)
+        get() = prefs.getBoolean(KEY_SHOW_STATS, false)
         set(value) = prefs.edit { putBoolean(KEY_SHOW_STATS, value) }
 
     /** How touches on the tablet are forwarded to the host. */

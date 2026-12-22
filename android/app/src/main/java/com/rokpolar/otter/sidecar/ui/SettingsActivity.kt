@@ -51,6 +51,7 @@ class SettingsActivity : AppCompatActivity() {
         groups.addView(saved)
         groups.addView(pictureGroup(wifi = false))
         groups.addView(pictureGroup(wifi = true))
+        groups.addView(screenGroup())
         groups.addView(inputGroup())
         groups.addView(helpGroup())
     }
@@ -216,6 +217,14 @@ class SettingsActivity : AppCompatActivity() {
         return group
     }
 
+    /** What Otter draws over the computer's screen. */
+    private fun screenGroup(): LinearLayout {
+        val group = column()
+        heading(group, R.string.section_screen)
+        switchRow(group, R.string.show_stats, settings.showStats) { settings.showStats = it }
+        return group
+    }
+
     private fun inputGroup(): LinearLayout {
         val group = column()
         heading(group, R.string.section_input)
@@ -233,7 +242,6 @@ class SettingsActivity : AppCompatActivity() {
     private fun helpGroup(): LinearLayout {
         val group = column()
         heading(group, R.string.section_help)
-        switchRow(group, R.string.show_stats, settings.showStats) { settings.showStats = it }
         settings.lastHost?.let {
             row(group, getString(R.string.last_connection), null, it.lastConnectionLabel(this))
         }

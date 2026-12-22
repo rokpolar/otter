@@ -233,6 +233,15 @@
                     android:textColor="@color/ink_muted"
                     android:textSize="14sp" />
 
+                <com.google.android.material.materialswitch.MaterialSwitch
+                    android:id="@+id/statsSwitch"
+                    style="@style/OtterText.Label"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:minHeight="56dp"
+                    android:text="@string/show_stats" />
+
                 <Space
                     android:layout_width="0dp"
                     android:layout_height="0dp"
