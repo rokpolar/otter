@@ -12,6 +12,7 @@ enum ScreenRecordingSettings {
         // Otter in its privacy list and owns the permission dialog.
         guard !didRequestAccess else { return false }
         didRequestAccess = true
+        PermissionRecord.standard?.clearIfStale(.screenRecording)
         return CGRequestScreenCaptureAccess()
     }
 
@@ -37,6 +38,7 @@ enum InputPermission {
             return
         }
         didRequestAccess = true
+        PermissionRecord.standard?.clearIfStale(.accessibility)
         _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
     }
 

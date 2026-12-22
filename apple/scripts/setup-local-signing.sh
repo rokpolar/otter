@@ -6,13 +6,8 @@ umask 077
 OTTER_APPLE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 OTTER_CERT_NAME="Otter Local Development"
 OTTER_KEYCHAIN="$(security default-keychain -d user | sed 's/^[[:space:]]*"//;s/"[[:space:]]*$//')"
-OTTER_SIGNER="$(security find-identity -v -p codesigning | awk '/"Otter Local Development"/ {print $2}')"
-if [[ -n "$OTTER_SIGNER" ]]; then
-  if [[ "$OTTER_SIGNER" == *$'\n'* ]]; then
-    printf '%s\n' '동일 이름의 인증서가 여러 개입니다. OTTER_SIGNING_IDENTITY에 SHA-1을 지정하세요.' >&2
-    exit 1
-  fi
-else
+OTTER_SIGNER="$(bash "$OTTER_APPLE_DIR/scripts/signing-identity.sh")"
+if [[ "$OTTER_SIGNER" == "-" ]]; then
   if security find-certificate -c "$OTTER_CERT_NAME" "$OTTER_KEYCHAIN" >/dev/null 2>&1; then
     printf '%s\n' '기존 인증서가 있으나 유효한 서명 키가 없습니다. 키체인에서 상태를 확인하세요.' >&2
     exit 1

@@ -204,6 +204,8 @@ public final class SidecarController: ObservableObject {
             appState.screenRecordingAllowed = allowed
             if !allowed { session?.stop() }
         }
+        if appState.inputAllowed { PermissionRecord.standard?.confirm(.accessibility) }
+        if allowed { PermissionRecord.standard?.confirm(.screenRecording) }
         tick()
     }
 
