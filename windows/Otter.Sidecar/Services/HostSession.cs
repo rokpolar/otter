@@ -134,7 +134,7 @@ public sealed class HostSession : IAsyncDisposable
         _disposed = true;
         _debounce.Stop();
         _restartLimit.Stop();
-        await _host.DisposeAsync();
+        await _host.DisposeAsync().ConfigureAwait(false);
     }
 
     private async Task StartHostAsync()

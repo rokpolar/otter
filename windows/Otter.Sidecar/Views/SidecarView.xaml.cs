@@ -38,7 +38,7 @@ public partial class SidecarView : UserControl, IAsyncDisposable
     {
         _clock.Stop();
         _settings?.Close();
-        await _session.DisposeAsync();
+        await _session.DisposeAsync().ConfigureAwait(false);
     }
 
     private void StartOnce(object sender, RoutedEventArgs e)

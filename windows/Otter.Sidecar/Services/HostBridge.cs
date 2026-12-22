@@ -37,7 +37,7 @@ internal sealed class HostBridge : IAsyncDisposable
 
     private async Task SendCommandAsync(string action, SidecarOptions? options, object? value = null)
     {
-        await _gate.WaitAsync();
+        await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
             if (_disposed)
@@ -46,15 +46,15 @@ internal sealed class HostBridge : IAsyncDisposable
             {
                 if (action == "pause")
                     return;
-                await LaunchProcessAsync();
+                await LaunchProcessAsync().ConfigureAwait(false);
             }
             await _process!.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new
             {
                 action,
                 value,
                 options,
-            }));
-            await _process.StandardInput.FlushAsync();
+            })).ConfigureAwait(false);
+            await _process.StandardInput.FlushAsync().ConfigureAwait(false);
         }
         catch (Exception error) when (error is IOException or InvalidOperationException or Win32Exception or TimeoutException)
         {
@@ -68,7 +68,7 @@ internal sealed class HostBridge : IAsyncDisposable
 
     private async Task LaunchProcessAsync()
     {
-        var startInfo = await PythonRuntimeLocator.CreateLauncherStartInfoAsync();
+        var startInfo = await PythonRuntimeLocator.CreateLauncherStartInfoAsync().ConfigureAwait(false);
         var process = Process.Start(startInfo)!;
         _process?.Dispose();
         _process = process;
@@ -81,7 +81,7 @@ internal sealed class HostBridge : IAsyncDisposable
     {
         try
         {
-            while (await process.StandardOutput.ReadLineAsync() is { } line)
+            while (await process.StandardOutput.ReadLineAsync().ConfigureAwait(false) is { } line)
             {
                 if (line.Length > 65536)
                     continue;
@@ -107,7 +107,7 @@ internal sealed class HostBridge : IAsyncDisposable
     {
         try
         {
-            while (await process.StandardError.ReadLineAsync() is { } line)
+            while (await process.StandardError.ReadLineAsync().ConfigureAwait(false) is { } line)
                 if (!line.Contains("pin_code") && !line.Contains("otter-pair:") && !line.Contains("secret", StringComparison.OrdinalIgnoreCase)
                     && !line.Contains("token", StringComparison.OrdinalIgnoreCase))
                     Log.Add($"python: {line}");
@@ -117,7 +117,7 @@ internal sealed class HostBridge : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        await _gate.WaitAsync();
+        await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
             if (_disposed)
@@ -127,9 +127,9 @@ internal sealed class HostBridge : IAsyncDisposable
             {
                 try
                 {
-                    await process.StandardInput.WriteLineAsync("{\"action\":\"quit\"}");
+                    await process.StandardInput.WriteLineAsync("{\"action\":\"quit\"}").ConfigureAwait(false);
                     process.StandardInput.Close();
-                    await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10));
+                    await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
                 }
                 catch (Exception error) when (error is IOException or TimeoutException or InvalidOperationException)
                 {

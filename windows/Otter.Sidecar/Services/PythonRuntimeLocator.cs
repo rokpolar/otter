@@ -25,7 +25,7 @@ internal static class PythonRuntimeLocator
         foreach (var executable in candidates)
         {
             var prefix = executable == "py" ? new[] { "-3" } : Array.Empty<string>();
-            if (!await SupportsRequiredVersionAsync(executable, prefix))
+            if (!await SupportsRequiredVersionAsync(executable, prefix).ConfigureAwait(false))
                 continue;
 
             var info = CreateProcessInfo(executable, prefix.Concat(new[] { "-u", runtime }));
@@ -47,7 +47,7 @@ internal static class PythonRuntimeLocator
             using var probe = Process.Start(probeInfo)!;
             try
             {
-                await probe.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5));
+                await probe.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(5)).ConfigureAwait(false);
             }
             catch (TimeoutException)
             {
