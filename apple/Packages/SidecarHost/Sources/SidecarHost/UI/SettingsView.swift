@@ -6,6 +6,7 @@ struct SettingsView: View {
     struct Actions {
         var refreshPermission: () -> Void = {}
         var restart: () -> Void = {}
+        var setLanguage: (AppLanguage) -> Void = { _ in }
         var setTransport: (TransportMode) -> Void = { _ in }
         var setSharing: (Bool) -> Void = { _ in }
         var setAutoPairUSB: (Bool) -> Void = { _ in }
@@ -32,6 +33,7 @@ struct SettingsView: View {
     /// Without the scroll view, for rendering the whole page at once.
     var content: some View {
         VStack(alignment: .leading, spacing: 20) {
+            language
             connection
             tablets
             display
@@ -56,6 +58,15 @@ struct SettingsView: View {
                 .accessibilityAddTraits(.isHeader)
                 .padding(.bottom, 2)
             rows()
+        }
+    }
+
+    // MARK: - Language
+
+    /// First, so it is easy to find in a language the user can't read.
+    private var language: some View {
+        SettingRow(label: L("Language")) {
+            menu(L("Language"), state.language, AppLanguage.allCases, \.title, actions.setLanguage)
         }
     }
 
@@ -150,7 +161,7 @@ struct SettingsView: View {
             return L("Connected now")
         }
         return tablet.lastConnectedAt.map {
-            String(format: L("Last connected %@"), $0.formatted(.dateTime.month(.wide).day()))
+            String(format: L("Last connected %@"), $0.formatted(.dateTime.month(.wide).day().locale(state.language.locale)))
         } ?? L("Not connected yet")
     }
 

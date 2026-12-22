@@ -55,7 +55,7 @@ jobs:
           if-no-files-found: error
       - name: Check the app bundle carries every language
         run: |
-          for lang in en ko; do
+          for lang in en ko ja zh-Hans zh-Hant es fr de pt-BR ru; do
             for file in Localizable.strings InfoPlist.strings; do
               test -f "apple/.build/Otter.app/Contents/Resources/$lang.lproj/$file" || { echo "bundle.sh: missing $lang.lproj/$file"; exit 1; }
             done
@@ -67,7 +67,7 @@ jobs:
           xcodegen generate
           xcodebuild -project Otter.xcodeproj -scheme Otter -configuration Debug -derivedDataPath .build/xcodegen CODE_SIGNING_ALLOWED=NO build -quiet
           app=.build/xcodegen/Build/Products/Debug/Otter.app
-          for lang in en ko; do
+          for lang in en ko ja zh-Hans zh-Hant es fr de pt-BR ru; do
             for file in Localizable.strings InfoPlist.strings; do
               test -f "$app/Contents/Resources/$lang.lproj/$file" || { echo "XcodeGen: missing $lang.lproj/$file"; exit 1; }
             done

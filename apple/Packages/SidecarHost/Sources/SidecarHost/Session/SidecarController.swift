@@ -108,6 +108,11 @@ public final class SidecarController: ObservableObject {
         restartSession()
     }
 
+    func changeLanguage(_ language: AppLanguage) {
+        guard language != appState.language else { return }
+        wifi.retranslate(appState.setLanguage(language))
+    }
+
     /// Turns Wi-Fi sharing on or off and remembers the choice.
     func setWifiSharing(_ on: Bool) {
         var settings = appState.wifi

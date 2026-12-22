@@ -59,6 +59,7 @@ final class AppState: ObservableObject {
     @Published var displayMode: DisplayMode
     @Published private(set) var wifi: WifiSettings
     @Published private(set) var memory = ConnectionMemory()
+    @Published private(set) var language: AppLanguage
     @Published var askedForScreen = false
     /// This Mac's displays, without the one Otter creates for the tablet.
     @Published private(set) var displays: [LayoutDisplay] = []
@@ -81,6 +82,7 @@ final class AppState: ObservableObject {
     init() {
         Self.migrateLegacyDefaults()
         let defaults = UserDefaults.standard
+        language = AppLanguage(rawValue: defaults.string(forKey: Keys.language) ?? "") ?? .system
         let env = ProcessInfo.processInfo.environment
         let envTransport = env["OTTER_TRANSPORT"] ?? env["SUBMONITOR_TRANSPORT"]
         let mode: TransportMode
@@ -101,6 +103,7 @@ final class AppState: ObservableObject {
             DisplayMode(rawValue: defaults.string(forKey: Keys.displayMode) ?? "") ?? .extend
         placement = TabletPlacement.load()
         wifi = WifiSettings.load(from: defaults)
+        Localization.use(Translation(language))
     }
 
     /// USB and Wi-Fi keep separate video choices (plan section 9); the pickers edit the
@@ -276,7 +279,25 @@ final class AppState: ObservableObject {
         UserDefaults.standard.set(value.rawValue, forKey: Keys.displayMode)
     }
 
+    /// Changes the language of everything on screen. Returns how to translate text that was looked
+    /// up before the change and kept.
+    func setLanguage(_ value: AppLanguage, translation: Translation? = nil) -> (String) -> String {
+        let (old, new) = (Localization.current, translation ?? Translation(value))
+        let retranslate = { new.retranslate($0, from: old) }
+        Localization.use(new)
+        language = value
+        UserDefaults.standard.set(value.rawValue, forKey: Keys.language)
+        snapshot.detail = retranslate(snapshot.detail)
+        if memory.problem != nil {
+            memory.translateProblem(retranslate)
+            // The timer that forgets a lost connection waits for an unchanged memory.
+            if memory.lostLink != nil { after(30) { $0.memory.forgetLost() } }
+        }
+        return retranslate
+    }
+
     private enum Keys {
+        static let language = "language"
         static let transport = "transportMode"
         static let resolution = "macResolution"
         static let displayScale = "macExtendedDisplayScale"

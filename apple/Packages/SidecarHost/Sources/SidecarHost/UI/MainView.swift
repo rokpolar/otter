@@ -50,7 +50,8 @@ struct MainView: View {
             } else {
                 DeskView(
                     displays: state.displays, name: state.name, placement: state.placement,
-                    step: status.step, mode: status.mode, link: state.snapshot.link, onDrop: drop)
+                    step: status.step, mode: status.mode, link: state.snapshot.link,
+                    language: state.language, onDrop: drop)
             }
             Button(action: actions.openSettings) {
                 Label(L("Settings"), systemImage: "slider.horizontal.3")
@@ -76,7 +77,8 @@ struct MainView: View {
                     .privacySensitive()
                     .accessibilityLabel(Text(verbatim: invitation.code.map(String.init).joined(separator: " ")))
                 TimelineView(.periodic(from: .now, by: 1)) { context in
-                    Text(String(format: L("%@ left"), Self.remaining(invitation.expires, at: context.date)))
+                    Text(String(format: L("%@ left"), Self.remaining(
+                        invitation.expires, at: context.date, locale: state.language.locale)))
                         .font(OtterTheme.small)
                 }
             }
@@ -96,8 +98,11 @@ struct MainView: View {
         .frame(width: DeskLayout.stage.width, height: DeskLayout.stage.height)
     }
 
-    static func remaining(_ end: Date, at now: Date) -> String {
+    static func remaining(_ end: Date, at now: Date, locale: Locale) -> String {
         let formatter = DateComponentsFormatter()
+        var calendar = Calendar.current
+        calendar.locale = locale
+        formatter.calendar = calendar
         formatter.allowedUnits = [.minute, .second]
         formatter.unitsStyle = .short
         return formatter.string(from: max(0, end.timeIntervalSince(now).rounded(.up))) ?? ""
@@ -121,7 +126,9 @@ struct MainView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                 }
-                if status.facts != nil { FactsLine(state: state, measurements: state.measurements) }
+                if status.facts != nil {
+                    FactsLine(state: state, measurements: state.measurements, language: state.language)
+                }
             }
             Spacer(minLength: 0)
             HStack(spacing: 8) { buttons }
@@ -216,20 +223,28 @@ struct MainView: View {
                     selection: Binding(get: { state.displayMode }, set: setMode))
             }
             OtterLine()
-            SettingRow(label: L("Priority")) {
-                OtterChoice(
-                    label: L("Priority"),
-                    options: StreamPriority.allCases.map { ($0, $0.title) },
-                    selection: Binding(
-                        get: { state.priority },
-                        set: {
-                            state.setBitrateInUse($0.bitrate)
-                            actions.restart()
-                        }))
+            ViewThatFits(in: .horizontal) {
+                priority(isCompact: false)
+                priority(isCompact: true)
             }
         }
         .padding(.horizontal, 24)
         .padding(.bottom, 12)
+    }
+
+    private func priority(isCompact: Bool) -> some View {
+        SettingRow(label: L("Priority")) {
+            OtterChoice(
+                label: L("Priority"),
+                options: StreamPriority.allCases.map { ($0, $0.title) },
+                selection: Binding(
+                    get: { state.priority },
+                    set: {
+                        state.setBitrateInUse($0.bitrate)
+                        actions.restart()
+                    }),
+                isCompact: isCompact)
+        }
     }
 
     private func setMode(_ mode: DisplayMode) {
@@ -262,6 +277,8 @@ struct MainView: View {
 private struct FactsLine: View {
     let state: AppState
     @ObservedObject var measurements: StreamMeasurements
+    /// Redraws the link's name when the language changes.
+    let language: AppLanguage
 
     var body: some View {
         HStack(spacing: 16) {
