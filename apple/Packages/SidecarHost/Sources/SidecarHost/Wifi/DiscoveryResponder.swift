@@ -38,6 +38,8 @@ final class DiscoveryResponder {
     private var advert: Advert
     private var running = false
     private var fd: Int32 = -1
+    /// A byte written here wakes the worker, which otherwise sleeps until a probe or its next job.
+    private var wake: (read: Int32, write: Int32) = (-1, -1)
     private var announceAt: [TimeInterval] = []
     private var worker: Thread?
     private let finished = DispatchSemaphore(value: 0)
@@ -88,10 +90,18 @@ final class DiscoveryResponder {
         _ = withUnsafeMutablePointer(to: &actual) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { getsockname(socket, $0, &length) }
         }
+        var ends: [Int32] = [-1, -1]
+        guard pipe(&ends) == 0 else {
+            let code = errno
+            close(socket)
+            throw POSIXError(.init(rawValue: code) ?? .EMFILE)
+        }
+        _ = fcntl(ends[1], F_SETFL, O_NONBLOCK)
         let thread = Thread { [weak self] in self?.run() }
         thread.name = "OtterDiscovery"
         lock.withLock {
             fd = socket
+            wake = (ends[0], ends[1])
             running = true
             worker = thread
         }
@@ -104,6 +114,7 @@ final class DiscoveryResponder {
     func stop() {
         let wasRunning = lock.withLock { () -> Bool in
             defer { running = false }
+            wakeWorker()
             return running
         }
         guard wasRunning else { return }
@@ -122,18 +133,33 @@ final class DiscoveryResponder {
     /// Schedules ANNOUNCE at the configured delays from now.
     func announce() {
         let now = ProcessInfo.processInfo.systemUptime
-        lock.withLock { announceAt = configuration.announceDelays.map { now + $0 } }
+        lock.withLock {
+            announceAt = configuration.announceDelays.map { now + $0 }
+            wakeWorker()
+        }
+    }
+
+    /// Called with `lock` held, so the pipe can't be closed meanwhile.
+    private func wakeWorker() {
+        guard wake.write >= 0 else { return }
+        var byte: UInt8 = 0
+        _ = Darwin.write(wake.write, &byte, 1)
     }
 
     // MARK: - Worker
 
     private func run() {
-        let socket = lock.withLock { fd }
+        let (socket, wakeEnd) = lock.withLock { (fd, wake.read) }
         defer {
             for address in joined { membership(socket, address, add: false) }
             joined = []
             close(socket)
-            lock.withLock { fd = -1 }
+            lock.withLock {
+                fd = -1
+                close(wake.read)
+                close(wake.write)
+                wake = (-1, -1)
+            }
             finished.signal()
         }
         var nextInterfaceCheck: TimeInterval = 0
@@ -151,8 +177,19 @@ final class DiscoveryResponder {
             }
             if due { sendAnnounce(socket) }
 
-            var descriptor = pollfd(fd: socket, events: Int16(POLLIN), revents: 0)
-            guard poll(&descriptor, 1, 200) > 0 else { continue }
+            var next = lock.withLock { announceAt.first } ?? .infinity
+            if configuration.joinGroup { next = min(next, nextInterfaceCheck) }
+            let wait = next.isFinite ? Int32(max(0, (next - now) * 1000).rounded(.up)) : -1
+            var descriptors = [
+                pollfd(fd: socket, events: Int16(POLLIN), revents: 0),
+                pollfd(fd: wakeEnd, events: Int16(POLLIN), revents: 0),
+            ]
+            guard poll(&descriptors, 2, wait) > 0 else { continue }
+            if descriptors[1].revents != 0 {
+                var bytes = [UInt8](repeating: 0, count: 16)
+                _ = Darwin.read(wakeEnd, &bytes, bytes.count)
+            }
+            guard descriptors[0].revents != 0 else { continue }
             var source = sockaddr_in()
             var length = socklen_t(MemoryLayout<sockaddr_in>.size)
             let count = withUnsafeMutablePointer(to: &source) { pointer in

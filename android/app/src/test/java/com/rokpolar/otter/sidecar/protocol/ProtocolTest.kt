@@ -7,9 +7,11 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProtocolTest {
@@ -104,5 +106,14 @@ class ProtocolTest {
         }
         val mac = HostCaps(HostOs.MACOS, false, true, true, true, true)
         assertEquals(mac, HostCaps.parse(mac.body(), 0, 7))
+    }
+
+    /** Over Wi-Fi the configuration repeats after a dropped frame; the decoder is then kept. */
+    @Test
+    fun aRepeatedConfigurationHasTheSameParameters() {
+        val config = ConfigMessage(byteArrayOf(1, 2), byteArrayOf(3), 1920, 1200, 60)
+        assertTrue(config.hasSameParameters(ConfigMessage(byteArrayOf(1, 2), byteArrayOf(3))))
+        assertFalse(config.hasSameParameters(ConfigMessage(byteArrayOf(1, 9), byteArrayOf(3))))
+        assertFalse(config.hasSameParameters(ConfigMessage(byteArrayOf(1, 2), byteArrayOf(4))))
     }
 }

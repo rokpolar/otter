@@ -11,8 +11,8 @@ fun WifiFailure.Kind.message(): Int =
         WifiFailure.Kind.PIN_MISMATCH -> R.string.wifi_error_pin
         WifiFailure.Kind.REVOKED -> R.string.wifi_error_revoked
         WifiFailure.Kind.INVALID_PROOF -> R.string.wifi_error_proof
-        WifiFailure.Kind.INCOMPATIBLE_VERSION -> R.string.wifi_error_version
-        WifiFailure.Kind.PROTOCOL_ERROR -> R.string.wifi_error_protocol
+        WifiFailure.Kind.INCOMPATIBLE_VERSION,
+        WifiFailure.Kind.PROTOCOL_ERROR -> R.string.wifi_error_version
         WifiFailure.Kind.INVALID_TOKEN -> R.string.wifi_error_token
         WifiFailure.Kind.EXPIRED_INVITATION -> R.string.wifi_error_expired
         WifiFailure.Kind.REJECTED -> R.string.wifi_error_rejected

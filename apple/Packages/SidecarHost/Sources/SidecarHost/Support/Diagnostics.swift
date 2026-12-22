@@ -1,3 +1,5 @@
+import AppKit
+import CoreGraphics
 import Foundation
 
 /// The last connection events, in memory only. The user copies them from the Sidecar window;
@@ -45,5 +47,40 @@ enum DiagnosticsReport {
         text += "\nRecent events (\(events.count)):\n"
         text += events.isEmpty ? "none\n" : events.joined(separator: "\n") + "\n"
         return text
+    }
+}
+
+enum Diagnostics {
+    /// Puts the report on the clipboard. Nothing is sent.
+    static func copy(state: AppState, wifi: WifiService) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(report(state: state, wifi: wifi), forType: .string)
+    }
+
+    private static func report(state: AppState, wifi: WifiService) -> String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        let version = "\(info["CFBundleShortVersionString"] ?? "dev") (\(info["CFBundleVersion"] ?? "-"))"
+        let snapshot = state.snapshot
+        let picture = snapshot.video.map {
+            "\($0.resolutionLabel), \(snapshot.measuredFps) of \($0.fps) fps, "
+                + String(format: "%.1f of \($0.bitrateMbps) Mbps", snapshot.transferMbps)
+        }
+        return DiagnosticsReport.build(
+            facts: [
+                ("App", version),
+                ("macOS", ProcessInfo.processInfo.operatingSystemVersionString),
+                ("Connection", state.transportMode.rawValue),
+                ("Settings", state.preferences.diagnosticsSummary),
+                ("Picture", picture ?? "none"),
+                ("Screen recording", state.screenRecordingAllowed ? "allowed" : "not allowed"),
+                ("Input events", CGPreflightPostEventAccess() ? "allowed" : "not allowed"),
+                ("USB link", snapshot.usbLink.map { "\($0.protocolName) \($0.speed)" } ?? "unknown"),
+                ("Wi-Fi sharing", wifi.isSharing ? "on, port \(wifi.port)" : "off"),
+                ("Wi-Fi paired tablets", "\(wifi.tablets.count)"),
+                ("Wi-Fi local addresses", "\(wifi.addresses.count)"),
+                ("Wi-Fi interface", state.wifi.interface.isEmpty ? "automatic" : "selected"),
+                ("Wi-Fi USB auto-pair", state.wifi.autoPairUSB ? "on" : "off"),
+            ] as [(String, String)],
+            events: DiagnosticsLog.shared.recent())
     }
 }

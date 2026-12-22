@@ -94,7 +94,8 @@ final class StreamSession {
                 usbLink: usbLink,
                 framesDropped: gate.framesDropped,
                 displayID: display.virtualID,
-                wifiCongested: state == .streaming && congested
+                wifiCongested: state == .streaming && congested,
+                link: link
             ))
     }
 
@@ -188,7 +189,7 @@ final class StreamSession {
                 network.features & WifiContract.featureHeartbeat != 0
             {
                 let timer = DispatchSource.makeTimerSource(queue: controlQueue)
-                timer.schedule(deadline: .now() + 2, repeating: .milliseconds(100))
+                timer.schedule(deadline: .now() + 2, repeating: .milliseconds(500), leeway: .milliseconds(100))
                 timer.setEventHandler {
                     if !stream.isFinished {
                         writer.heartbeat(now: ProcessInfo.processInfo.systemUptime)
@@ -362,9 +363,9 @@ final class StreamSession {
                     stderr)
                 congested = wifiWriter?.health.congested(report) ?? false
                 announcedStreaming = true
-                let stats = "\(video.resolutionLabel) · \(report.measuredFps) fps"
+                let stats = "\(video.resolutionLabel), \(report.measuredFps) fps"
                 let detail = display.mirrorFallback
-                    ? L("Mirroring (couldn't create the extended display)") + " · " + stats
+                    ? L("Mirroring (couldn't create the extended display)") + ", " + stats
                     : stats
                 emit(
                     state: .streaming, detail: detail, video: video,

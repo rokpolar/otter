@@ -4,14 +4,9 @@ set -euo pipefail
 OTTER_PACKAGE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 OTTER_BUILD_DIR="$OTTER_PACKAGE_DIR/.build/mac-app"
 OTTER_BUNDLE="$OTTER_PACKAGE_DIR/.build/Otter.app"
-OTTER_SIGNING_FILE="$OTTER_PACKAGE_DIR/.signing-identity"
-OTTER_SIGNER="${OTTER_SIGNING_IDENTITY:-}"
-if [[ -z "$OTTER_SIGNER" && -f "$OTTER_SIGNING_FILE" ]]; then
-  OTTER_SIGNER="$(cat "$OTTER_SIGNING_FILE")"
-fi
-OTTER_SIGNER="${OTTER_SIGNER:--}"
+OTTER_SIGNER="$(bash "$OTTER_PACKAGE_DIR/scripts/signing-identity.sh")"
 if [[ "$OTTER_SIGNER" == "-" ]]; then
-  printf '%s\n' '주의: 임시 서명으로 빌드합니다. 코드가 바뀌면 화면 기록 권한을 다시 허용해야 할 수 있습니다.' >&2
+  printf '%s\n' '주의: 임시 서명으로 빌드합니다. 빌드할 때마다 화면 기록과 손쉬운 사용 권한이 풀립니다. apple/scripts/setup-local-signing.sh를 한 번 실행하면 유지됩니다.' >&2
 else
   # Fail before replacing the app if the configured identity is unavailable.
   if ! security find-identity -v -p codesigning | python3 -c '

@@ -1,17 +1,19 @@
 package com.rokpolar.otter.sidecar
 
+import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ActivityInfo
-import android.content.res.ColorStateList
+import android.content.pm.PackageManager
 import android.content.res.Configuration
-import android.graphics.drawable.GradientDrawable
 import android.hardware.usb.UsbAccessory
 import android.hardware.usb.UsbManager
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
+import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.Surface
 import android.view.SurfaceHolder
@@ -20,74 +22,123 @@ import android.view.View
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import android.view.WindowManager
+import android.view.inputmethod.InputMethodManager
+import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import androidx.annotation.StringRes
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
+import androidx.core.view.updatePadding
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
-import com.rokpolar.otter.sidecar.wifi.NetworkChanges
+import com.journeyapps.barcodescanner.ScanContract
+import com.journeyapps.barcodescanner.ScanOptions
 import com.rokpolar.otter.sidecar.input.SurfaceInput
 import com.rokpolar.otter.sidecar.protocol.HostCaps
 import com.rokpolar.otter.sidecar.session.ConnectionRequest
 import com.rokpolar.otter.sidecar.session.SessionController
 import com.rokpolar.otter.sidecar.session.StreamStats
 import com.rokpolar.otter.sidecar.settings.AppSettings
-import com.rokpolar.otter.sidecar.ui.InkOverlayView
-import com.rokpolar.otter.sidecar.settings.TransportMode
+import com.rokpolar.otter.sidecar.settings.TouchMode
 import com.rokpolar.otter.sidecar.transport.DefaultTransportFactory
+import com.rokpolar.otter.sidecar.ui.ChoiceView
+import com.rokpolar.otter.sidecar.ui.InkOverlayView
+import com.rokpolar.otter.sidecar.ui.PairingFlow
+import com.rokpolar.otter.sidecar.ui.PinView
 import com.rokpolar.otter.sidecar.ui.SettingsActivity
-import com.rokpolar.otter.sidecar.ui.WifiActivity
-import com.rokpolar.otter.sidecar.ui.lastConnectionLabel
+import com.rokpolar.otter.sidecar.ui.Step
+import com.rokpolar.otter.sidecar.ui.TabletState
+import com.rokpolar.otter.sidecar.ui.TabletState.Link
+import com.rokpolar.otter.sidecar.ui.askAddress
+import com.rokpolar.otter.sidecar.ui.computerName
+import com.rokpolar.otter.sidecar.ui.DeskView
+import com.rokpolar.otter.sidecar.ui.keepWords
 import com.rokpolar.otter.sidecar.ui.message
+import com.rokpolar.otter.sidecar.ui.nearestPriority
 import com.rokpolar.otter.sidecar.wifi.AutoConnect
+import com.rokpolar.otter.sidecar.wifi.HostDiscovery
+import com.rokpolar.otter.sidecar.wifi.ManualAddress
+import com.rokpolar.otter.sidecar.wifi.NetworkChanges
+import com.rokpolar.otter.sidecar.wifi.SavedHost
 import com.rokpolar.otter.sidecar.wifi.UsbWifiPairing
 import com.rokpolar.otter.sidecar.wifi.WifiFailure
 import com.rokpolar.otter.sidecar.wifi.WifiServices
 
-class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionController.Host {
+/**
+ * The computer's screen, and before it one sentence that says what is happening. The tablet always
+ * answers a cable; a computer the user picks is reached over Wi-Fi instead.
+ */
+class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionController.Host,
+    PairingFlow.Ui {
     private lateinit var surfaceView: SurfaceView
-    private lateinit var homeOverlay: View
-    private lateinit var statusProgress: View
-    private lateinit var statusDot: View
-    private lateinit var statusText: TextView
-    private lateinit var configText: TextView
+    private lateinit var home: View
+    private lateinit var title: TextView
+    private lateinit var hint: TextView
+    private lateinit var desk: DeskView
+    private lateinit var foot: LinearLayout
+    private lateinit var pin: PinView
+    private lateinit var savedList: LinearLayout
     private lateinit var statsText: TextView
-    private lateinit var hostText: TextView
+    private lateinit var strip: View
     private lateinit var settings: AppSettings
     private lateinit var surfaceInput: SurfaceInput
     private lateinit var sessions: SessionController
-    private lateinit var disconnectButton: View
+    private lateinit var pairing: PairingFlow
+
+    private var link = Link.IDLE
+    private var stopped = false
+    private var lost = false
+    private var cableStuck = false
+    @StringRes private var problem: Int? = null
+    private var saved: List<SavedHost> = emptyList()
+    /** The user asked for the six boxes although computers are saved. */
+    private var addingComputer = false
 
     /**
-     * The computer the user chose in [WifiActivity] (or auto-connect picked) for this run of the
-     * app. Reopened after the app returns to the foreground; cleared by Disconnect or a failure
-     * that needs the user.
+     * The computer the user picked (or auto-connect did) for this run of the app. Reopened after
+     * the app returns to the foreground; cleared by Disconnect or a failure that needs the user.
      */
     private var wifiChoice: ConnectionRequest.Wifi? = null
+
+    /** What Disconnect ended, for Connect again; null for the cable. */
+    private var lastWifiChoice: ConnectionRequest.Wifi? = null
 
     /** A computer saved over USB in this run: unplugging the cable switches to it over Wi-Fi. */
     private var provisionedPin: ByteArray? = null
     /** Whether a USB host is connected (USB_STATE); null until the first report. */
     private var usbConnected: Boolean? = null
+    private var cableGoneAt = 0L
+    /** The user disconnected the cable's computer; it waits for a new cable or Connect again. */
+    private var cableHeld = false
     private var usbPrompt: AlertDialog? = null
-    private val wifiBack =
+    private val back =
         object : OnBackPressedCallback(false) {
-            override fun handleOnBackPressed() = disconnectWifi(byUser = true)
+            override fun handleOnBackPressed() = goBack()
+        }
+    private val cableTimeout = Runnable {
+        cableStuck = true
+        render()
+    }
+
+    private val scanQr =
+        registerForActivityResult(ScanContract()) { result ->
+            result.contents?.let(pairing::submitInvitation)
+        }
+    private val cameraPermission =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            if (granted) launchScanner() else pairing.show(R.string.camera_denied)
         }
 
     private var destroyed = false
     private var resumed = false
-
-    private enum class UiState {
-        WAITING,
-        CONNECTED,
-        STREAMING,
-    }
 
     private val usbReceiver =
         object : BroadcastReceiver() {
@@ -95,7 +146,8 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
                 // Back to the ADB listener, as before; a Wi-Fi session is not the accessory's to end.
                 if (
                     intent?.action == UsbManager.ACTION_USB_ACCESSORY_DETACHED &&
-                        settings.transportMode == TransportMode.USB &&
+                        !stopped &&
+                        !cableHeld &&
                         sessions.activeRequest !is ConnectionRequest.Wifi
                 ) {
                     if (!switchToProvisionedComputer()) sessions.open(ConnectionRequest.UsbAdb)
@@ -112,12 +164,18 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
                 val connected = intent.getBooleanExtra(EXTRA_USB_CONNECTED, false)
                 val previous = usbConnected
                 usbConnected = connected
-                if (isInitialStickyBroadcast || previous == null || previous == connected) return
-                if (!connected) {
-                    if (settings.transportMode == TransportMode.USB) switchToProvisionedComputer()
-                } else if (wifiChoice != null) {
-                    offerUsbSwitch(null)
+                if (isInitialStickyBroadcast || previous == null || previous == connected) {
+                    render()
+                    return
                 }
+                cableStuck = false
+                if (!connected) {
+                    cableGoneAt = SystemClock.elapsedRealtime()
+                    if (wifiChoice == null && !stopped) switchToProvisionedComputer()
+                } else {
+                    cableArrived(null)
+                }
+                render()
             }
         }
 
@@ -146,12 +204,11 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
     override fun suggestLowerQuality() {
         val current = sessions.activeSession ?: return
         val choice = wifiChoice ?: return
-        congestion = Snackbar.make(surfaceView, R.string.wifi_congested, 15_000)
+        congestion = Snackbar.make(surfaceView, R.string.wifi_slow, 15_000)
             .setAction(R.string.wifi_lower_quality) {
                 if (ready && sessions.activeSession === current && wifiChoice == choice) {
-                    val lower = choice.copy(lowerQuality = true)
-                    wifiChoice = lower
-                    sessions.open(lower)
+                    wifiChoice = choice.copy(lowerQuality = true)
+                    reopen()
                 }
             }.also { it.show() }
     }
@@ -161,12 +218,21 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         congestion = null
         // Between connections the screen turns freely; the next connection uses the new orientation.
         requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-        setUiState(UiState.WAITING)
-        if (detail != null) statusText.setText(detail)
+        link = Link.IDLE
+        problem = detail
+        surfaceInput.onWaiting()
+        render()
+    }
+
+    override fun connectionLost() {
+        lost = true
     }
 
     override fun showConnected() {
-        setUiState(UiState.CONNECTED)
+        link = Link.CONNECTED
+        problem = null
+        pairing.cancel()
+        render()
     }
 
     override fun showConfigured(width: Int, height: Int) {
@@ -174,18 +240,16 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
     }
 
     override fun showStreaming() {
-        setUiState(UiState.STREAMING)
+        link = Link.STREAMING
+        lost = false
+        cableStuck = false
+        addingComputer = false
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(pin.windowToken, 0)
+        render()
     }
 
     override fun showHostCaps(caps: HostCaps) {
         settings.lastHost = caps
-        updateHostLabel()
-    }
-
-    private fun updateHostLabel() {
-        val caps = settings.lastHost
-        hostText.visibility = if (caps == null) View.GONE else View.VISIBLE
-        if (caps != null) hostText.text = caps.lastConnectionLabel(this)
     }
 
     override fun showStats(stats: StreamStats) {
@@ -205,43 +269,48 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
                 runOnUiThread {
                     if (destroyed) return@runOnUiThread
                     provisionedPin = provision.pin
-                    Toast.makeText(this, getString(R.string.wifi_usb_ready, provision.label), Toast.LENGTH_LONG).show()
+                    readSaved()
+                    val text = getString(R.string.wifi_usb_ready, provision.label)
+                    Toast.makeText(this, text, Toast.LENGTH_LONG).show()
                 }
             },
         )
 
     /**
-     * After USB-assisted pairing, unplugging the cable connects to that computer over Wi-Fi and
-     * makes Wi-Fi the connection method. Returns false when nothing was provisioned.
+     * After USB-assisted pairing, unplugging the cable connects to that computer over Wi-Fi.
+     * Returns false when nothing was provisioned.
      */
     private fun switchToProvisionedComputer(): Boolean {
         val pin = provisionedPin ?: return false
         provisionedPin = null
         val host = WifiServices.store(this).find(pin)?.takeIf { it.committed } ?: return false
-        settings.transportMode = TransportMode.WIFI
-        wifiChoice = WifiServices.request(host)
-        AutoConnect.shared.onManualConnect()
-        updateWifiControls()
-        sessions.connectionRequested = false
-        startWhenReady()
+        connect(host)
         return true
     }
 
-    /** USB appeared during a Wi-Fi session: ask, then end Wi-Fi before opening USB. */
-    private fun offerUsbSwitch(accessoryIntent: Intent?) {
+    /** A new cable connects even after Disconnect, and asks first when Wi-Fi is in use. */
+    private fun cableArrived(accessoryIntent: Intent?) {
+        fun switch() {
+            leaveWifi()
+            stopped = false
+            cableHeld = false
+            if (accessoryIntent != null) intent = accessoryIntent
+            sessions.connectionRequested = false
+            startWhenReady()
+        }
+        if (wifiChoice == null) {
+            // A Mac makes the tablet drop off and come back to talk to it; that isn't a new cable.
+            val plugged = SystemClock.elapsedRealtime() - cableGoneAt > REPLUG_MILLIS
+            if (if (stopped || cableHeld) plugged else accessoryIntent != null) switch()
+            return
+        }
         if (usbPrompt?.isShowing == true || destroyed) return
         usbPrompt =
-            AlertDialog.Builder(this)
+            MaterialAlertDialogBuilder(this)
                 .setTitle(R.string.usb_switch_title)
                 .setMessage(R.string.usb_switch_message)
                 .setNegativeButton(R.string.usb_switch_keep, null)
-                .setPositiveButton(R.string.usb_switch_confirm) { _, _ ->
-                    disconnectWifi(byUser = false)
-                    settings.transportMode = TransportMode.USB
-                    if (accessoryIntent != null) intent = accessoryIntent
-                    sessions.connectionRequested = false
-                    startWhenReady()
-                }
+                .setPositiveButton(R.string.usb_switch_confirm) { _, _ -> switch() }
                 .show()
     }
 
@@ -249,27 +318,93 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         usbConnected == true || !(getSystemService(USB_SERVICE) as UsbManager).accessoryList.isNullOrEmpty()
 
     override fun showWifiFailure(failure: WifiFailure) {
+        link = Link.IDLE
         if (failure.terminal) {
             // Needs the user (revoked, pin changed…): auto-connect waits for a manual connect.
             AutoConnect.shared.onUserStop()
-            wifiChoice = null
-            updateWifiControls()
+            leaveWifi()
+            startWhenReady()
         }
-        statusText.setText(failure.kind.message())
+        problem = failure.kind.message()
+        render()
     }
 
-    /** [byUser]: the Disconnect button or Back, which also pauses auto-connect. */
-    private fun disconnectWifi(byUser: Boolean = false) {
-        if (byUser) AutoConnect.shared.onUserStop()
+    /** Forgets the picked computer and closes its connection. */
+    private fun leaveWifi() {
         wifiChoice = null
+        lost = false
+        networkChanges.stop()
         sessions.stop()
-        updateWifiControls()
     }
 
-    private fun updateWifiControls() {
-        disconnectButton.isVisible = wifiChoice != null
-        wifiBack.isEnabled = wifiChoice != null
-        if (resumed && wifiChoice != null) networkChanges.start() else networkChanges.stop()
+    private fun connect(host: SavedHost) {
+        AutoConnect.shared.onManualConnect()
+        stopped = false
+        lost = false
+        problem = null
+        pairing.cancel()
+        addingComputer = false
+        wifiChoice = WifiServices.request(host)
+        if (resumed) networkChanges.start()
+        sessions.connectionRequested = false
+        startWhenReady()
+        render()
+    }
+
+    /** Stays disconnected, cable or not, until the user connects again. */
+    private fun disconnect() {
+        lastWifiChoice = wifiChoice
+        stopped = true
+        cableHeld = wifiChoice == null
+        AutoConnect.shared.onUserStop()
+        leaveWifi()
+    }
+
+    private fun connectAgain() {
+        stopped = false
+        cableHeld = false
+        wifiChoice = lastWifiChoice
+        if (wifiChoice != null) {
+            AutoConnect.shared.onManualConnect()
+            networkChanges.start()
+        }
+        sessions.connectionRequested = false
+        startWhenReady()
+        render()
+    }
+
+    /** Cancel or Stop looking: back to waiting for any computer. */
+    private fun stopLooking() {
+        when {
+            pairing.stage != PairingFlow.Stage.IDLE -> pairing.cancel()
+            // The computer would connect again over the cable at once.
+            link == Link.CONNECTED && wifiChoice == null -> disconnect()
+            else -> {
+                AutoConnect.shared.onUserStop()
+                leaveWifi()
+                startWhenReady()
+                render()
+            }
+        }
+    }
+
+    private fun waitForNewComputer() {
+        stopped = false
+        addingComputer = true
+        startWhenReady()
+        render()
+    }
+
+    private fun goBack() {
+        when {
+            strip.isVisible -> showStrip(false)
+            link == Link.STREAMING -> showStrip(true)
+            addingComputer && state().step == Step.WAITING -> {
+                addingComputer = false
+                render()
+            }
+            else -> stopLooking()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -288,31 +423,42 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
                     wifi = { WifiServices.transport(this, it) },
                 ),
             )
+        pairing = PairingFlow(this, this)
         surfaceView = findViewById(R.id.surfaceView)
-        val inkOverlay = findViewById<InkOverlayView>(R.id.inkOverlay)
-        homeOverlay = findViewById(R.id.homeOverlay)
-        statusProgress = findViewById(R.id.statusProgress)
-        statusDot = findViewById(R.id.statusDot)
-        statusText = findViewById(R.id.statusText)
-        configText = findViewById(R.id.configText)
+        home = findViewById(R.id.home)
+        title = findViewById(R.id.title)
+        hint = findViewById(R.id.hint)
+        desk = findViewById(R.id.desk)
+        foot = findViewById(R.id.foot)
+        pin = findViewById(R.id.pin)
+        savedList = findViewById(R.id.savedComputers)
         statsText = findViewById(R.id.statsText)
-        hostText = findViewById(R.id.hostText)
-        // Samsung's Auto Blocker (One UI 6+) blocks commands over the USB cable, so ADB never connects.
-        findViewById<View>(R.id.howtoSamsung).isVisible = Build.MANUFACTURER.equals("samsung", ignoreCase = true)
-        updateHostLabel()
+        strip = findViewById(R.id.stripScreen)
         surfaceInput =
-            SurfaceInput(this, surfaceView, inkOverlay, settings) { sessions.touchSender }
+            SurfaceInput(this, surfaceView, findViewById(R.id.inkOverlay), settings) { sessions.touchSender }
         surfaceView.holder.addCallback(this)
-
-        findViewById<MaterialButton>(R.id.settingsButton).setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
+        pin.onComplete = { pairing.submit(it) }
+        pin.onPaste = { text ->
+            val code = ManualAddress.pairingCode(text)
+            if (code != null) pin.setText(code) else pairing.submitInvitation(text)
         }
-        findViewById<MaterialButton>(R.id.wifiButton).setOnClickListener {
-            startActivity(Intent(this, WifiActivity::class.java))
+        onClick(R.id.settingsButton) { startActivity(Intent(this, SettingsActivity::class.java)) }
+        onClick(R.id.scanButton, ::scanQrCode)
+        onClick(R.id.newComputerButton, ::waitForNewComputer)
+        onClick(R.id.helpButton, ::showUsbHelp)
+        onClick(R.id.cancelButton, ::stopLooking)
+        onClick(R.id.reconnectButton, ::connectAgain)
+        onClick(R.id.disconnectButton, ::disconnect)
+        onClick(R.id.closeStripButton) { showStrip(false) }
+        strip.setOnClickListener { showStrip(false) }
+        // The keyboard covers the boxes otherwise.
+        val bottom = home.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(home) { view, insets ->
+            view.updatePadding(bottom = bottom + insets.getInsets(WindowInsetsCompat.Type.ime()).bottom)
+            insets
         }
-        disconnectButton = findViewById(R.id.disconnectButton)
-        disconnectButton.setOnClickListener { disconnectWifi(byUser = true) }
-        onBackPressedDispatcher.addCallback(this, wifiBack)
+        onBackPressedDispatcher.addCallback(this, back)
+        fitWidth()
         takeWifiChoice(intent)
 
         // This protected system broadcast is exempt from Android 14 export flags.
@@ -324,22 +470,19 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
 
-        setUiState(UiState.WAITING)
+        render()
     }
+
+    private fun onClick(id: Int, action: () -> Unit) = findViewById<View>(id).setOnClickListener { action() }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.action == UsbManager.ACTION_USB_ACCESSORY_ATTACHED) {
-            if (wifiChoice != null) {
-                setIntent(Intent(this, MainActivity::class.java))
-                offerUsbSwitch(intent)
-            } else {
-                startWhenReady()
-            }
-        } else if (takeWifiChoice(intent)) {
-            sessions.connectionRequested = false
-            startWhenReady()
+            setIntent(Intent(this, MainActivity::class.java))
+            cableArrived(intent)
+        } else {
+            takeWifiChoice(intent)
         }
     }
 
@@ -351,25 +494,30 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         super.onResume()
         resumed = true
         if (wifiChoice != null) networkChanges.start()
-        updateConfigLabel()
+        readSaved()
         enterImmersive()
         startWhenReady()
+        render()
     }
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        updateConfigLabel()
+        fitWidth()
     }
 
     override fun onStop() {
         resumed = false
         networkChanges.stop()
+        pairing.browse(false)
+        showStrip(false)
         sessions.stop()
         super.onStop()
     }
 
     override fun onDestroy() {
         destroyed = true
+        pairing.cancel()
+        window.decorView.removeCallbacks(cableTimeout)
         sessions.stop()
         sessions.shutdown()
         unregisterReceiver(usbReceiver)
@@ -389,16 +537,12 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         sessions.stop()
     }
 
-    /** Reads a computer chosen in [WifiActivity]; true when there was one. */
-    private fun takeWifiChoice(intent: Intent?): Boolean {
-        if (intent?.action != ACTION_CONNECT_WIFI) return false
+    /** Connects to a computer picked in [SettingsActivity]. */
+    private fun takeWifiChoice(intent: Intent?) {
+        if (intent?.action != ACTION_CONNECT_WIFI) return
         val id = intent.getStringExtra(EXTRA_HOST)
         setIntent(Intent(this, MainActivity::class.java))
-        val host = WifiServices.store(this).hosts().firstOrNull { it.id == id } ?: return false
-        AutoConnect.shared.onManualConnect()
-        wifiChoice = WifiServices.request(host)
-        updateWifiControls()
-        return true
+        WifiServices.store(this).hosts().firstOrNull { it.id == id }?.let(::connect)
     }
 
     private fun startWhenReady() {
@@ -407,21 +551,16 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
             val accessoryIntent = intent
             intent = Intent(this, MainActivity::class.java)
             openAccessory(accessoryIntent)
-        } else if (settings.transportMode == TransportMode.WIFI) {
-            if (wifiChoice == null) autoConnect()
-            val choice = wifiChoice
-            // A forgotten computer is no longer offered.
-            if (choice != null && WifiServices.store(this).find(choice.destination.hostPin) == null) {
-                disconnectWifi()
-            } else if (choice != null && (!sessions.connectionRequested || sessions.activeRequest != choice)) {
-                sessions.open(choice)
-            } else if (choice == null && sessions.activeRequest != null) {
-                sessions.stop() // Wi-Fi chosen: the USB listener closes until a computer is picked
-            }
-        } else if (wifiChoice != null) {
-            disconnectWifi() // back to USB
-            startWhenReady()
-        } else if (!sessions.connectionRequested) {
+            return
+        }
+        if (stopped) return
+        // A removed computer is no longer connected to.
+        wifiChoice?.let { if (WifiServices.store(this).find(it.destination.hostPin) == null) leaveWifi() }
+        if (wifiChoice == null) autoConnect()
+        val choice = wifiChoice
+        if (choice != null) {
+            if (!sessions.connectionRequested || sessions.activeRequest != choice) sessions.open(choice)
+        } else if (!sessions.connectionRequested && !cableHeld) {
             val attached = (getSystemService(USB_SERVICE) as UsbManager).accessoryList?.firstOrNull()
             sessions.open(ConnectionRequest.usb(attached))
         }
@@ -432,12 +571,12 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         val host =
             AutoConnect.shared.choose(
                 settings.wifiAutoConnect,
-                wifiMode = true,
                 usbAttached = usbAttached(),
                 hosts = WifiServices.store(this).hosts(),
             ) ?: return
         wifiChoice = WifiServices.request(host)
-        updateWifiControls()
+        networkChanges.start()
+        render()
     }
 
     private fun openAccessory(intent: Intent) {
@@ -450,54 +589,221 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         sessions.open(ConnectionRequest.usb(accessory))
     }
 
-    private fun setUiState(state: UiState) {
-        statusProgress.visibility = if (state == UiState.CONNECTED) View.VISIBLE else View.GONE
-        statusDot.visibility = if (state == UiState.CONNECTED) View.GONE else View.VISIBLE
-        when (state) {
-            UiState.WAITING -> {
-                surfaceInput.onWaiting()
-                homeOverlay.visibility = View.VISIBLE
-                statsText.visibility = View.GONE
-                val choice = wifiChoice
-                statusText.text =
-                    when {
-                        choice != null -> getString(R.string.wifi_connecting, choice.destination.label)
-                        settings.transportMode == TransportMode.WIFI -> getString(R.string.wifi_choose_computer)
-                        else -> getString(R.string.waiting)
-                    }
-                tintDot(R.color.dot_waiting)
-            }
-            UiState.CONNECTED -> {
-                homeOverlay.visibility = View.VISIBLE
-                statusText.text = getString(R.string.connected)
-                tintDot(R.color.dot_connected)
-            }
-            UiState.STREAMING -> {
-                homeOverlay.visibility = View.GONE
-                statusText.text = getString(R.string.streaming)
-                statsText.visibility = if (settings.showStats) View.VISIBLE else View.GONE
-                tintDot(R.color.dot_streaming)
-            }
-        }
-        updateConfigLabel()
+    // ---- What the screen shows ----
+
+    private fun state() =
+        TabletState(
+            link = link,
+            pairing = pairing.stage,
+            stopped = stopped,
+            lost = lost,
+            wifi = wifiChoice != null,
+            cable = usbConnected == true,
+            cableStuck = cableStuck,
+            debugging = Settings.Global.getInt(contentResolver, Settings.Global.ADB_ENABLED, 0) == 1,
+            // Samsung's Auto Blocker (One UI 6+) blocks commands over the USB cable.
+            samsung = Build.MANUFACTURER.equals("samsung", ignoreCase = true),
+            offersSaved = saved.isNotEmpty() && !addingComputer,
+            found = pairing.found,
+            problem = problem ?: pairing.problem,
+        )
+
+    private fun render() {
+        if (destroyed) return
+        val state = state()
+        val step = state.step
+        home.isVisible = step != Step.LIVE
+        if (step != Step.LIVE) showStrip(false)
+        statsText.isVisible = step == Step.LIVE && settings.showStats && !strip.isVisible
+        setText(title, getString(state.title, computerName()))
+        setText(hint, state.hint?.let(::getString).orEmpty())
+        hint.isVisible = state.hint != null
+        desk.show(state.desk)
+
+        val waiting = step == Step.WAITING
+        val typing = waiting && !state.offersSaved
+        show(R.id.pinGroup, typing)
+        if (!typing) pin.text?.clear()
+        savedList.isVisible = waiting && state.offersSaved
+        if (savedList.isVisible) listSaved()
+        show(R.id.scanButton, typing && packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY))
+        show(R.id.newComputerButton, savedList.isVisible || step == Step.STOPPED)
+        show(R.id.reconnectButton, step == Step.STOPPED)
+        show(R.id.helpButton, waiting && cableStuck)
+        show(R.id.settingsButton, waiting || step == Step.LOST || step == Step.STOPPED)
+        val cancels = step in setOf(Step.SEARCHING, Step.ASKING, Step.CONNECTING, Step.LOST)
+        show(R.id.cancelButton, cancels)
+        findViewById<TextView>(R.id.cancelButton)
+            .setText(if (step == Step.LOST) R.string.stop_looking else R.string.cancel)
+
+        back.isEnabled = cancels || step == Step.LIVE || (waiting && addingComputer && saved.isNotEmpty())
+        pairing.browse(resumed && (typing || pairing.stage != PairingFlow.Stage.IDLE))
+        val stuckSoon = waiting && usbConnected == true && !cableHeld && !cableStuck
+        window.decorView.removeCallbacks(cableTimeout)
+        if (stuckSoon) window.decorView.postDelayed(cableTimeout, CABLE_TIMEOUT_MILLIS)
     }
 
-    private fun tintDot(colorRes: Int) {
-        val bg = statusDot.background.mutate()
-        if (bg is GradientDrawable) {
-            bg.color = ColorStateList.valueOf(ContextCompat.getColor(this, colorRes))
+    private fun show(id: Int, visible: Boolean) {
+        findViewById<View>(id).isVisible = visible
+    }
+
+    /** Setting the same text again would make a screen reader repeat it. */
+    private fun setText(view: TextView, text: String) {
+        if (view.contentDescription?.toString() == text) return
+        view.text = keepWords(text)
+        view.contentDescription = text
+    }
+
+    /** Its name over Wi-Fi; over a cable the tablet only knows what kind of computer it is. */
+    private fun computerName(): String =
+        wifiChoice?.destination?.label
+            ?: settings.lastHost?.computerName(this)
+            ?: getString(R.string.host_unknown)
+
+    private fun readSaved() {
+        saved = WifiServices.store(this).hosts().filter { it.committed }
+    }
+
+    private fun listSaved() {
+        val ids = saved.map { it.id }
+        if (savedList.tag == ids) return
+        savedList.tag = ids
+        savedList.removeAllViews()
+        for (host in saved.sortedByDescending { it.lastConnectedMillis ?: 0 }) {
+            val row = layoutInflater.inflate(R.layout.row_saved_computer, savedList, false)
+            row.findViewById<TextView>(R.id.name).text = host.label
+            row.findViewById<MaterialButton>(R.id.connect).apply {
+                contentDescription = getString(R.string.connect_to, host.label)
+                setOnClickListener { connect(host) }
+            }
+            savedList.addView(row)
         }
     }
 
-    private fun updateConfigLabel() {
-        val metrics = windowMetrics()
-        configText.text =
-            getString(
-                R.string.current_config,
-                settings.resolutionLabel(metrics),
-                settings.fps,
-                settings.bitrateMbps,
+    /** Side by side when there is room, otherwise the buttons go below. */
+    private fun fitWidth() {
+        foot.orientation =
+            if (resources.configuration.screenWidthDp >= 900) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+        val density = resources.displayMetrics.density
+        val width = minOf(372, resources.configuration.screenWidthDp - 48)
+        findViewById<View>(R.id.strip).apply {
+            layoutParams = layoutParams.also { it.width = (width * density).toInt() }
+        }
+    }
+
+    // ---- The strip over the computer's screen ----
+
+    private fun showStrip(visible: Boolean) {
+        if (strip.isVisible == visible) return
+        strip.isVisible = visible
+        statsText.isVisible = !visible && link == Link.STREAMING && settings.showStats
+        if (!visible) return
+        findViewById<TextView>(R.id.stripTitle).text = computerName()
+        findViewById<ChoiceView>(R.id.touchChoice)
+            .show(
+                listOf(
+                    TouchMode.ALL to getString(R.string.touch_all),
+                    TouchMode.STYLUS to getString(R.string.touch_stylus),
+                    TouchMode.OFF to getString(R.string.touch_off),
+                ),
+                settings.touchMode,
+            ) {
+                settings.touchMode = it
+            }
+        val wifi = wifiChoice
+        val bitrate = if (wifi != null) settings.wifiBitrateMbps else settings.bitrateMbps
+        findViewById<ChoiceView>(R.id.priorityChoice)
+            .show(
+                listOf(
+                    8 to getString(R.string.priority_writing),
+                    18 to getString(R.string.priority_balanced),
+                    30 to getString(R.string.priority_sharp),
+                ),
+                if (wifi?.lowerQuality == true) 8 else nearestPriority(bitrate),
+                ::setPriority,
             )
+        // An accessory can be opened only once per plug, so it keeps this session.
+        show(R.id.priorityNote, sessions.activeRequest is ConnectionRequest.UsbAccessory)
+        findViewById<View>(R.id.closeStripButton).requestFocus()
+    }
+
+    private fun setPriority(bitrateMbps: Int) {
+        val wifi = wifiChoice
+        if (wifi != null) {
+            settings.wifiBitrateMbps = bitrateMbps
+            wifiChoice = wifi.copy(lowerQuality = false)
+        } else {
+            settings.bitrateMbps = bitrateMbps
+        }
+        if (sessions.activeRequest !is ConnectionRequest.UsbAccessory) reopen()
+    }
+
+    /** Connects again to the same computer with what was just changed. */
+    private fun reopen() {
+        val request = wifiChoice ?: sessions.activeRequest ?: return
+        showWaiting(null)
+        link = Link.CONNECTED
+        render()
+        sessions.open(request)
+    }
+
+    // ---- A new computer ----
+
+    override fun pairingChanged() {
+        if (pairing.stage != PairingFlow.Stage.IDLE) problem = null
+        render()
+    }
+
+    override fun paired(host: SavedHost) = connect(host)
+
+    override fun chooseComputer(code: String, computers: List<HostDiscovery.Computer>) {
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.choose_computer)
+            .setItems(computers.map { "${it.label}, ${it.endpoint.host}" }.toTypedArray()) { _, index ->
+                pairing.submit(code, picked = computers[index])
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .show()
+    }
+
+    override fun askAddress(code: String) =
+        askAddress(getString(R.string.address_title), R.string.address_help) {
+            pairing.submit(code, address = it)
+        }
+
+    private fun scanQrCode() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            launchScanner()
+            return
+        }
+        // Say why before the system prompt; declining leaves the six boxes.
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.camera_title)
+            .setMessage(R.string.camera_message)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.camera_continue) { _, _ ->
+                cameraPermission.launch(Manifest.permission.CAMERA)
+            }
+            .show()
+    }
+
+    private fun launchScanner() {
+        scanQr.launch(
+            ScanOptions()
+                .setDesiredBarcodeFormats(ScanOptions.QR_CODE)
+                .setPrompt(getString(R.string.scan_prompt))
+                .setBeepEnabled(false)
+                .setOrientationLocked(false)
+        )
+    }
+
+    private fun showUsbHelp() {
+        val samsung = if (state().samsung) getString(R.string.usb_help_samsung) else ""
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.usb_help_title)
+            .setMessage(getString(R.string.usb_help_debugging) + samsung)
+            .setPositiveButton(android.R.string.ok, null)
+            .show()
     }
 
     /**
@@ -539,5 +845,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         /** Sticky system broadcast for the USB cable to a host (not in the public SDK constants). */
         private const val ACTION_USB_STATE = "android.hardware.usb.action.USB_STATE"
         private const val EXTRA_USB_CONNECTED = "connected"
+        private const val CABLE_TIMEOUT_MILLIS = 8_000L
+        private const val REPLUG_MILLIS = 3_000L
     }
 }

@@ -8,7 +8,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Discovery: hear the computer's UDP announcements and mDNS while finding a saved computer. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
-    <!-- Only to scan a pairing QR code, requested when the user taps Scan QR code. -->
+    <!-- Only to scan a pairing QR code, requested when the user taps Scan QR. -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
@@ -20,6 +20,7 @@
             android:exported="true"
             android:launchMode="singleTask"
             android:theme="@style/Theme.Otter.Video"
+            android:windowSoftInputMode="stateHidden|adjustResize"
             android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -36,12 +37,6 @@
         <activity
             android:name=".ui.SettingsActivity"
             android:exported="false"
-            android:theme="@style/Theme.Otter" />
-
-        <activity
-            android:name=".ui.WifiActivity"
-            android:exported="false"
-            android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.Otter" />
     </application>
 </manifest>

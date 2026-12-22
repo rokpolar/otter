@@ -157,7 +157,7 @@ class WindowsBackend(PointerBackend):
         if chosen is None:
             raise SetupRequired(
                 _(
-                    "The virtual display driver doesn't offer the selected resolution. Add the mode to the driver or pick another resolution under Quality."
+                    "The virtual display driver doesn't offer the selected resolution. Add the mode to the driver or pick another resolution in Settings."
                 )
             )
         return chosen

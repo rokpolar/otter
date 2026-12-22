@@ -188,11 +188,6 @@ final class WifiService: ObservableObject {
         refresh()
     }
 
-    func disconnectActive() {
-        listener?.disconnectActive()
-        refresh()
-    }
-
     func copyInvitation() {
         guard let text = invitation?.text else { return }
         NSPasteboard.general.clearContents()
@@ -205,8 +200,10 @@ final class WifiService: ObservableObject {
         return LocalNetworkPolicy.current().endpoints(port: port).map(AddressRow.init)
     }
 
+    /// Runs every second. A published property redraws every open window even when it is set to
+    /// the value it already has, so only real changes are stored.
     func refresh() {
-        invitation = invitations.current()
+        update(\.invitation, invitations.current())
         let qrText = invitation?.pending == nil ? invitation?.text : nil
         if qrText != invitationQRText {
             // A copied code that can no longer be used leaves the clipboard too.
@@ -218,12 +215,17 @@ final class WifiService: ObservableObject {
             invitationQRText = qrText
             invitationQR = qrText.flatMap(PairingQRCode.image)
         }
-        tablets = peers.tablets
-        activePeer = listener?.activePeer
-        if let pairing = usbPairing {
-            usbPairing?.alreadyPaired = tablets.contains { $0.label == pairing.tabletLabel }
+        update(\.tablets, peers.tablets)
+        update(\.activePeer, listener?.activePeer)
+        if var pairing = usbPairing {
+            pairing.alreadyPaired = tablets.contains { $0.label == pairing.tabletLabel }
+            update(\.usbPairing, pairing)
         }
         updateAdvert()
+    }
+
+    private func update<Value: Equatable>(_ property: ReferenceWritableKeyPath<WifiService, Value>, _ value: Value) {
+        if self[keyPath: property] != value { self[keyPath: property] = value }
     }
 
     // MARK: - Discovery
@@ -251,9 +253,8 @@ final class WifiService: ObservableObject {
 
     /// Re-advertises when an invitation opens or closes, so `pair=1` and flag bit 0 stay true.
     private func updateAdvert() {
-        guard let listener, let identity, port != 0 else { return }
+        guard let listener, let identity, port != 0, (invitation != nil) != advertisedPairing else { return }
         let current = advert(port: port, identity: identity)
-        guard current.pairingOpen != advertisedPairing else { return }
         advertisedPairing = current.pairingOpen
         listener.advertise(label: current.label, pairingOpen: current.pairingOpen)
         responder?.update(current)
@@ -351,6 +352,7 @@ final class WifiService: ObservableObject {
     private func startTicker() {
         ticker?.invalidate()
         ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.refresh() }
+        ticker?.tolerance = 0.2
     }
 
     static var hostLabel: String {

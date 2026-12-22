@@ -271,10 +271,14 @@ func writePacket(
     payload: Data, to stream: ByteWriter, progressTimeout: TimeInterval? = nil,
     isCancelled: () -> Bool = { false }
 ) throws {
-    var header = Data(capacity: 4)
+    // One write for the length and a usual frame: two would be two TLS records, and two wakeups on
+    // each side. A large key frame isn't worth copying.
+    let joins = payload.count <= 65536
+    var header = Data(capacity: 4 + (joins ? payload.count : 0))
     header.appendUInt32LE(UInt32(payload.count))
+    if joins { header.append(payload) }
     try stream.writeAll(header, progressTimeout: progressTimeout, isCancelled: isCancelled)
-    try stream.writeAll(payload, progressTimeout: progressTimeout, isCancelled: isCancelled)
+    if !joins { try stream.writeAll(payload, progressTimeout: progressTimeout, isCancelled: isCancelled) }
 }
 
 /// Foundation-stream forms of the calls above, for tools and tests that hold a bare stream.

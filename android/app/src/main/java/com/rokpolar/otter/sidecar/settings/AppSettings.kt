@@ -33,22 +33,12 @@ enum class TouchMode(val key: String) {
     }
 }
 
-/** How the tablet reaches the computer. Settings saved before Wi-Fi existed load as [USB]. */
-enum class TransportMode(val key: String) {
-    USB("usb"),
-    WIFI("wifi");
-
-    companion object {
-        fun fromKey(key: String?): TransportMode = entries.firstOrNull { it.key == key } ?: USB
-    }
-}
-
 /** The video request sent in HELLO for one connection. */
 data class VideoProfile(val resolution: ResolutionPreset, val fps: Int, val bitrateMbps: Int)
 
 /**
  * User-configurable stream settings, sent to the host in the HELLO packet.
- * Changes apply on the next connection.
+ * Touch and ink changes apply at once, the others on the next connection.
  */
 class AppSettings(private val prefs: SettingsStore) {
     // Keep legacy SharedPreferences file name so installed upgrades retain user preferences.
@@ -82,11 +72,6 @@ class AppSettings(private val prefs: SettingsStore) {
         get() = prefs.getBoolean(KEY_INK_PREVIEW, true)
         set(value) = prefs.edit { putBoolean(KEY_INK_PREVIEW, value) }
 
-    /** USB unless the user chose Wi-Fi; absent in settings saved before Wi-Fi existed. */
-    var transportMode: TransportMode
-        get() = TransportMode.fromKey(prefs.getString(KEY_TRANSPORT_MODE, null))
-        set(value) = prefs.edit { putString(KEY_TRANSPORT_MODE, value.key) }
-
     // Wi-Fi keeps its own video profile so a USB tuning never floods the network (plan section 9).
     var wifiResolutionPreset: ResolutionPreset
         get() {
@@ -104,7 +89,7 @@ class AppSettings(private val prefs: SettingsStore) {
         get() = prefs.getInt(KEY_WIFI_BITRATE, WIFI_DEFAULT_PROFILE.bitrateMbps)
         set(value) = prefs.edit { putInt(KEY_WIFI_BITRATE, value) }
 
-    /** Opt-in: on launch in Wi-Fi mode, reconnect to the last computer. Off by default. */
+    /** Opt-in: without a cable, connect to the last computer by itself. Off by default. */
     var wifiAutoConnect: Boolean
         get() = prefs.getBoolean(KEY_WIFI_AUTO_CONNECT, false)
         set(value) = prefs.edit { putBoolean(KEY_WIFI_AUTO_CONNECT, value) }
@@ -147,11 +132,6 @@ class AppSettings(private val prefs: SettingsStore) {
     fun resolveResolution(metrics: DisplayMetrics, profile: VideoProfile = usbProfile): Pair<Int, Int> =
         profile.resolution.resolve(metrics.widthPixels, metrics.heightPixels)
 
-    fun resolutionLabel(metrics: DisplayMetrics): String {
-        val (w, h) = resolveResolution(metrics)
-        return "$w × $h"
-    }
-
     companion object {
         private const val PREFS_NAME = "submonitor_settings"
         private const val KEY_RESOLUTION = "resolution"
@@ -166,7 +146,6 @@ class AppSettings(private val prefs: SettingsStore) {
         private const val KEY_LAST_HOST_INPUT = "last_host_input"
         private const val KEY_LAST_HOST_PRESSURE = "last_host_pressure"
         private const val KEY_LAST_HOST_TILT = "last_host_tilt"
-        private const val KEY_TRANSPORT_MODE = "transport_mode"
         private const val KEY_WIFI_RESOLUTION = "wifi_resolution"
         private const val KEY_WIFI_FPS = "wifi_fps"
         private const val KEY_WIFI_BITRATE = "wifi_bitrate"

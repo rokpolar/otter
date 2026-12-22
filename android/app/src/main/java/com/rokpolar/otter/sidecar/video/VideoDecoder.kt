@@ -23,13 +23,22 @@ class VideoDecoder(
     val framesDecoded = java.util.concurrent.atomic.AtomicLong()
     val backlog: Int get() = queued.size
     private var codec: MediaCodec? = null
+    /** What [codec] was set up for. */
+    private var current: Triple<ConfigMessage, Int, Int>? = null
     /** Presentation time -> System.nanoTime() when the frame went into the decoder. */
     private val queued = ConcurrentHashMap<Long, Long>()
     private var outputRunning = AtomicBoolean(false)
     private var outputThread: Thread? = null
 
+    /**
+     * Over Wi-Fi the host repeats the configuration before the key frame that follows a dropped
+     * frame. The running decoder takes that key frame as it is, so it is kept.
+     */
     @Synchronized
     fun configure(config: ConfigMessage, width: Int, height: Int) {
+        current?.let { (running, w, h) ->
+            if (codec != null && w == width && h == height && config.hasSameParameters(running)) return
+        }
         release()
         val format =
             MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, width, height).apply {
@@ -46,11 +55,14 @@ class VideoDecoder(
         format.setInteger("vendor.qti-ext-dec-low-latency.enable", 1)
         val decoder = createStartedDecoder(format, surface)
         codec = decoder
+        current = Triple(config, width, height)
         val active = AtomicBoolean(true)
         val firstFrame = AtomicBoolean(true)
         decoder.setOnFrameRenderedListener(
             { _, _, _ ->
                 if (active.get() && firstFrame.compareAndSet(true, false)) {
+                    // Otherwise Android reports every frame, on the main thread.
+                    decoder.setOnFrameRenderedListener(null, null)
                     Diagnostics.info(TAG, "First video frame rendered")
                     onFirstFrameRendered(this)
                 }
@@ -145,7 +157,7 @@ class VideoDecoder(
         val intervals = FrameIntervals()
         try {
             while (active.get()) {
-                val index = decoder.dequeueOutputBuffer(outputInfo, WAIT_SLICE_US)
+                val index = decoder.dequeueOutputBuffer(outputInfo, OUTPUT_WAIT_US)
                 when {
                     index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED ->
                         Log.d(TAG, "Output format changed")
@@ -187,6 +199,7 @@ class VideoDecoder(
         queued.clear()
         val previous = codec
         codec = null
+        current = null
         try {
             previous?.stop()
         } catch (e: Exception) {
@@ -204,6 +217,8 @@ class VideoDecoder(
     companion object {
         const val TAG = "Otter.Decoder"
         private const val WAIT_SLICE_US = 10_000L
+        /** A decoded frame ends this wait at once; [release] may have to wait it out. */
+        private const val OUTPUT_WAIT_US = 100_000L
         private const val MAX_WAIT_US = 250_000L
         /** Frames the decoder dropped never render; forget them rather than grow forever. */
         private const val MAX_PENDING = 240

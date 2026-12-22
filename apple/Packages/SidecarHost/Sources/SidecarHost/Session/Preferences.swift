@@ -9,17 +9,9 @@ enum TransportMode: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .adb: return L("ADB · USB debugging")
-        case .aoa: return L("AOA · USB accessory")
+        case .adb: return L("USB cable (debugging)")
+        case .aoa: return L("USB cable")
         case .wifi: return L("Wi-Fi")
-        }
-    }
-
-    var subtitle: String {
-        switch self {
-        case .adb: return L("Turn on USB debugging in the tablet's developer options.")
-        case .aoa: return L("Connects without USB debugging. The tablet app opens when you plug in the cable.")
-        case .wifi: return L("Connects a paired tablet over the local network. Turn on Wi-Fi sharing below.")
         }
     }
 
@@ -44,8 +36,8 @@ enum ResolutionChoice: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .fit1920: return L("1920 long side (device ratio)")
-        case .followTablet: return L("Follow tablet")
+        case .fit1920: return L("1920 long side")
+        case .followTablet: return L("Match the tablet")
         case .p1920: return "1920 × 1200"
         case .p1600: return "1600 × 1000"
         case .p1280: return "1280 × 800"
@@ -90,7 +82,7 @@ enum FpsChoice: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .followTablet: return L("Follow tablet")
+        case .followTablet: return L("Match the tablet")
         case .fps60: return "60 fps"
         case .fps30: return "30 fps"
         }
@@ -116,7 +108,7 @@ enum BitrateChoice: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .followTablet: return L("Follow tablet")
+        case .followTablet: return L("Match the tablet")
         case .mbps4: return "4 Mbps"
         case .mbps8: return "8 Mbps"
         case .mbps18: return "18 Mbps"
@@ -145,13 +137,6 @@ enum DisplayMode: String, CaseIterable, Identifiable {
         switch self {
         case .extend: return L("Extend")
         case .mirror: return L("Mirror")
-        }
-    }
-
-    var subtitle: String {
-        switch self {
-        case .extend: return L("Uses the tablet as an extended display. Position changes apply right away.")
-        case .mirror: return L("Shows the Mac screen on the tablet. You can control the Mac with touch and pen.")
         }
     }
 }

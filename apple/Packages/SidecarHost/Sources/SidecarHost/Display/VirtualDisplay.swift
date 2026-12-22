@@ -26,6 +26,9 @@ final class VirtualDisplay {
     /// False when this macOS has no CGVirtualDisplay (a private API): waiting would not help.
     static var isSupported: Bool { otter_virtual_display_supported() }
 
+    /// The vendor ID that virtual_display.m gives Otter's displays.
+    static func isOurs(_ id: CGDirectDisplayID) -> Bool { CGDisplayVendorNumber(id) == 0xFACE }
+
     static func create(
         width: Int, height: Int, scale: DisplayScale, isCancelled: () -> Bool
     ) throws -> VirtualDisplay {

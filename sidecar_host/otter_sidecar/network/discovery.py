@@ -53,7 +53,7 @@ class Interface:
 
     @property
     def display(self):
-        return f"{self.name} · {self.address}" + (
+        return f"{self.name}: {self.address}" + (
             "  #" + self.address.split(".")[-1] if self.ip.version == 4 else ""
         )
 

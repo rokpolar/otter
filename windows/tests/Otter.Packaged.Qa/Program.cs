@@ -49,24 +49,25 @@ internal static class Program
             });
             Test("screenshots", () =>
             {
+                Screenshot("main");
                 foreach (var percentage in new[] { 0.0, 50.0, 100.0 })
                 {
                     Scroll(percentage);
                     Thread.Sleep(300);
-                    Screenshot("page-" + percentage);
+                    ScreenshotHandle(SettingsHandle(), "settings-" + percentage);
                 }
             });
             Test("settings-through-controls", () =>
             {
-                Select("Mode", 0);
-                Select("Position", 0);
+                Choose("ModeExtend");
+                Place("left");
                 Select("Resolution", 3);
                 Select("Fps", 2);
                 Select("Bitrate", 1);
                 var input = Find("InputEnabled");
                 if (((TogglePattern)input.GetCurrentPattern(TogglePattern.Pattern)).Current.ToggleState == ToggleState.On)
                     ((TogglePattern)input.GetCurrentPattern(TogglePattern.Pattern)).Toggle();
-                Select("Mode", 1);
+                Choose("ModeMirror");
                 var saved = Wait(() => File.Exists(SettingsFile) ? File.ReadAllText(SettingsFile) : "", text =>
                     text.Contains("\"mode\":\"mirror\"") && text.Contains("\"resolution\":\"1600x1000\""));
                 var options = JsonDocument.Parse(saved).RootElement;
@@ -78,10 +79,14 @@ internal static class Program
             });
             Test("every-setting-option", () =>
             {
-                Select("Mode", 0);
+                foreach (var side in new[] { "right", "above", "below", "left" })
+                {
+                    Place(side);
+                    var saved = JsonDocument.Parse(File.ReadAllText(SettingsFile)).RootElement;
+                    Require(saved.GetProperty("position").GetString() == side && saved.GetProperty("mode").GetString() == "extend", "Position did not save: " + side);
+                }
                 var choices = new Dictionary<string, string[]>
                 {
-                    ["Position"] = new[] { "left", "right", "above", "below" },
                     ["Resolution"] = new[] { "fit1920", "followTablet", "1920x1200", "1600x1000", "1280x800" },
                     ["Fps"] = new[] { "0", "60", "30" },
                     ["Bitrate"] = new[] { "0", "8", "18", "30" },
@@ -95,7 +100,7 @@ internal static class Program
                         Require(saved.GetProperty(control.ToLowerInvariant()).ToString() == values[index], "Option did not save: " + control + " " + values[index]);
                     }
                 }
-                Select("Position", 0); Select("Resolution", 3); Select("Fps", 2); Select("Bitrate", 1); Select("Mode", 1);
+                Select("Resolution", 3); Select("Fps", 2); Select("Bitrate", 1); Choose("ModeMirror");
             });
             Close();
             Start();
@@ -117,12 +122,10 @@ internal static class Program
             });
             if (Language == "en")
             {
-                var link = Window!.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, "Open display settings"));
-                MakeVisible(link);
-                ((InvokePattern)link.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
+                Invoke("OpenDisplaysButton");
                 Thread.Sleep(2500);
                 var settings = Process.GetProcessesByName("SystemSettings");
-                File.WriteAllText(Path.Combine(Output, "display-settings-link.json"), JsonSerializer.Serialize(new { settingsProcesses = settings.Length, detail = Find("StatusDetail").Current.Name }));
+                File.WriteAllText(Path.Combine(Output, "display-settings-link.json"), JsonSerializer.Serialize(new { settingsProcesses = settings.Length }));
                 foreach (var process in settings) { process.CloseMainWindow(); process.Dispose(); }
             }
             Close();
@@ -152,7 +155,6 @@ internal static class Program
             Start(missingPython: true);
             Test("python-absent-ui-message", () =>
             {
-                Invoke("ToggleButton");
                 var detail = Wait(() => Find("StatusDetail").Current.Name,
                     text => text.Contains("Python") && text.Contains("3.10"));
                 File.WriteAllText(Path.Combine(Output, "python-absent.txt"), detail);
@@ -162,7 +164,6 @@ internal static class Program
             Start(missingAdb: true);
             Test("python-override-and-adb-absent-ui", () =>
             {
-                Invoke("ToggleButton");
                 var detail = Wait(() => Find("StatusDetail").Current.Name, text => text.Contains("adb"));
                 File.WriteAllText(Path.Combine(Output, "adb-absent.txt"), detail);
                 File.WriteAllText(Path.Combine(Output, "diagnostics-adb-absent.txt"), CopyReport());
@@ -193,12 +194,12 @@ internal static class Program
             });
             try
             {
+                // Otter looks for a tablet as soon as it opens, and only an extended display needs the driver.
+                File.WriteAllText(SettingsFile, File.ReadAllText(SettingsFile).Replace("\"mode\":\"mirror\"", "\"mode\":\"extend\""));
                 Start(missingFfmpegPort: port, missingDriver: missingDriver);
                 var dependency = missingDriver ? "virtual-driver" : "ffmpeg";
                 Test(dependency + "-absent-ui-with-simulated-transport", () =>
                 {
-                    Select("Mode", 0);
-                    Invoke("ToggleButton");
                     var detail = Wait(() => Find("StatusDetail").Current.Name, text => missingDriver
                         ? text.Contains("virtual", StringComparison.OrdinalIgnoreCase) || text.Contains("가상")
                         : text.Contains("ffmpeg"));
@@ -328,7 +329,9 @@ internal static class Program
         App = Process.Start(info)!;
         Wait(() => { App.Refresh(); return App.MainWindowHandle; }, handle => handle != 0);
         Window = AutomationElement.FromHandle(App.MainWindowHandle);
-        Wait(() => Find("CopyDiagnosticsButton"), element => element.Current.IsEnabled);
+        Wait(() => Find("SettingsButton"), element => element.Current.IsEnabled);
+        Invoke("SettingsButton");
+        Wait(() => Find("CopyReportButton"), element => element.Current.IsEnabled);
     }
 
     private static void Close()
@@ -345,12 +348,18 @@ internal static class Program
         Window = null;
     }
 
-    private static AutomationElement Find(string id) => Window!.FindFirst(TreeScope.Descendants,
-        new PropertyCondition(AutomationElement.AutomationIdProperty, id)) ?? throw new InvalidOperationException("Control missing: " + id);
+    /// <summary>The main window and the settings window.</summary>
+    private static IEnumerable<AutomationElement> Windows() => AutomationElement.RootElement
+        .FindAll(TreeScope.Children, new PropertyCondition(AutomationElement.ProcessIdProperty, App!.Id))
+        .Cast<AutomationElement>().Prepend(Window!);
+
+    private static AutomationElement Find(string id) => Windows()
+        .Select(window => window.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.AutomationIdProperty, id)))
+        .FirstOrDefault(element => element != null) ?? throw new InvalidOperationException("Control missing: " + id);
 
     private static void Scroll(double percentage)
     {
-        var elements = Window!.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>();
+        var elements = Windows().SelectMany(window => window.FindAll(TreeScope.Descendants, Condition.TrueCondition).Cast<AutomationElement>());
         foreach (var element in elements)
         {
             if (element.TryGetCurrentPattern(ScrollPattern.Pattern, out var pattern) && ((ScrollPattern)pattern).Current.VerticallyScrollable)
@@ -378,6 +387,18 @@ internal static class Program
         ((InvokePattern)element.GetCurrentPattern(InvokePattern.Pattern)).Invoke();
     }
 
+    private static void Choose(string id)
+    {
+        ((SelectionItemPattern)Find(id).GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
+        Thread.Sleep(100);
+    }
+
+    private static void Place(string side)
+    {
+        ((ValuePattern)Find("Tablet").GetCurrentPattern(ValuePattern.Pattern)).SetValue(side);
+        Thread.Sleep(100);
+    }
+
     private static void Select(string id, int index)
     {
         var box = Find(id);
@@ -394,8 +415,15 @@ internal static class Program
     private static string CopyReport()
     {
         Clipboard.SetText("otter-qa-private-sentinel");
-        Invoke("CopyDiagnosticsButton");
+        Invoke("CopyReportButton");
         return Wait(Clipboard.GetText, text => text.StartsWith("Otter host diagnostics"));
+    }
+
+    private static nint SettingsHandle()
+    {
+        var element = Find("CopyReportButton");
+        while (element.Current.NativeWindowHandle == 0) element = TreeWalker.ControlViewWalker.GetParent(element);
+        return element.Current.NativeWindowHandle;
     }
 
     private static void Screenshot(string name)

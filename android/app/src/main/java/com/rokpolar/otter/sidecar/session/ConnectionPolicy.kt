@@ -22,7 +22,9 @@ sealed interface RetryPlan {
 /**
  * Pure retry routing by [ConnectionRequest] kind (no Android types, unit-tested on the JVM).
  *
- * - AOA that cannot open falls back to the ADB listener, as before.
+ * - AOA that cannot open falls back to the ADB listener, as before. So does AOA that ends before the
+ *   computer said anything: some tablets keep listing an accessory whose computer is gone, and
+ *   opening it again would go on forever. A computer that comes back over AOA attaches it anew.
  * - ADB that throws restarts the ADB listener, as before.
  * - Wi-Fi keeps its destination and backs off 1, 2, 4, then 8 seconds with jitter (plan section 8),
  *   or longer when the host asks with `retry_after_ms` (`busy`, `rate_limited`). It never falls
@@ -55,10 +57,14 @@ class ConnectionPolicy(
                 }
         }
 
-    /** After an established protocol session ends on its own (not via stop()). */
-    fun afterSessionEnd(request: ConnectionRequest): RetryPlan =
+    /**
+     * After a protocol session ends on its own (not via stop()). [answered] tells whether the
+     * computer ever sent anything in it.
+     */
+    fun afterSessionEnd(request: ConnectionRequest, answered: Boolean = true): RetryPlan =
         when (request) {
-            is ConnectionRequest.UsbAccessory -> RetryPlan.ResolveUsb
+            is ConnectionRequest.UsbAccessory ->
+                if (answered) RetryPlan.ResolveUsb else RetryPlan.Open(ConnectionRequest.UsbAdb, 0)
             ConnectionRequest.UsbAdb -> RetryPlan.KeepListening
             is ConnectionRequest.Wifi -> RetryPlan.Open(request, backoff(0))
         }

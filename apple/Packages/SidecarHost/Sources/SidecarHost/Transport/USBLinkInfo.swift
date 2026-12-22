@@ -1,7 +1,7 @@
 import Foundation
 import IOKit
 
-struct USBLinkInfo {
+struct USBLinkInfo: Equatable {
     let protocolName: String
     let speed: String
 
@@ -32,12 +32,12 @@ struct USBLinkInfo {
     static func negotiated(speed: Int) -> Self? {
         // "Device Speed" uses the kUSBDeviceSpeed constants in IOKit/usb/USB.h.
         switch speed {
-        case 0: return Self(protocolName: "USB 1.x · Low-Speed", speed: "1.5 Mbps")
-        case 1: return Self(protocolName: "USB 1.x · Full-Speed", speed: "12 Mbps")
-        case 2: return Self(protocolName: "USB 2.0 · High-Speed", speed: "480 Mbps")
-        case 3: return Self(protocolName: "USB 3.x · SuperSpeed", speed: "5 Gbps")
-        case 4: return Self(protocolName: "USB 3.x · SuperSpeedPlus", speed: "10 Gbps")
-        case 5: return Self(protocolName: "USB 3.x · SuperSpeedPlus ×2", speed: "20 Gbps")
+        case 0: return Self(protocolName: "USB 1.x (Low-Speed)", speed: "1.5 Mbps")
+        case 1: return Self(protocolName: "USB 1.x (Full-Speed)", speed: "12 Mbps")
+        case 2: return Self(protocolName: "USB 2.0 (High-Speed)", speed: "480 Mbps")
+        case 3: return Self(protocolName: "USB 3.x (SuperSpeed)", speed: "5 Gbps")
+        case 4: return Self(protocolName: "USB 3.x (SuperSpeedPlus)", speed: "10 Gbps")
+        case 5: return Self(protocolName: "USB 3.x (SuperSpeedPlus ×2)", speed: "20 Gbps")
         default: return nil
         }
     }

@@ -1,3 +1,4 @@
+import AppKit
 import ApplicationServices
 import Combine
 import CoreGraphics
@@ -10,7 +11,7 @@ enum ConnectionState {
     case error
 }
 
-struct SessionSnapshot {
+struct SessionSnapshot: Equatable {
     var state: ConnectionState = .waiting
     var detail: String = ""
     var video: VideoSettings?
@@ -20,19 +21,27 @@ struct SessionSnapshot {
     var framesDropped: Int = 0
     var displayID: UInt32 = 0
     var wifiCongested = false
+    /// The link the session is on: the selected one, or Wi-Fi when a paired tablet got there first.
+    var link: TransportMode?
 
-    var statusTitle: String {
-        switch state {
-        case .waiting: return L("Waiting for tablet")
-        case .connected: return L("Preparing screen sharing")
-        case .streaming: return L("Sharing screen")
-        case .error: return L("Check the connection")
-        }
+    /// The snapshot without the measurements that change every two seconds while streaming.
+    var withoutMeasurements: Self {
+        var copy = self
+        copy.measuredFps = 0
+        copy.transferMbps = 0
+        copy.framesDropped = 0
+        if state == .streaming { copy.detail = "" }
+        return copy
     }
 }
 
+/// Announces new stream measurements, so only the line that shows them is redrawn.
+final class StreamMeasurements: ObservableObject {}
+
 final class AppState: ObservableObject {
-    @Published var snapshot = SessionSnapshot()
+    /// Announced when anything but the measurements changes; `measurements` announces those.
+    private(set) var snapshot = SessionSnapshot()
+    let measurements = StreamMeasurements()
     @Published var screenRecordingAllowed = CGPreflightScreenCaptureAccess()
     /// Accessibility permission: turns tablet touches and pen strokes into Mac input.
     @Published var inputAllowed = AXIsProcessTrusted()
@@ -45,6 +54,11 @@ final class AppState: ObservableObject {
     @Published private(set) var placement = TabletPlacement.load()
     @Published var displayMode: DisplayMode
     @Published private(set) var wifi: WifiSettings
+    @Published private(set) var memory = ConnectionMemory()
+    @Published var askedForScreen = false
+    /// This Mac's displays, without the one Otter creates for the tablet.
+    @Published private(set) var displays: [LayoutDisplay] = []
+    private var displayNames: [CGDirectDisplayID: String] = [:]
 
     /// Settings saved before the bundle identifier changed from com.rokpolar.myapp. Copied once
     /// when the new domain has none of them, so the old app's preferences are not lost.
@@ -121,9 +135,72 @@ final class AppState: ObservableObject {
     func apply(_ snapshot: SessionSnapshot) {
         // Streaming snapshots repeat every second with new stats; log only what changes.
         if snapshot.state != self.snapshot.state || snapshot.detail != self.snapshot.detail {
-            DiagnosticsLog.shared.add("\(snapshot.state): \(snapshot.statusTitle) | \(snapshot.detail)")
+            DiagnosticsLog.shared.add("\(snapshot.state): \(snapshot.detail)")
+        }
+        let wasLost = memory.lostLink != nil
+        var memory = memory
+        memory.observe(from: self.snapshot, to: snapshot)
+        if memory != self.memory { self.memory = memory }
+        let displayChanged = snapshot.displayID != self.snapshot.displayID
+        if snapshot.withoutMeasurements != self.snapshot.withoutMeasurements {
+            objectWillChange.send()
+        } else if snapshot.measuredFps != self.snapshot.measuredFps {
+            measurements.objectWillChange.send()
         }
         self.snapshot = snapshot
+        if displayChanged { refreshDisplays() }
+        if !wasLost, memory.lostLink != nil {
+            // A tablet put away on purpose looks the same; go back to waiting after a while.
+            after(30) { $0.memory.forgetLost() }
+        }
+    }
+
+    /// A settings change is about to restart the session.
+    func willRestart() {
+        memory.restart(from: snapshot.state)
+        if memory.isRestarting { after(8) { $0.memory.restartTookTooLong() } }
+    }
+
+    func forgetConnection() { memory.reset() }
+
+    /// Runs `change` unless the memory has changed by then.
+    private func after(_ seconds: TimeInterval, _ change: @escaping (AppState) -> Void) {
+        let expected = memory
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, self.memory == expected else { return }
+            change(self)
+        }
+    }
+
+    // MARK: - Displays
+
+    func refreshDisplays() {
+        displays = DisplayArranger.displays().filter { $0.id != snapshot.displayID && !VirtualDisplay.isOurs($0.id) }
+        displayNames = Dictionary(uniqueKeysWithValues: NSScreen.screens.compactMap { screen in
+            guard let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber
+            else { return nil }
+            return (id.uint32Value, screen.localizedName)
+        })
+    }
+
+    /// "Mac" while there is only one display to tell apart.
+    func name(of display: LayoutDisplay) -> String {
+        displays.count > 1 ? displayNames[display.id] ?? String(format: L("Display %@"), "\(display.id)") : "Mac"
+    }
+
+    private var neighbor: String {
+        let main = CGMainDisplayID()
+        let display = displays.first { $0.uuid == placement.anchor }
+            ?? displays.first { $0.id == main } ?? displays.first
+        return display.map(name) ?? "Mac"
+    }
+
+    func status(invitation: InvitationBook.Open?, wifiProblem: String?) -> HostStatus {
+        HostStatus(HostStatus.Input(
+            snapshot: snapshot, memory: memory, isRunning: isSessionRunning,
+            screenAllowed: screenRecordingAllowed, askedForScreen: askedForScreen, inputAllowed: inputAllowed,
+            invitation: invitation, wifiProblem: wifiProblem,
+            mode: displayMode, side: placement.edge, neighbor: neighbor))
     }
 
     func setTransport(_ mode: TransportMode) {
@@ -150,6 +227,23 @@ final class AppState: ObservableObject {
     func setBitrate(_ value: BitrateChoice) {
         bitrate = value
         UserDefaults.standard.set(value.rawValue, forKey: videoKeys.bitrate)
+    }
+
+    /// USB and Wi-Fi keep separate choices, and a Wi-Fi tablet can connect in a USB mode. The main
+    /// window changes the choice of the link in use.
+    private var linkInUse: TransportMode { snapshot.link ?? transportMode }
+
+    var priority: StreamPriority {
+        StreamPriority(
+            linkInUse.isUSB == transportMode.isUSB ? bitrate : preferences(for: linkInUse).bitrate,
+            streaming: snapshot.video?.bitrateMbps)
+    }
+
+    func setBitrateInUse(_ value: BitrateChoice) {
+        if linkInUse.isUSB == transportMode.isUSB { return setBitrate(value) }
+        objectWillChange.send()
+        UserDefaults.standard.set(
+            value.rawValue, forKey: linkInUse == .wifi ? WifiSettings.Keys.bitrate : Keys.bitrate)
     }
 
     func setPlacement(_ value: TabletPlacement) {

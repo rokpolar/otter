@@ -102,7 +102,7 @@ Otter는 USB 사이드카(보조 디스플레이) 전용 앱입니다. 생산성
 | --- | --- | --- |
 | Android applicationId·패키지 | `com.rokpolar.myapp` → `com.rokpolar.otter` | 별개 앱으로 설치됨. 이전 앱의 태블릿 설정은 넘어오지 않음(다른 앱의 저장소는 읽을 수 없음) |
 | macOS 번들 ID·URL 스킴 | `com.rokpolar.myapp`, `myapp://` → `com.rokpolar.otter`, `otter://` | 설정은 첫 실행 때 이전 도메인에서 복사. **화면 기록·손쉬운 사용 권한은 다시 허용해야 함** |
-| macOS 로컬 서명 인증서 | `MyApp Local Development` → `Otter Local Development` | `setup-local-signing.sh`를 다시 실행하면 새 인증서 생성 |
+| macOS 로컬 서명 인증서 | `MyApp Local Development` → `Otter Local Development` | 이전 인증서가 있으면 그대로 쓰고, 없으면 `setup-local-signing.sh`가 새로 만듦 |
 | Windows 설정 | `%APPDATA%/MyApp/sidecar.json` → `%APPDATA%/Otter/sidecar.json` | 새 파일이 없으면 이전 파일을 읽음 |
 | Ubuntu 설정·명령·패키지 | `~/.config/myapp`, `myapp`, `myapp.desktop` → `otter` | 설정은 이전 파일을 읽음. 이전 .deb는 따로 제거 |
 | Python 패키지 | `myapp_sidecar` → `otter_sidecar` | |

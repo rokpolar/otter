@@ -22,7 +22,6 @@ class AppSettingsTest {
     @Test
     fun legacySettingsLoadWithUsbDefaults() {
         val settings = AppSettings(legacyInstall())
-        assertEquals(TransportMode.USB, settings.transportMode)
         assertEquals(VideoProfile(ResolutionPreset.P1600, 120, 40), settings.usbProfile)
         assertEquals(AppSettings.WIFI_DEFAULT_PROFILE, settings.wifiProfile)
         assertFalse(settings.wifiAutoConnect)
@@ -34,7 +33,6 @@ class AppSettingsTest {
     @Test
     fun freshInstallDefaults() {
         val settings = AppSettings(MapSettingsStore())
-        assertEquals(TransportMode.USB, settings.transportMode)
         assertEquals(VideoProfile(ResolutionPreset.NATIVE, 60, 18), settings.usbProfile)
         assertEquals(VideoProfile(ResolutionPreset.P1920, 30, 8), settings.wifiProfile)
         assertFalse(settings.wifiAutoConnect)
@@ -42,9 +40,7 @@ class AppSettingsTest {
 
     @Test
     fun unknownStoredValuesFallBackToSafeDefaults() {
-        val settings =
-            AppSettings(MapSettingsStore("transport_mode" to "bluetooth", "wifi_resolution" to "8k"))
-        assertEquals(TransportMode.USB, settings.transportMode)
+        val settings = AppSettings(MapSettingsStore("wifi_resolution" to "8k"))
         assertEquals(ResolutionPreset.P1920, settings.wifiResolutionPreset)
     }
 
@@ -52,7 +48,6 @@ class AppSettingsTest {
     fun wifiProfileIsStoredSeparatelyFromUsb() {
         val store = legacyInstall()
         val settings = AppSettings(store)
-        settings.transportMode = TransportMode.WIFI
         settings.wifiFps = 60
         settings.wifiBitrateMbps = 12
         settings.wifiResolutionPreset = ResolutionPreset.P1280
@@ -60,8 +55,6 @@ class AppSettingsTest {
         assertEquals(VideoProfile(ResolutionPreset.P1600, 120, 40), settings.usbProfile)
         assertEquals(VideoProfile(ResolutionPreset.P1280, 60, 12), settings.wifiProfile)
         val reloaded = AppSettings(store)
-        assertEquals(TransportMode.WIFI, reloaded.transportMode)
         assertTrue(reloaded.wifiAutoConnect)
-        assertEquals("wifi", store.values["transport_mode"])
     }
 }

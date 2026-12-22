@@ -63,6 +63,9 @@ class SessionController(
 
         fun showWaiting(@StringRes detail: Int?)
 
+        /** The computer ended a session that was running. Called just before [showWaiting]. */
+        fun connectionLost() {}
+
         fun showConnected()
 
         fun showConfigured(width: Int, height: Int)
@@ -351,8 +354,10 @@ class SessionController(
                             }
                             host.runOnUi {
                                 if (host.alive && version == generation.get()) {
+                                    val dead = request is ConnectionRequest.UsbAccessory && !session.answered
+                                    if (!dead) host.connectionLost()
                                     host.showWaiting(null)
-                                    retry(version, policy.afterSessionEnd(request))
+                                    retry(version, policy.afterSessionEnd(request, session.answered))
                                 }
                             }
                         }

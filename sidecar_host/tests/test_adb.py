@@ -76,9 +76,7 @@ class ReceiverTests(unittest.TestCase):
         self.assertEqual(run.call_count, 2)
         self.assertEqual(
             messages[0],
-            _(
-                "Another app on the tablet is using Otter's connection. Close it, then open Otter's sidecar screen."
-            ),
+            _("Another app on the tablet is using Otter's connection. Close it, then open Otter."),
         )
 
 

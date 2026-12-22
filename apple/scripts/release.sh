@@ -21,11 +21,38 @@ OTTER_DEVELOPER_ID=0
 [[ "$OTTER_AUTHORITY" == "Developer ID Application:"* ]] && OTTER_DEVELOPER_ID=1
 
 OTTER_STAGING="$(mktemp -d "${TMPDIR:-/tmp}/otter-dmg.XXXXXX")"
-trap 'rm -rf "$OTTER_STAGING"' EXIT
-ditto "$OTTER_BUNDLE" "$OTTER_STAGING/Otter.app"
-ln -s /Applications "$OTTER_STAGING/Applications"
+OTTER_VOLUME=""
+otter_clean_up() {
+  [[ -z "$OTTER_VOLUME" ]] || hdiutil detach -quiet -force "$OTTER_VOLUME" || true
+  rm -rf "$OTTER_STAGING"
+}
+trap otter_clean_up EXIT
+mkdir "$OTTER_STAGING/volume"
+ditto "$OTTER_BUNDLE" "$OTTER_STAGING/volume/Otter.app"
+ln -s /Applications "$OTTER_STAGING/volume/Applications"
+
+# The install window (picture, icon places, volume icon) is made on a writable image, then compressed.
+OTTER_SIZE="$(($(du -sm "$OTTER_STAGING/volume" | cut -f1) + 24))"
+hdiutil create -quiet -volname Otter -srcfolder "$OTTER_STAGING/volume" -fs HFS+ -format UDRW \
+  -size "${OTTER_SIZE}m" "$OTTER_STAGING/window.dmg"
+OTTER_VOLUME="$(hdiutil attach -nobrowse -noautoopen -readwrite -plist "$OTTER_STAGING/window.dmg" | python3 -c '
+import plistlib
+import sys
+entities = plistlib.loads(sys.stdin.buffer.read())["system-entities"]
+print(next(entity["mount-point"] for entity in entities if "mount-point" in entity))')"
+swift "$OTTER_APPLE_DIR/scripts/dmg-window.swift" "$OTTER_VOLUME" "$OTTER_APPLE_DIR/Resources/Otter.icns"
+rm -rf "$OTTER_VOLUME/.fseventsd" "$OTTER_VOLUME/.Trashes"
+# Spotlight can hold a new volume for a moment.
+for OTTER_TRY in 1 2 3 4 5; do
+  if hdiutil detach -quiet "$OTTER_VOLUME"; then OTTER_VOLUME=""; break; fi
+  sleep "$OTTER_TRY"
+done
+if [[ -n "$OTTER_VOLUME" ]]; then
+  printf 'DMG 창을 만든 뒤 볼륨을 꺼낼 수 없습니다: %s\n' "$OTTER_VOLUME" >&2
+  exit 1
+fi
 rm -f "$OTTER_DMG"
-hdiutil create -quiet -volname Otter -srcfolder "$OTTER_STAGING" -fs HFS+ -format UDZO "$OTTER_DMG"
+hdiutil convert -quiet "$OTTER_STAGING/window.dmg" -format UDZO -o "$OTTER_DMG"
 
 if [[ "$OTTER_DEVELOPER_ID" == 1 ]]; then
   codesign --force --sign "$OTTER_AUTHORITY" --timestamp "$OTTER_DMG"

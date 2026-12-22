@@ -21,8 +21,8 @@ internal sealed class HostBridge : IAsyncDisposable
 
     internal Task PauseAsync() => SendCommandAsync("pause", null);
 
-    private void PublishError(string detail) =>
-        Publish(new HostEvent("error", Strings.Get("Str.CheckConnection"), detail, Active: false));
+    private void PublishError(string detail, bool ended = false) =>
+        Publish(new HostEvent("error", Strings.Get("Str.CheckConnection"), detail, Active: false) { ProcessEnded = ended });
 
     private void Publish(HostEvent value)
     {
@@ -94,12 +94,12 @@ internal sealed class HostBridge : IAsyncDisposable
                 catch (JsonException) { }
             }
             if (!_disposed && ReferenceEquals(_process, process))
-                PublishError(Strings.Get("Str.HostExited"));
+                PublishError(Strings.Get("Str.HostExited"), true);
         }
         catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException)
         {
             if (!_disposed)
-                PublishError(Strings.Get("Str.HostClosed"));
+                PublishError(Strings.Get("Str.HostClosed"), true);
         }
     }
 

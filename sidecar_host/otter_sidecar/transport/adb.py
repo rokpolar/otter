@@ -125,9 +125,7 @@ class AdbConnection(TransportConnection):
                 detail = (
                     _("Unlock the tablet and allow USB debugging.")
                     if any(row[1] == "unauthorized" for row in rows)
-                    else _(
-                        "Connect the USB cable, turn on USB debugging on the tablet, then open Otter's sidecar screen."
-                    )
+                    else _("Plug in a USB-C cable or create a code.")
                 )
                 emit("waiting", detail)
                 stop.wait(1)
@@ -138,10 +136,10 @@ class AdbConnection(TransportConnection):
             if owner != "otter":
                 emit(
                     "waiting",
-                    _("Open Otter's sidecar screen on the tablet.")
+                    _("Open Otter on the tablet.")
                     if owner is None
                     else _(
-                        "Another app on the tablet is using Otter's connection. Close it, then open Otter's sidecar screen."
+                        "Another app on the tablet is using Otter's connection. Close it, then open Otter."
                     ),
                 )
                 stop.wait(1)
@@ -156,7 +154,7 @@ class AdbConnection(TransportConnection):
                 return self.sock
             except OSError:
                 self.close()
-                emit("waiting", _("Open Otter's sidecar screen on the tablet."))
+                emit("waiting", _("Open Otter on the tablet."))
                 stop.wait(1)
         raise InterruptedError()
 
@@ -188,7 +186,7 @@ class AdbConnection(TransportConnection):
         if self._query_receiver_owner(ESTABLISHED) != "otter":
             raise RuntimeError(
                 _(
-                    "Another app on the tablet is using Otter's connection. Close it, then open Otter's sidecar screen."
+                    "Another app on the tablet is using Otter's connection. Close it, then open Otter."
                 )
             )
 

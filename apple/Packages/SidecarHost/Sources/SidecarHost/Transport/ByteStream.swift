@@ -16,8 +16,8 @@ protocol ByteReader: AnyObject {
     /// has finished sending. Throws `CancellationError` when `isCancelled` returns true and
     /// `ByteStreamError.timedOut` when `deadline` passes, in both cases without consuming
     /// anything, so a later read still gets every byte. `close()` from another thread ends a
-    /// blocked read promptly with `ByteStreamError.closed`. `isCancelled` is polled, at least
-    /// every 10 ms, while the read waits.
+    /// blocked read promptly with `ByteStreamError.closed`. `isCancelled` is polled while the read
+    /// waits, every 10 ms at first and at least every `IdleWait.longest` on a quiet connection.
     func read(maxLength: Int, deadline: TimeInterval?, isCancelled: () -> Bool) throws -> Data
 }
 
@@ -72,16 +72,45 @@ extension ByteWriter {
     }
 }
 
+/// How long one wait for data may last before the stop conditions are checked again. A tablet that
+/// nobody touches is silent for minutes, so waits grow while nothing happens. Data and `close()`
+/// end a wait at once; only a cancellation without a close can take `longest`.
+struct IdleWait {
+    static let longest: TimeInterval = 0.25
+    private var step: TimeInterval = 0.01
+
+    mutating func next(until deadline: TimeInterval?, now: TimeInterval) -> TimeInterval {
+        defer { step = min(step * 2, Self.longest) }
+        return min(step, deadline.map { max(0, $0 - now) } ?? step)
+    }
+}
+
+/// An input stream whose data arrives on a descriptor that `poll` can wait for.
+protocol DescriptorInput: InputStream {
+    var descriptor: Int32 { get }
+}
+
 /// Polls until `ready` or a stop condition; shared by the adapters that cannot block on a wakeup.
+/// `descriptor` gives a readable descriptor to sleep on, or nil to look every millisecond.
 private func pollUntil(
-    deadline: TimeInterval?, isCancelled: () -> Bool, isClosed: () -> Bool, ready: () throws -> Bool
+    deadline: TimeInterval?, isCancelled: () -> Bool, isClosed: () -> Bool,
+    descriptor: () -> Int32? = { nil }, ready: () throws -> Bool
 ) throws {
+    var idle = IdleWait()
+    var wasReadable = false
     while true {
         if isClosed() { throw ByteStreamError.closed }
         if isCancelled() { throw CancellationError() }
         if try ready() { return }
-        if let deadline, ProcessInfo.processInfo.systemUptime >= deadline {
-            throw ByteStreamError.timedOut
+        let now = ProcessInfo.processInfo.systemUptime
+        if let deadline, now >= deadline { throw ByteStreamError.timedOut }
+        if let descriptor = descriptor() {
+            var request = pollfd(fd: descriptor, events: Int16(POLLIN), revents: 0)
+            let milliseconds = max(1, Int32(idle.next(until: deadline, now: now) * 1000))
+            let isReadable = poll(&request, 1, milliseconds) != 0
+            defer { wasReadable = isReadable }
+            // Readable twice, yet the stream has nothing to give: don't spin on it.
+            if !isReadable || !wasReadable { continue }
         }
         Thread.sleep(forTimeInterval: 0.001)
     }
@@ -110,6 +139,18 @@ final class FoundationByteStream: ByteStream {
         return closed
     }
 
+    /// The descriptor behind `input`; nil for a stream without one.
+    private var inputDescriptor: Int32? {
+        if let input = input as? DescriptorInput { return input.descriptor }
+        guard let input, let key = CFStreamPropertyKey.socketNativeHandle,
+            let data = input.property(forKey: Stream.PropertyKey(rawValue: key.rawValue as String)) as? Data,
+            data.count >= MemoryLayout<Int32>.size
+        else { return nil }
+        var descriptor: Int32 = -1
+        _ = withUnsafeMutableBytes(of: &descriptor) { data.copyBytes(to: $0) }
+        return descriptor >= 0 ? descriptor : nil
+    }
+
     var isFinished: Bool {
         if isClosed { return true }
         guard let input else { return output.map { $0.streamStatus == .error } ?? true }
@@ -123,7 +164,9 @@ final class FoundationByteStream: ByteStream {
         precondition(maxLength > 0)
         guard let input else { throw ByteStreamError.closed }
         var atEnd = false
-        try pollUntil(deadline: deadline, isCancelled: isCancelled, isClosed: { isClosed }) {
+        try pollUntil(
+            deadline: deadline, isCancelled: isCancelled, isClosed: { isClosed }, descriptor: { inputDescriptor }
+        ) {
             if input.hasBytesAvailable { return true }
             switch input.streamStatus {
             case .atEnd:
@@ -175,15 +218,7 @@ final class FoundationByteStream: ByteStream {
         lock.unlock()
         guard !wasClosed else { return }
         // Wake a write blocked in the socket before closing its CFStream wrappers.
-        if let input, let handleKey = CFStreamPropertyKey.socketNativeHandle,
-            let data = input.property(
-                forKey: Stream.PropertyKey(rawValue: handleKey.rawValue as String)) as? Data,
-            data.count >= MemoryLayout<Int32>.size
-        {
-            var fd: Int32 = -1
-            _ = withUnsafeMutableBytes(of: &fd) { data.copyBytes(to: $0) }
-            if fd >= 0 { _ = Darwin.shutdown(fd, SHUT_RDWR) }
-        }
+        if !(input is DescriptorInput), let inputDescriptor { _ = Darwin.shutdown(inputDescriptor, SHUT_RDWR) }
         input?.close()
         output?.close()
     }

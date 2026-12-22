@@ -60,7 +60,7 @@ class VideoSender:
         video = self.video
         self.emit(
             "streaming",
-            _("{width}×{height} · {fps} fps · {bitrate} Mbps").format(
+            _("{width}×{height}, {fps} fps, {bitrate} Mbps").format(
                 width=video.width, height=video.height, fps=video.fps, bitrate=video.bitrate
             ),
             width=video.width,
