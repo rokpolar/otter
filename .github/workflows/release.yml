@@ -15,6 +15,9 @@ jobs:
     uses: ./.github/workflows/apple.yml
     with:
       package: true
+      # macOS keeps the user's permissions across updates only if every release has the same certificate.
+      signed: ${{ startsWith(github.ref, 'refs/tags/v') }}
+    secrets: inherit
   windows:
     uses: ./.github/workflows/windows.yml
     with:
@@ -76,7 +79,9 @@ jobs:
             `a8:3d:fc:b7:a6:6d:53:51:cd:0d:65:c7:ed:42:1a:88:8c:e9:72:3f:1d:80:4b:f9:d5:95:c3:46:4f:d5:92:c7`.
             On Samsung, turn off Auto Blocker first.
           - **macOS 14+ (Apple Silicon):** the DMG is not notarized. Drag Otter to Applications, open it once and press
-            Done, then press **Open Anyway** in System Settings > Privacy & Security.
+            Done, then press **Open Anyway** in System Settings > Privacy & Security. When you update from 1.2.0 or
+            earlier, allow Screen Recording, Accessibility and Local Network once more. If a permission is on but
+            does not work, remove Otter from that list and allow it again.
           - **Windows 10/11 (x64):** the ZIP is not code-signed. Unzip it and run `Otter.exe`. If SmartScreen
             says "Windows protected your PC", press **More info**, then **Run anyway**. Windows 11 PCs with
             Smart App Control turned on block unsigned apps and are not supported. Install Python 3.10+, `adb`

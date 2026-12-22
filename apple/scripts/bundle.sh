@@ -9,11 +9,12 @@ if [[ "$OTTER_SIGNER" == "-" ]]; then
   printf '%s\n' '주의: 임시 서명으로 빌드합니다. 빌드할 때마다 화면 기록과 손쉬운 사용 권한이 풀립니다. apple/scripts/setup-local-signing.sh를 한 번 실행하면 유지됩니다.' >&2
 else
   # Fail before replacing the app if the configured identity is unavailable.
-  if ! security find-identity -v -p codesigning | python3 -c '
+  # An untrusted certificate is fine (CI does not trust the release one): codesign and the permissions do not need trust.
+  if ! security find-identity -p codesigning | python3 -c '
 import re
 import sys
 signer = sys.argv[1]
-identities = re.findall(r"^\s*\d+\)\s+([0-9A-Fa-f]{40})\s+\"(.*)\"", sys.stdin.read(), re.M)
+identities = re.findall(r"^\s*\d+\)\s+([0-9A-Fa-f]{40})\s+\"(.*)\"(?: \(CSSMERR_TP_NOT_TRUSTED\))?$", sys.stdin.read(), re.M)
 valid = any(name == signer or (len(signer) == 40 and sha.lower() == signer.lower())
             for sha, name in identities)
 sys.exit(0 if valid else 1)

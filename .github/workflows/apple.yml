@@ -3,6 +3,10 @@ on:
   workflow_dispatch:
   workflow_call:
     inputs:
+      signed:
+        description: Fail unless the app is signed with the release certificate from repository secrets
+        type: boolean
+        default: false
       package:
         description: Upload the installable build as an artifact (release.yml)
         type: boolean
@@ -23,8 +27,24 @@ jobs:
         run: swift build --package-path apple/Packages/SidecarHost -c release
       - name: Test SidecarHost protocol cancellation
         run: swift test --package-path apple/Packages/SidecarHost
-      - name: Build standalone macOS app and its DMG (ad-hoc signed, not notarized)
+      # Pull requests build ad hoc. A manual run signs if the secrets exist, so signing can be tried before a tag.
+      - name: Import the release certificate
+        if: github.event_name != 'pull_request' && (github.event_name == 'workflow_dispatch' || inputs.package)
+        env:
+          OTTER_MACOS_CERTIFICATE_BASE64: ${{ secrets.OTTER_MACOS_CERTIFICATE_BASE64 }}
+          OTTER_MACOS_CERTIFICATE_PASSWORD: ${{ secrets.OTTER_MACOS_CERTIFICATE_PASSWORD }}
+          OTTER_REQUIRE_SIGNING: ${{ inputs.signed }}
+        run: |
+          identity="$(bash apple/scripts/ci-signing.sh import "$RUNNER_TEMP/otter-signing.keychain-db")"
+          echo "OTTER_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+      - name: Build standalone macOS app and its DMG (not notarized; ad-hoc signed without the certificate)
         run: bash apple/scripts/release.sh
+      - name: Check that macOS knows the app by the certificate
+        if: inputs.signed || (env.OTTER_SIGNING_IDENTITY != '' && env.OTTER_SIGNING_IDENTITY != '-')
+        run: bash apple/scripts/ci-signing.sh verify apple/.build/Otter.app "$OTTER_SIGNING_IDENTITY"
+      - name: Delete the signing keychain
+        if: always()
+        run: bash apple/scripts/ci-signing.sh remove "$RUNNER_TEMP/otter-signing.keychain-db"
       - uses: actions/upload-artifact@v4
         if: github.event_name == 'workflow_dispatch' || inputs.package
         with:

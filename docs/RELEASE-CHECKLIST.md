@@ -51,6 +51,41 @@ CI 서명에 필요한 저장소 Secrets:
 | `OTTER_RELEASE_KEY_ALIAS` | 키 별칭 |
 | `OTTER_RELEASE_KEY_PASSWORD` | 키 비밀번호 |
 
+## macOS 서명 인증서
+
+macOS는 화면 기록과 손쉬운 사용 권한을 앱의 코드 서명에 묶어 기억합니다. 임시 서명은 빌드마다 달라져 업데이트하면 권한이 풀립니다. 그래서 릴리스 DMG의 앱은 언제나 같은 자체 서명 인증서로 서명합니다. 공증은 하지 않으므로 처음 한 번 "그래도 열기"는 그대로 필요합니다.
+
+| 항목 | 상태 | 내용 |
+| --- | --- | --- |
+| 인증서 등록 | ⚠️ | 아래 절차로 한 번 만들어 저장소 Secrets 2개에 등록합니다. 등록하기 전에는 태그 릴리스가 실패합니다 |
+| CI 서명 | ⚠️ | 태그 릴리스는 항상 서명합니다. `apple` 워크플로를 수동 실행하면 Secrets가 있을 때 서명하므로, 태그를 올리기 전에 한 번 확인합니다. PR과 포크는 임시 서명으로 빌드합니다(`apple/scripts/ci-signing.sh`) |
+| 서명 확인 | ✅ | CI가 앱의 지정 요구 사항(designated requirement)이 `identifier "com.rokpolar.otter" and certificate leaf = H"<인증서 SHA-1>"`인지 검사하고, cdhash이면 실패합니다 |
+| 인증서 보관 | ⚠️ | Android 키처럼 **영구 서명 키**입니다. 잃거나 바꾸면 모든 사용자가 권한을 다시 허용해야 합니다. GitHub Secrets에서는 값을 다시 꺼낼 수 없으므로 `.p12` 파일과 비밀번호를 저장소 밖 두 곳 이상에 백업합니다. 인증서를 갱신해도 새 인증서가 되므로 유효 기간을 10000일로 만듭니다 |
+| 로컬 네트워크 권한 | ❓ | 이 권한도 코드 서명으로 앱을 구분하지만, Apple은 자체 발급 인증서만 확실하다고 안내합니다([TN3179](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)). 자체 서명 인증서로 유지되는지는 서명한 두 버전을 차례로 설치해 확인해야 합니다 |
+
+인증서 만들기(Mac에서 **한 번만**, 저장소 밖 폴더에서). 비밀번호는 비밀번호 관리자에서 길고 무작위로 만들고, 둘째 명령이 물을 때 입력합니다. macOS가 읽을 수 있는 형식으로 만들도록 `/usr/bin/openssl`을 씁니다.
+
+```bash
+mkdir -m 700 ~/otter-signing && cd ~/otter-signing
+/usr/bin/openssl req -new -x509 -newkey rsa:3072 -nodes -sha256 -days 10000 \
+  -subj '/CN=Otter Release/O=rokpolar/' \
+  -addext 'basicConstraints=critical,CA:FALSE' \
+  -addext 'keyUsage=critical,digitalSignature' \
+  -addext 'extendedKeyUsage=critical,codeSigning' \
+  -keyout key.pem -out otter-release.cer
+/usr/bin/openssl pkcs12 -export -inkey key.pem -in otter-release.cer -name 'Otter Release' -out otter-release.p12
+/usr/bin/openssl x509 -in otter-release.cer -noout -fingerprint -sha1
+```
+
+`otter-release.p12`를 백업한 뒤 암호화하지 않은 `key.pem`은 지웁니다. 마지막 명령이 보여 주는 SHA-1은 CI의 서명 확인 단계에 나오는 값과 같아야 하므로 함께 적어 둡니다.
+
+CI 서명에 필요한 저장소 Secrets:
+
+| 이름 | 값 |
+| --- | --- |
+| `OTTER_MACOS_CERTIFICATE_BASE64` | `.p12` 파일의 base64(`base64 -i otter-release.p12`) |
+| `OTTER_MACOS_CERTIFICATE_PASSWORD` | `.p12` 비밀번호 |
+
 ## 권한·컴포넌트
 
 | 항목 | 상태 | 내용 |
@@ -91,6 +126,6 @@ CI 서명에 필요한 저장소 Secrets:
 
 | 플랫폼 | 상태 | 내용 |
 | --- | --- | --- |
-| macOS | ✅ | CI DMG(임시 서명, 공증 없음)를 그대로 올립니다(2026-12-04 결정). Apple Silicon 전용(arm64), macOS 14 이상. DMG를 열면 Otter를 응용 프로그램 폴더로 끌어 놓는 창이 나옵니다(`apple/scripts/dmg-window.swift`). 사용자는 처음 한 번 개인정보 보호 및 보안 › 그래도 열기로 엽니다(README, 릴리스 노트). 임시 서명이라 업데이트하면 화면 기록·손쉬운 사용·로컬 네트워크 권한을 다시 허용해야 합니다. 권한 버튼을 누르면 앱이 이전 서명에 묶인 화면 기록·손쉬운 사용 기록을 지우고 새로 묻습니다. 고정 인증서로 서명한 로컬 빌드는 권한이 유지됩니다. 비공개 CGVirtualDisplay API를 써서 Mac App Store에는 낼 수 없습니다 |
+| macOS | ✅ | CI DMG(자체 서명 인증서, 공증 없음)를 그대로 올립니다(2026-12-04 결정). Apple Silicon 전용(arm64), macOS 14 이상. DMG를 열면 Otter를 응용 프로그램 폴더로 끌어 놓는 창이 나옵니다(`apple/scripts/dmg-window.swift`). 사용자는 처음 한 번 개인정보 보호 및 보안 › 그래도 열기로 엽니다(README, 릴리스 노트). 1.2.0 이하는 임시 서명이라, 거기서 업데이트하면 화면 기록·손쉬운 사용·로컬 네트워크 권한을 한 번 더 허용해야 합니다. 권한 버튼을 누르면 앱이 이전 서명에 묶인 화면 기록·손쉬운 사용 기록을 지우고 새로 묻습니다. 그 뒤로는 같은 인증서로 서명해 유지합니다([macOS 서명 인증서](#macos-서명-인증서)). 비공개 CGVirtualDisplay API를 써서 Mac App Store에는 낼 수 없습니다 |
 | Windows | ✅ | CI x64 ZIP(자체 포함 .NET, `SidecarRuntime`)을 코드 서명 없이 올립니다(2026-12-06 결정, #63). SmartScreen 경고는 **추가 정보 → 실행**으로 넘깁니다(README, 릴리스 노트). Smart App Control이 켜진 Windows 11은 지원하지 않습니다. Python·FFmpeg·adb(Wi-Fi 키 생성에는 `openssl` 또는 `cryptography`)는 따로 설치해야 합니다. WPF 앱과 실제 USB/Wi-Fi 태블릿을 함께 쓴 실기는 아직 하지 않았으며(2026-12-08 결정), 릴리스 노트에 확인하지 않은 항목으로 적습니다 |
 | Ubuntu | ✅ | `.deb`(1.1.0)를 첨부합니다. Ubuntu 26.04 GNOME Wayland 실제 PC에서 USB 미러링, 오른쪽 확장, 탭, 케이블 재연결을 확인했습니다(2026-12-09). Ubuntu 24.04와 실제 무선망 Wi-Fi 연결은 아직 확인하지 않았습니다. 알려진 문제 2개(공유 중 화면 잠금, 배율 150% 확장)와 미확인 항목은 릴리스 노트에 적습니다 |

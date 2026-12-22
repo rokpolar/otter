@@ -3,8 +3,9 @@
 #
 # With OTTER_SIGNING_IDENTITY set to a "Developer ID Application" certificate and OTTER_NOTARY_PROFILE set to a
 # `xcrun notarytool store-credentials` profile, the DMG is signed, notarized and stapled, so Gatekeeper opens it
-# on any Mac. Without them the DMG is ad-hoc signed and not notarized, which is how Otter ships today: users open
-# it once through System Settings > Privacy & Security > Open Anyway. OTTER_REQUIRE_NOTARIZATION=1 makes that an error.
+# on any Mac. Otter ships without notarization: in a release the app has a lasting self-signed certificate
+# (ci-signing.sh), and without any identity it is ad-hoc signed. Users open it once through System Settings >
+# Privacy & Security > Open Anyway. OTTER_REQUIRE_NOTARIZATION=1 makes a missing notarization an error.
 set -euo pipefail
 
 OTTER_APPLE_DIR="$(cd "$(dirname "$0")/.." && pwd)"
