@@ -45,6 +45,7 @@ import com.google.android.material.snackbar.Snackbar
 import com.journeyapps.barcodescanner.ScanContract
 import com.journeyapps.barcodescanner.ScanOptions
 import com.rokpolar.otter.sidecar.input.SurfaceInput
+import com.rokpolar.otter.sidecar.protocol.CameraControl
 import com.rokpolar.otter.sidecar.protocol.HostCaps
 import com.rokpolar.otter.sidecar.session.ConnectionRequest
 import com.rokpolar.otter.sidecar.session.SessionController
@@ -52,6 +53,7 @@ import com.rokpolar.otter.sidecar.session.StreamStats
 import com.rokpolar.otter.sidecar.settings.AppSettings
 import com.rokpolar.otter.sidecar.settings.TouchMode
 import com.rokpolar.otter.sidecar.transport.DefaultTransportFactory
+import com.rokpolar.otter.sidecar.ui.CameraPanel
 import com.rokpolar.otter.sidecar.ui.ChoiceView
 import com.rokpolar.otter.sidecar.ui.InkOverlayView
 import com.rokpolar.otter.sidecar.ui.PairingFlow
@@ -97,6 +99,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
     private lateinit var surfaceInput: SurfaceInput
     private lateinit var sessions: SessionController
     private lateinit var pairing: PairingFlow
+    private lateinit var camera: CameraPanel
     private val rotationLock by lazy { RotationLock(this) }
 
     private var link = Link.IDLE
@@ -140,7 +143,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         }
     private val cameraPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-            if (granted) launchScanner() else pairing.show(R.string.camera_denied)
+            if (granted) camera.whenReleased(::launchScanner) else pairing.show(R.string.camera_denied)
         }
 
     private var destroyed = false
@@ -218,6 +221,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
     }
 
     override fun showWaiting(@StringRes detail: Int?) {
+        camera.stop()
         congestion?.dismiss()
         congestion = null
         // Between connections the screen turns freely; the next connection uses the new orientation.
@@ -233,6 +237,8 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
     }
 
     override fun showConnected() {
+        // Off for every new connection, until this computer offers it and the user turns it on.
+        camera.stop()
         link = Link.CONNECTED
         problem = null
         pairing.cancel()
@@ -261,7 +267,10 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
 
     override fun showHostCaps(caps: HostCaps) {
         settings.lastHost = caps
+        camera.offer(caps.camera)
     }
+
+    override fun cameraControl(control: CameraControl) = camera.onControl(control)
 
     override fun showStats(stats: StreamStats) {
         statsText.text =
@@ -342,6 +351,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
 
     /** Forgets the picked computer and closes its connection. */
     private fun leaveWifi() {
+        camera.stop()
         wifiChoice = null
         lost = false
         networkChanges.stop()
@@ -435,6 +445,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
                 ),
             )
         pairing = PairingFlow(this, this)
+        camera = CameraPanel(this) { sessions.touchSender?.uplink }
         surfaceView = findViewById(R.id.surfaceView)
         home = findViewById(R.id.home)
         title = findViewById(R.id.title)
@@ -516,8 +527,16 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         fitWidth()
     }
 
+    /** onStop can come seconds later, once the next app has drawn. */
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        camera.turnOff()
+    }
+
     override fun onStop() {
         resumed = false
+        // Before anything else, here and in surfaceDestroyed: never captures out of sight.
+        camera.stop()
         networkChanges.stop()
         pairing.browse(false)
         showStrip(false)
@@ -527,6 +546,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
 
     override fun onDestroy() {
         destroyed = true
+        camera.release()
         pairing.cancel()
         window.decorView.removeCallbacks(cableTimeout)
         sessions.stop()
@@ -545,6 +565,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
+        camera.stop()
         sessions.stop()
     }
 
@@ -701,6 +722,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
             layoutParams = layoutParams.also { it.width = (width * density).toInt() }
         }
         placeStats()
+        camera.place()
     }
 
     // ---- The strip over the computer's screen ----
@@ -709,6 +731,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         if (strip.isVisible == visible) return
         strip.isVisible = visible
         placeStats()
+        camera.place()
         if (!visible) return
         findViewById<TextView>(R.id.stripTitle).text = computerName()
         findViewById<ChoiceView>(R.id.touchChoice)
@@ -741,6 +764,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
                 placeStats()
             }
         }
+        camera.stripOpened()
         // An accessory can be opened only once per plug, so it keeps this session.
         show(R.id.priorityNote, sessions.activeRequest is ConnectionRequest.UsbAccessory)
         findViewById<View>(R.id.closeStripButton).requestFocus()
@@ -805,7 +829,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
 
     private fun scanQrCode() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-            launchScanner()
+            camera.whenReleased(::launchScanner)
             return
         }
         // Say why before the system prompt; declining leaves the six boxes.
