@@ -40,7 +40,7 @@ internal static class DiagnosticsReport
             .AppendLine($"App: {app}")
             .AppendLine($"OS: {RuntimeInformation.OSDescription} ({RuntimeInformation.OSArchitecture})")
             .AppendLine($"Runtime: {RuntimeInformation.FrameworkDescription}")
-            .AppendLine($"Language: {Strings.Language}")
+            .AppendLine($"Language: {Strings.CurrentLanguage}")
             .AppendLine($"Settings: {JsonSerializer.Serialize(options)}")
             .AppendLine()
             .AppendLine($"Recent events ({events.Count}):");

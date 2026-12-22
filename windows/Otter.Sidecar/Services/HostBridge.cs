@@ -21,6 +21,20 @@ internal sealed class HostBridge : IAsyncDisposable
 
     internal Task PauseAsync() => SendCommandAsync("pause", null);
 
+    /// <summary>Ends the host process without reporting it as an error; the next command launches a new one.</summary>
+    internal async Task StopAsync()
+    {
+        await _gate.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            await StopProcessAsync().ConfigureAwait(false);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     private void PublishError(string detail, bool ended = false) =>
         Publish(new HostEvent("error", Strings.Get("Str.CheckConnection"), detail, Active: false) { ProcessEnded = ended });
 
@@ -123,26 +137,35 @@ internal sealed class HostBridge : IAsyncDisposable
             if (_disposed)
                 return;
             _disposed = true;
-            if (_process is { HasExited: false } process)
-            {
-                try
-                {
-                    await process.StandardInput.WriteLineAsync("{\"action\":\"quit\"}").ConfigureAwait(false);
-                    process.StandardInput.Close();
-                    await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
-                }
-                catch (Exception error) when (error is IOException or TimeoutException or InvalidOperationException)
-                {
-                    if (!process.HasExited)
-                        process.Kill(true);
-                }
-            }
-            _process?.Dispose();
-            _process = null;
+            await StopProcessAsync().ConfigureAwait(false);
         }
         finally
         {
             _gate.Release();
         }
+    }
+
+    private async Task StopProcessAsync()
+    {
+        // Detached first, so the reader ignores the old process's last events and its end.
+        var process = _process;
+        _process = null;
+        if (process == null)
+            return;
+        if (!process.HasExited)
+        {
+            try
+            {
+                await process.StandardInput.WriteLineAsync("{\"action\":\"quit\"}").ConfigureAwait(false);
+                process.StandardInput.Close();
+                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+            }
+            catch (Exception error) when (error is IOException or TimeoutException or InvalidOperationException)
+            {
+                if (!process.HasExited)
+                    process.Kill(true);
+            }
+        }
+        process.Dispose();
     }
 }

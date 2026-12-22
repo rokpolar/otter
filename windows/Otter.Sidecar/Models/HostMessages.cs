@@ -9,7 +9,9 @@ public sealed record SidecarOptions(
     [property: JsonPropertyName("fps")] int Fps = 0,
     [property: JsonPropertyName("bitrate")] int Bitrate = 0,
     [property: JsonPropertyName("input_enabled")] bool InputEnabled = true,
-    [property: JsonPropertyName("transport")] TransportOptions? Transport = null);
+    [property: JsonPropertyName("transport")] TransportOptions? Transport = null,
+    // A code from Languages.All, or empty for the system default.
+    [property: JsonPropertyName("language")] string Language = "");
 
 public sealed record TransportOptions([property: JsonPropertyName("kind")] string Kind = "usb");
 public sealed record Tablet(string Id, string Label);

@@ -23,11 +23,13 @@
         <SolidColorBrush x:Key="UrchinBrush" Color="#AD3325"/>
         <SolidColorBrush x:Key="UrchinOnWaterBrush" Color="#FFA695"/>
         <SolidColorBrush x:Key="FocusBrush" Color="#0E6670"/>
+        <!-- Strings.Use replaces it with the font of the chosen language. -->
+        <FontFamily x:Key="UiFont">Segoe UI, Malgun Gothic</FontFamily>
         <!-- Follows the Windows text size setting. The whole window grows, so nothing overlaps. -->
         <ScaleTransform x:Key="TextScale"/>
 
         <Style x:Key="OtterWindow" TargetType="Window">
-            <Setter Property="FontFamily" Value="Segoe UI, Malgun Gothic"/>
+            <Setter Property="FontFamily" Value="{DynamicResource UiFont}"/>
             <Setter Property="FontSize" Value="15"/>
             <Setter Property="Background" Value="{DynamicResource GroundBrush}"/>
             <Setter Property="Foreground" Value="{DynamicResource InkBrush}"/>

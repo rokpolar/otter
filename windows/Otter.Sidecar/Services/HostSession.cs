@@ -15,18 +15,23 @@ public sealed class HostSession : IAsyncDisposable
     private readonly ConnectionMemory _memory = new();
     private readonly DispatcherTimer _debounce;
     private readonly DispatcherTimer _restartLimit;
+    private readonly DispatcherTimer _relaunch;
     private HostEvent _latest = new("preparing", Starting: true);
     private HostEvent? _video;
     private bool _codeWanted;
     private bool _sharingRequested;
     private bool _disposed;
     private string? _copiedCode;
+    private string _network = "";
 
     public HostSession()
     {
         Options = _store.Load();
+        Strings.Use(Options.Language);
         _debounce = Timer(350, () => { _memory.Restart(); _ = StartHostAsync(); });
         _restartLimit = Timer(8000, () => { _memory.RestartTookTooLong(); Changed?.Invoke(); });
+        // Waits a moment: arrow keys in the language list choose every language they pass.
+        _relaunch = Timer(350, RelaunchHost);
         _host.Changed += value => _dispatcher.BeginInvoke(() => Apply(value));
     }
 
@@ -76,6 +81,23 @@ public sealed class HostSession : IAsyncDisposable
             _restartLimit.Start();
             _debounce.Stop();
             _debounce.Start();
+        }
+        Changed?.Invoke();
+    }
+
+    /// <summary>Switches the app's text at once and restarts the Python host, which reads its language when it starts.</summary>
+    public void SetLanguage(string language)
+    {
+        if (_disposed || language == Options.Language)
+            return;
+        Options = Options with { Language = language };
+        SaveFailed = !_store.Save(Options);
+        var before = Strings.CurrentLanguage;
+        Strings.Use(language);
+        if (Strings.CurrentLanguage != before)
+        {
+            _relaunch.Stop();
+            _relaunch.Start();
         }
         Changed?.Invoke();
     }
@@ -136,7 +158,34 @@ public sealed class HostSession : IAsyncDisposable
         _disposed = true;
         _debounce.Stop();
         _restartLimit.Stop();
+        _relaunch.Stop();
         await _host.DisposeAsync().ConfigureAwait(false);
+    }
+
+    /// <summary>Gives the new process what the old one kept in memory: the network, sharing, an open code and
+    /// the connection. The host runs commands in the order they are sent, so nothing here waits.</summary>
+    private void RelaunchHost()
+    {
+        var sharing = _sharingRequested;
+        _codeWanted |= Wifi?.Invitation.Length > 0;
+        ForgetCopiedCode();
+        Wifi = null;
+        _sharingRequested = false;
+        _ = _host.StopAsync();
+        Send("interface", _network);
+        if (sharing)
+            _ = EnsureSharingAsync();
+        if (Active)
+        {
+            _debounce.Stop();
+            _memory.Restart();
+            _restartLimit.Stop();
+            _restartLimit.Start();
+            _latest = new HostEvent("preparing", Starting: true);
+            _video = null;
+            _ = StartHostAsync();
+        }
+        Changed?.Invoke();
     }
 
     private async Task StartHostAsync()
@@ -165,6 +214,7 @@ public sealed class HostSession : IAsyncDisposable
             if (_copiedCode != null && wifi.Invitation != _copiedCode)
                 ForgetCopiedCode();
             Wifi = wifi;
+            _network = wifi.Interface;
             InviteWhenReady();
         }
         else

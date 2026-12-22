@@ -15,12 +15,14 @@ public partial class SettingsWindow : Window
     private readonly HostSession _session;
     private bool _refreshing = true;
     private WifiStatus? _listed;
+    private string _language = Strings.CurrentLanguage;
 
     public SettingsWindow(HostSession session)
     {
         _session = session;
-        Resources.MergedDictionaries.Add(Strings.Dictionary);
         InitializeComponent();
+        foreach (var (code, name) in Languages.All)
+            LanguageComboBox.Items.Add(new ComboBoxItem { Tag = code, Content = name });
         Height = Math.Min(Height, SystemParameters.WorkArea.Height - 40);
         _session.Changed += Refresh;
         Closed += (_, _) => _session.Changed -= Refresh;
@@ -39,6 +41,7 @@ public partial class SettingsWindow : Window
         Pick(Fps, options.Fps.ToString());
         Pick(Bitrate, options.Bitrate.ToString());
         InputEnabled.IsChecked = options.InputEnabled;
+        Pick(LanguageComboBox, options.Language);
         MethodRow.Note = _session.OverWifi ? "" : Strings.Get("Str.TurnOnDebugging");
 
         var wifi = _session.Wifi;
@@ -55,6 +58,12 @@ public partial class SettingsWindow : Window
             if (Network.ItemsSource is not string[] old || !old.SequenceEqual(networks))
                 Network.ItemsSource = networks;
             Network.SelectedIndex = wifi.Interface.Length == 0 ? 0 : Array.IndexOf(networks, wifi.Interface);
+        }
+        if (_language != Strings.CurrentLanguage)
+        {
+            _language = Strings.CurrentLanguage;
+            _listed = null;
+            DiagnosticsRow.Note = "";
         }
         // Rebuilding on every video report would take the keyboard focus away.
         if (!ReferenceEquals(wifi, _listed) || wifi == null)
@@ -130,6 +139,12 @@ public partial class SettingsWindow : Window
     {
         if (!_refreshing)
             _session.Update(_session.Options with { InputEnabled = InputEnabled.IsChecked == true });
+    }
+
+    private void LanguageChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!_refreshing)
+            _session.SetLanguage(Tagged(LanguageComboBox));
     }
 
     private void CopyReport(object sender, RoutedEventArgs e)

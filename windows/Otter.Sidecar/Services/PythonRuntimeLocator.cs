@@ -32,7 +32,7 @@ internal static class PythonRuntimeLocator
             info.Environment["PYTHONUTF8"] = "1";
             info.Environment["PYTHONIOENCODING"] = "utf-8";
             info.Environment["OTTER_WIFI_HELPER"] = Environment.ProcessPath;
-            info.Environment["OTTER_LANG"] = Strings.Language;
+            info.Environment["OTTER_LANG"] = Strings.CurrentLanguage;
             return info;
         }
 

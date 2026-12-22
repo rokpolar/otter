@@ -23,7 +23,6 @@ public partial class SidecarView : UserControl, IAsyncDisposable
 
     public SidecarView()
     {
-        Resources.MergedDictionaries.Add(Strings.Dictionary);
         InitializeComponent();
         Desk.Arranged += (mode, side) => _session.Update(_session.Options with { Mode = mode, Position = side });
         _clock.Tick += (_, _) => ShowTimeLeft();
@@ -109,13 +108,13 @@ public partial class SidecarView : UserControl, IAsyncDisposable
         PairingPanel.Visibility = wifi != null ? Visibility.Visible : Visibility.Collapsed;
         Desk.Visibility = wifi != null ? Visibility.Collapsed : Visibility.Visible;
         _clock.IsEnabled = wifi != null;
+        ShowTimeLeft();
         var code = wifi?.Invitation ?? "";
         if (code == _code)
             return;
         _code = code;
         PairPin.Text = wifi?.PinCode.Insert(3, " ") ?? "";
         Qr.Source = wifi != null ? Picture(code) : null;
-        ShowTimeLeft();
     }
 
     private void ShowTimeLeft()
