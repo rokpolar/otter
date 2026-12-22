@@ -61,9 +61,9 @@ Python은 `i18n.py`의 `normalize_language`가 로캘 이름을 지원 언어로
 
 ## 언어 추가
 
-1. Android: `values-<언어>/strings.xml`, 그리고 앱의 언어 목록
-2. macOS: `apple/Resources/<언어>.lproj/Localizable.strings`와 `InfoPlist.strings`, 그리고 앱의 언어 목록
-3. Windows: `Strings/Strings.<언어>.xaml`, 그리고 `Localization/Strings.cs`의 언어 목록
+1. Android: `values-<언어>/strings.xml`, `res/xml/locales_config.xml`, `AppLanguage.kt`
+2. macOS: `apple/Resources/<언어>.lproj/Localizable.strings`와 `InfoPlist.strings`, 앱의 언어 목록, `LocalizationTests.swift`, `.github/workflows/apple.yml`
+3. Windows: `Strings/Strings.<언어>.xaml`, `Localization/Languages.cs`의 `Languages.All`
 4. Python: `locales/<언어>.json`, `i18n.py`의 `LANGUAGE_NAMES`, `linux/meson.build`
 
 ## 검사
