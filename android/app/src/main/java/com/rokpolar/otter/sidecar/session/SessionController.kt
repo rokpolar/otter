@@ -58,7 +58,7 @@ class SessionController(
 
         fun displayMetrics(): DisplayMetrics
 
-        /** Called on the UI thread: keep the screen in its current orientation until showWaiting. */
+        /** Called on the UI thread: keep the screen landscape or portrait, as it is now, until showWaiting. */
         fun lockOrientation()
 
         fun showWaiting(@StringRes detail: Int?)

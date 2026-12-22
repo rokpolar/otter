@@ -5,7 +5,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.hardware.usb.UsbAccessory
@@ -57,6 +56,7 @@ import com.rokpolar.otter.sidecar.ui.ChoiceView
 import com.rokpolar.otter.sidecar.ui.InkOverlayView
 import com.rokpolar.otter.sidecar.ui.PairingFlow
 import com.rokpolar.otter.sidecar.ui.PinView
+import com.rokpolar.otter.sidecar.ui.RotationLock
 import com.rokpolar.otter.sidecar.ui.SettingsActivity
 import com.rokpolar.otter.sidecar.ui.Step
 import com.rokpolar.otter.sidecar.ui.TabletState
@@ -97,6 +97,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
     private lateinit var surfaceInput: SurfaceInput
     private lateinit var sessions: SessionController
     private lateinit var pairing: PairingFlow
+    private val rotationLock by lazy { RotationLock(this) }
 
     private var link = Link.IDLE
     private var stopped = false
@@ -200,9 +201,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
 
     override fun displayMetrics(): DisplayMetrics = windowMetrics()
 
-    override fun lockOrientation() {
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LOCKED
-    }
+    override fun lockOrientation() = rotationLock.lock()
 
     private var congestion: Snackbar? = null
 
@@ -222,7 +221,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         congestion?.dismiss()
         congestion = null
         // Between connections the screen turns freely; the next connection uses the new orientation.
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        rotationLock.unlock()
         link = Link.IDLE
         problem = detail
         surfaceInput.onWaiting()
