@@ -14,6 +14,16 @@ enum class Step {
     STOPPED,
 }
 
+/** What the picture of the computer and the tablet shows. */
+data class Desk(val gap: Float, val computerHere: Boolean, val link: Link = Link.NONE, val flows: Boolean = false) {
+    enum class Link {
+        NONE,
+        DOTS,
+        DASHES,
+        CUT,
+    }
+}
+
 /** What the activity knows, without Android types, so the rules run in JVM unit tests. */
 data class TabletState(
     val link: Link = Link.IDLE,
@@ -89,6 +99,19 @@ data class TabletState(
                     }
                 Step.CONNECTING -> problem
                 else -> null
+            }
+
+    /** The gaps are the ones of the computer apps' picture. */
+    val desk: Desk
+        get() =
+            when (step) {
+                Step.WAITING -> Desk(70f, computerHere = found && !offersSaved)
+                Step.SEARCHING, Step.STOPPED -> Desk(70f, computerHere = false)
+                Step.ASKING -> Desk(70f, computerHere = true, Desk.Link.DOTS)
+                Step.CONNECTING ->
+                    Desk(40f, computerHere = true, if (wifi) Desk.Link.DOTS else Desk.Link.DASHES, flows = true)
+                Step.LOST -> Desk(64f, computerHere = false, Desk.Link.CUT)
+                Step.LIVE -> Desk(6f, computerHere = true)
             }
 
     private val cableHelp: Int

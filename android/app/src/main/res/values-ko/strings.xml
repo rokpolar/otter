@@ -20,6 +20,8 @@
     <string name="usb_help_title">USB 케이블로 연결하기</string>
     <string name="usb_help_debugging">1. 설정 › 태블릿 정보에서 빌드 번호를 7번 누르십시오.\n2. 개발자 옵션 › USB 디버깅을 켜십시오.\n3. 태블릿이 물으면 이 컴퓨터를 허용하십시오.</string>
     <string name="usb_help_samsung">\n4. 보안 및 개인정보 보호 › 자동 차단을 끄십시오.</string>
+    <string name="desk_computer">컴퓨터</string>
+    <string name="desk_tablet">태블릿</string>
     <string name="pin_label">컴퓨터에 나온 숫자</string>
     <string name="pin_description">컴퓨터에 나온 숫자 여섯 자리</string>
     <string name="paste">붙여넣기</string>

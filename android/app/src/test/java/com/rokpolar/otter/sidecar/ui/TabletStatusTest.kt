@@ -3,7 +3,9 @@ package com.rokpolar.otter.sidecar.ui
 import com.rokpolar.otter.sidecar.R
 import com.rokpolar.otter.sidecar.ui.TabletState.Link
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class TabletStatusTest {
@@ -59,6 +61,25 @@ class TabletStatusTest {
         assertEquals(Step.CONNECTING, connecting.step)
         assertNull(connecting.hint)
         assertEquals(R.string.wifi_error_busy, connecting.copy(problem = R.string.wifi_error_busy).hint)
+    }
+
+    @Test
+    fun thePictureComesCloserAsTheConnectionDoes() {
+        val connecting = waiting.copy(link = Link.CONNECTED).desk
+        assertTrue(waiting.desk.gap > connecting.gap)
+        assertTrue(connecting.gap > waiting.copy(link = Link.STREAMING).desk.gap)
+        assertEquals(Desk.Link.DASHES, connecting.link)
+        assertEquals(Desk.Link.DOTS, waiting.copy(wifi = true).desk.link)
+        assertEquals(Desk.Link.CUT, waiting.copy(lost = true).desk.link)
+    }
+
+    @Test
+    fun thePictureShowsAComputerOnlyWhenOneAnswers() {
+        assertFalse(waiting.desk.computerHere)
+        assertTrue(waiting.copy(found = true).desk.computerHere)
+        assertFalse(waiting.copy(found = true, offersSaved = true).desk.computerHere)
+        assertTrue(waiting.copy(pairing = PairingFlow.Stage.ASKING).desk.computerHere)
+        assertFalse(waiting.copy(stopped = true).desk.computerHere)
     }
 
     @Test

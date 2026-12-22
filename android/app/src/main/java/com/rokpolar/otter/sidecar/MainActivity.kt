@@ -59,6 +59,7 @@ import com.rokpolar.otter.sidecar.ui.TabletState
 import com.rokpolar.otter.sidecar.ui.TabletState.Link
 import com.rokpolar.otter.sidecar.ui.askAddress
 import com.rokpolar.otter.sidecar.ui.computerName
+import com.rokpolar.otter.sidecar.ui.DeskView
 import com.rokpolar.otter.sidecar.ui.keepWords
 import com.rokpolar.otter.sidecar.ui.message
 import com.rokpolar.otter.sidecar.ui.nearestPriority
@@ -81,6 +82,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
     private lateinit var home: View
     private lateinit var title: TextView
     private lateinit var hint: TextView
+    private lateinit var desk: DeskView
     private lateinit var foot: LinearLayout
     private lateinit var pin: PinView
     private lateinit var savedList: LinearLayout
@@ -426,6 +428,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         home = findViewById(R.id.home)
         title = findViewById(R.id.title)
         hint = findViewById(R.id.hint)
+        desk = findViewById(R.id.desk)
         foot = findViewById(R.id.foot)
         pin = findViewById(R.id.pin)
         savedList = findViewById(R.id.savedComputers)
@@ -615,6 +618,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         setText(title, getString(state.title, computerName()))
         setText(hint, state.hint?.let(::getString).orEmpty())
         hint.isVisible = state.hint != null
+        desk.show(state.desk)
 
         val waiting = step == Step.WAITING
         val typing = waiting && !state.offersSaved

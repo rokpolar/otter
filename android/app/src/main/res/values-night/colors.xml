@@ -9,6 +9,10 @@
     <color name="tablet_ground">#262109</color>
     <color name="on_tablet">#F0D767</color>
     <color name="on_tablet_muted">#C4B260</color>
+    <color name="foam">#BCDAD6</color>
+    <color name="on_foam">#0F3236</color>
+    <color name="kelp">#E3C23C</color>
+    <color name="on_kelp">#1E1B06</color>
     <color name="river">#62C5CD</color>
     <color name="on_river">#05282B</color>
     <color name="urchin">#FF9683</color>

@@ -24,6 +24,8 @@
     <string name="usb_help_title">Connecting with a USB cable</string>
     <string name="usb_help_debugging">1. In Settings › About tablet, tap Build number 7 times.\n2. Turn on Developer options › USB debugging.\n3. Allow this computer when the tablet asks.</string>
     <string name="usb_help_samsung">\n4. Turn off Security and privacy › Auto Blocker.</string>
+    <string name="desk_computer">Computer</string>
+    <string name="desk_tablet">Tablet</string>
     <string name="pin_label">Numbers on the computer</string>
     <string name="pin_description">Six-digit code from the computer</string>
     <string name="paste">Paste</string>
