@@ -101,7 +101,9 @@ class WifiService:
         ]
         self.problem = ""
         if not served:
-            self.problem = _("No local network to use. Connect to Wi-Fi or Ethernet, or choose another network in Settings.")
+            self.problem = _(
+                "No local network to use. Connect to Wi-Fi or Ethernet, or choose another network in Settings."
+            )
             return
         if not self.store:
             self.store = platform_store()

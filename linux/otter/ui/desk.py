@@ -119,9 +119,7 @@ class Desk(Gtk.DrawingArea):
         return True
 
     def _drag_begin(self, gesture, x: float, y: float) -> None:
-        inside = (
-            abs(x - self.spots[2]) < TABLET[0] / 2 and abs(y - self.spots[3]) < TABLET[1] / 2
-        )
+        inside = abs(x - self.spots[2]) < TABLET[0] / 2 and abs(y - self.spots[3]) < TABLET[1] / 2
         if not inside or self.step == Step.CONNECTING:
             gesture.set_state(Gtk.EventSequenceState.DENIED)
             return
@@ -146,9 +144,7 @@ class Desk(Gtk.DrawingArea):
     # Drawing
 
     def _has_rope(self) -> bool:
-        return self.step == Step.ASKING or (
-            self.step == Step.CONNECTING and self.mode == "extend"
-        )
+        return self.step == Step.ASKING or (self.step == Step.CONNECTING and self.mode == "extend")
 
     def draw(self, ctx) -> None:
         ctx.set_source_rgb(*rgb("water"))

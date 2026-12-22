@@ -16,9 +16,7 @@ class SidecarApplication(Adw.Application):
         window = self.get_active_window()
         if window is None:
             page = SidecarPage()
-            window = Adw.ApplicationWindow(
-                application=self, title="Otter", resizable=False
-            )
+            window = Adw.ApplicationWindow(application=self, title="Otter", resizable=False)
             window.add_css_class("otter")
             header = Adw.HeaderBar()
             content = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)

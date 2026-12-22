@@ -79,9 +79,7 @@ class SettingsWindow(Adw.Window):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         box.append(Adw.HeaderBar())
         box.append(
-            Gtk.ScrolledWindow(
-                child=content, hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True
-            )
+            Gtk.ScrolledWindow(child=content, hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
         )
         self.set_content(box)
         session.listeners.append(self.refresh)

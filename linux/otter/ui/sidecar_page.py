@@ -139,9 +139,7 @@ class SidecarPage(Gtk.Box):
         return overlay
 
     def _build_words(self) -> Gtk.Widget:
-        box = Gtk.Box(
-            spacing=24, margin_top=20, margin_bottom=20, margin_start=24, margin_end=24
-        )
+        box = Gtk.Box(spacing=24, margin_top=20, margin_bottom=20, margin_start=24, margin_end=24)
         box.set_size_request(-1, 64)
         words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
         self.title = label("", "otter-status", accessible_role=Gtk.AccessibleRole.STATUS)
@@ -212,7 +210,11 @@ class SidecarPage(Gtk.Box):
         hint = status.hint
         if session.save_failed:
             hint = _("Couldn't save the settings. They apply to this connection.")
-        for widget, text in ((self.title, status.title), (self.hint, hint), (self.facts, status.facts)):
+        for widget, text in (
+            (self.title, status.title),
+            (self.hint, hint),
+            (self.facts, status.facts),
+        ):
             if widget.get_text() != text:
                 widget.set_text(text)
             widget.set_visible(bool(text))
