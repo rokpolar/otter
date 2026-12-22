@@ -67,6 +67,7 @@
     <sys:String x:Key="Str.RemoveNote">‘{0}’ 기기를 다시 연결하려면 새 코드가 필요합니다.</sys:String>
     <sys:String x:Key="Str.Resolution">해상도</sys:String>
     <sys:String x:Key="Str.Fit1920">긴 쪽 1920</sys:String>
+    <sys:String x:Key="Str.Fit2560">긴 쪽 2560</sys:String>
     <sys:String x:Key="Str.FollowTablet">태블릿에 맞춤</sys:String>
     <sys:String x:Key="Str.FrameRate">초당 프레임</sys:String>
     <sys:String x:Key="Str.Bitrate">비트레이트</sys:String>

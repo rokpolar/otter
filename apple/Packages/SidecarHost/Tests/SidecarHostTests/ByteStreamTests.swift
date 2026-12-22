@@ -228,6 +228,20 @@ final class WifiSettingsTests: XCTestCase {
         XCTAssertEqual(AppState.loadVideo(for: .adb, from: stored).1, .followTablet)
     }
 
+    func testUnsetWifiBitrateFollowsTheResolution() {
+        let stored = defaults()
+        for (resolution, bitrate) in [
+            ("fit2560", BitrateChoice.followTablet), ("followTablet", .followTablet), ("p1280", .mbps8), ("fit1920", .mbps8),
+        ] {
+            stored.set(resolution, forKey: WifiSettings.Keys.resolution)
+            XCTAssertEqual(AppState.loadVideo(for: .wifi, from: stored).2, bitrate, resolution)
+        }
+        stored.set("mbps8", forKey: WifiSettings.Keys.bitrate)
+        stored.set("fit2560", forKey: WifiSettings.Keys.resolution)
+        XCTAssertEqual(AppState.loadVideo(for: .wifi, from: stored).0, .fit2560)
+        XCTAssertEqual(AppState.loadVideo(for: .wifi, from: stored).2, .mbps8)
+    }
+
     func testOnlyWifiHasAWriteDeadline() {
         XCTAssertEqual(TransportMode.wifi.writeProgressTimeout, 2)
         XCTAssertNil(TransportMode.adb.writeProgressTimeout)

@@ -39,7 +39,7 @@ internal static class Program
         ((ButtonBase)page.FindName("SettingsButton")).RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         var settings = window.OwnedWindows.OfType<SettingsWindow>().Single();
         settings.UpdateLayout();
-        if (((ComboBox)settings.FindName("Resolution")).Items.Count != 5)
+        if (((ComboBox)settings.FindName("Resolution")).Items.Count != 6)
             throw new InvalidOperationException("Resolution choices differ from Mac");
         var languages = new[] { "en", "ko" }.Select(language =>
             Strings.Load(language).Keys.Cast<string>().OrderBy(key => key, StringComparer.Ordinal).ToArray()).ToArray();

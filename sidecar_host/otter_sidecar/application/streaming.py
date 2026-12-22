@@ -46,6 +46,7 @@ class StreamingSession:
         self.writer = None
         self.usb_pairing = False
         self.input_ready = False
+        self.resolution_note = ""
         self.options = options
         self.cancel = cancel
         self.emit = emit
@@ -125,6 +126,8 @@ class StreamingSession:
     def _video_event(self, state, detail, **values):
         if self.writer:
             values.update(self.health.snapshot())
+        if self.resolution_note:
+            values["resolutionNote"] = self.resolution_note
         self.emit(state, detail, **values)
 
     def _start_reader(self, sock):
@@ -159,7 +162,9 @@ class StreamingSession:
         kind, body = read_packet(sock, self.stop, time.monotonic() + 6)
         if kind != PacketType.HELLO:
             raise ValueError(_("Didn't receive the tablet's connection settings."))
-        video = self.options.resolve(Hello.parse(body))
+        hello = Hello.parse(body)
+        video = self.options.resolve(hello)
+        self.resolution_note = self.options.resolution_note(hello)
         self.connection.verify()
         detail = (
             _("Preparing the extended display…")

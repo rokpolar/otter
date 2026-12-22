@@ -105,13 +105,17 @@
     <string name="section_wifi_picture">Picture over Wi-Fi</string>
     <string name="resolution">Resolution</string>
     <string name="resolution_native">Same as this tablet</string>
+    <string name="resolution_fit2560">2560 long side</string>
+    <string name="resolution_computer_too">Choose 2560 long side or Match the tablet in Otter on the computer too.</string>
+    <string name="resolution_reduced">The computer reduced %1$d×%2$d to %3$d×%4$d. Change the resolution in Otter on the computer.</string>
     <string name="frame_rate">Frame rate</string>
     <string name="bitrate">Bitrate (Mbps)</string>
+    <string name="section_screen">Screen</string>
+    <string name="show_stats">Show connection details in use</string>
     <string name="section_input">Input</string>
     <string name="touch">Touch and pen</string>
     <string name="ink_preview">Draw pen strokes right away</string>
     <string name="section_help">Help</string>
-    <string name="show_stats">Show connection details in use</string>
     <string name="last_connection">Last connection</string>
     <string name="last_host" translatable="false">%1$s, %2$s, %3$s</string>
     <string name="host_unknown">Computer</string>

@@ -79,6 +79,7 @@
 "%@ left" = "%@ 남음";
 "%@ or %@" = "%@ 또는 %@";
 "1920 long side" = "긴 쪽 1920";
+"2560 long side" = "긴 쪽 2560";
 "Accessibility" = "손쉬운 사용";
 "Allow screen recording" = "화면 기록을 허용해 주십시오";
 "Allowed" = "허용됨";
@@ -121,6 +122,8 @@
 "Switch to Extend" = "확장으로 바꾸기";
 "Switch to Mirror" = "미러링으로 바꾸기";
 "Tablet can't find this Mac? Allow Otter in System Settings > Privacy & Security > Local Network, and let the firewall accept incoming connections for Otter. Then type the #number on the tablet." = "태블릿이 이 Mac을 찾지 못하면 시스템 설정 > 개인정보 보호 및 보안 > 로컬 네트워크에서 Otter를 허용하고, 방화벽이 Otter의 수신 연결을 허용하는지 확인하십시오. 그런 다음 태블릿에 #번호를 입력하십시오.";
+"The tablet asked for %@. For a sharper picture, raise the resolution on the tablet too." = "태블릿이 %@ 해상도를 요청했습니다. 더 선명하게 보려면 태블릿에서도 해상도를 높이십시오.";
+"The tablet asked for %@. This setting reduces it to %@." = "태블릿이 %@ 해상도를 요청했습니다. 이 설정에 따라 %@ 해상도로 줄였습니다.";
 "The tablet is above %@" = "태블릿이 %@ 위쪽에 있습니다";
 "The tablet is below %@" = "태블릿이 %@ 아래쪽에 있습니다";
 "The tablet is to the left of %@" = "태블릿이 %@ 왼쪽에 있습니다";

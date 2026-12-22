@@ -40,6 +40,11 @@ class HostSession:
         return priority(self.options.bitrate, self._video["bitrate"] if self._video else 0)
 
     @property
+    def resolution_note(self) -> str:
+        """Why the picture on the tablet is smaller than one side asked for, while it is live."""
+        return self._video.get("resolutionNote", "") if self._video else ""
+
+    @property
     def preparing_code(self) -> bool:
         return self._code_wanted
 

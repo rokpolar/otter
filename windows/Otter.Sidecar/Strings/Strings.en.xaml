@@ -67,6 +67,7 @@
     <sys:String x:Key="Str.RemoveNote">To connect “{0}” again, you need a new code.</sys:String>
     <sys:String x:Key="Str.Resolution">Resolution</sys:String>
     <sys:String x:Key="Str.Fit1920">1920 long side</sys:String>
+    <sys:String x:Key="Str.Fit2560">2560 long side</sys:String>
     <sys:String x:Key="Str.FollowTablet">Match the tablet</sys:String>
     <sys:String x:Key="Str.FrameRate">Frame rate</sys:String>
     <sys:String x:Key="Str.Bitrate">Bitrate</sys:String>

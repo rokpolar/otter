@@ -140,7 +140,7 @@ class GtkTests(unittest.TestCase):
             self.assertTrue(page.mode.buttons["extend"].get_active())
             self.assertEqual(page.session.options.position, "left")
             settings = page.open_settings()
-            self.assertEqual(len(settings.resolution.values), 5)
+            self.assertEqual(len(settings.resolution.values), 6)
             settings.close()
             self.assertIsNone(page.settings)
             for wifi in (WIFI, WIFI | {"invitation": "otter-pair:x", "pin_code": "482917"}):

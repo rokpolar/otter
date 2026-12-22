@@ -133,12 +133,14 @@ class SettingsWindow(Adw.Window):
             "resolution",
             [
                 ("fit1920", _("1920 long side")),
+                ("fit2560", _("2560 long side")),
                 ("followTablet", _("Match the tablet")),
                 ("1920x1200", "1920×1200"),
                 ("1600x1000", "1600×1000"),
                 ("1280x800", "1280×800"),
             ],
         )
+        self.resolution_row = SettingRow(_("Resolution"), self.resolution)
         self.fps = picture(
             _("Frame rate"), "fps", [(0, _("Match the tablet")), (60, "60"), (30, "30")]
         )
@@ -159,7 +161,7 @@ class SettingsWindow(Adw.Window):
         )
         return self._group(
             _("Display"),
-            SettingRow(_("Resolution"), self.resolution),
+            self.resolution_row,
             SettingRow(_("Frame rate"), self.fps),
             SettingRow(_("Bitrate"), self.bitrate),
             self.displays_row,
@@ -204,6 +206,7 @@ class SettingsWindow(Adw.Window):
         self.method.select(options.transport.kind)
         self.method_row.set_note("" if over_wifi else _("Turn on USB debugging on the tablet."))
         self.resolution.select(options.resolution)
+        self.resolution_row.set_note(self.session.resolution_note)
         self.fps.select(options.fps)
         self.bitrate.select(options.bitrate)
         self.input.select(options.input_enabled)

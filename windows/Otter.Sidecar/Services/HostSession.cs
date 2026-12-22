@@ -38,6 +38,8 @@ public sealed class HostSession : IAsyncDisposable
     public bool SaveFailed { get; private set; }
     public bool OverWifi => Options.Transport?.Kind == "wifi";
     public int Priority => HostStatus.Priority(Options.Bitrate, _video?.Bitrate ?? 0);
+    /// <summary>Why the picture on the tablet is smaller than one side asked for, while it is live.</summary>
+    public string ResolutionNote => _video?.ResolutionNote ?? "";
     public bool PreparingCode => _codeWanted;
 
     public HostStatus Status =>

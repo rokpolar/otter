@@ -36,12 +36,50 @@ class AppSettingsTest {
         assertEquals(VideoProfile(ResolutionPreset.NATIVE, 60, 18), settings.usbProfile)
         assertEquals(VideoProfile(ResolutionPreset.P1920, 30, 8), settings.wifiProfile)
         assertFalse(settings.wifiAutoConnect)
+        assertFalse(settings.showStats)
+    }
+
+    @Test
+    fun connectionDetailsKeepWhatTheUserChose() {
+        // Turned on in an older version, where that was also the default.
+        val store = MapSettingsStore("show_stats" to true)
+        val settings = AppSettings(store)
+        assertTrue(settings.showStats)
+        settings.showStats = false
+        assertFalse(AppSettings(store).showStats)
+        settings.showStats = true
+        assertTrue(AppSettings(store).showStats)
     }
 
     @Test
     fun unknownStoredValuesFallBackToSafeDefaults() {
         val settings = AppSettings(MapSettingsStore("wifi_resolution" to "8k"))
         assertEquals(ResolutionPreset.P1920, settings.wifiResolutionPreset)
+    }
+
+    @Test
+    fun wifiBitrateFollowsTheResolutionUntilTheUserPicksOne() {
+        val settings = AppSettings(MapSettingsStore()) { 3200 to 2000 }
+        assertEquals(AppSettings.WIFI_DEFAULT_PROFILE, settings.wifiProfile)
+        assertFalse(settings.wifiAbove1920)
+        for (high in listOf(ResolutionPreset.FIT2560, ResolutionPreset.NATIVE)) {
+            settings.wifiResolutionPreset = high
+            assertEquals(VideoProfile(high, 30, 18), settings.wifiProfile)
+            assertTrue(settings.wifiAbove1920)
+        }
+        settings.wifiResolutionPreset = ResolutionPreset.P1920
+        assertEquals(8, settings.wifiBitrateMbps)
+        settings.wifiBitrateMbps = 8
+        settings.wifiResolutionPreset = ResolutionPreset.FIT2560
+        assertEquals(8, settings.wifiBitrateMbps)
+        assertEquals(18, settings.bitrateMbps) // USB is untouched
+    }
+
+    @Test
+    fun aSmallScreensOwnSizeKeepsTheDefaultBitrate() {
+        val store = MapSettingsStore("wifi_resolution" to "native")
+        assertEquals(8, AppSettings(store) { 1920 to 1200 }.wifiBitrateMbps)
+        assertEquals(18, AppSettings(store) { 1080 to 2340 }.wifiBitrateMbps)
     }
 
     @Test

@@ -127,6 +127,16 @@ data class TabletState(
 /** Joins the letters of each word: Android would otherwise break a line inside a Korean word. */
 fun keepWords(text: String): String = text.replace(Regex("(?<=\\p{IsHangul})(?=[\\p{IsHangul}.,’])"), "\u2060")
 
+/**
+ * Whether the connection details show. They stay in sight beside the open strip, so its switch is
+ * seen to work; a window without room for both shows them once the strip closes.
+ */
+fun showsStats(on: Boolean, streaming: Boolean, stripOpen: Boolean, windowWidthDp: Int): Boolean =
+    on && streaming && (!stripOpen || windowWidthDp >= STATS_BESIDE_STRIP_DP)
+
+/** The strip with its margin (396 dp), and the details with theirs. */
+private const val STATS_BESIDE_STRIP_DP = 680
+
 /** The nearest of the three priorities (8, 18 or 30 Mbps). */
 fun nearestPriority(bitrateMbps: Int): Int =
     when {

@@ -61,7 +61,7 @@ internal static class Program
             {
                 Choose("ModeExtend");
                 Place("left");
-                Select("Resolution", 3);
+                Select("Resolution", 4);
                 Select("Fps", 2);
                 Select("Bitrate", 1);
                 var input = Find("InputEnabled");
@@ -87,7 +87,7 @@ internal static class Program
                 }
                 var choices = new Dictionary<string, string[]>
                 {
-                    ["Resolution"] = new[] { "fit1920", "followTablet", "1920x1200", "1600x1000", "1280x800" },
+                    ["Resolution"] = new[] { "fit1920", "fit2560", "followTablet", "1920x1200", "1600x1000", "1280x800" },
                     ["Fps"] = new[] { "0", "60", "30" },
                     ["Bitrate"] = new[] { "0", "8", "18", "30" },
                 };
@@ -100,7 +100,7 @@ internal static class Program
                         Require(saved.GetProperty(control.ToLowerInvariant()).ToString() == values[index], "Option did not save: " + control + " " + values[index]);
                     }
                 }
-                Select("Resolution", 3); Select("Fps", 2); Select("Bitrate", 1); Choose("ModeMirror");
+                Select("Resolution", 4); Select("Fps", 2); Select("Bitrate", 1); Choose("ModeMirror");
             });
             Close();
             Start();
