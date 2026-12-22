@@ -14,7 +14,7 @@
 "Couldn't apply the position. Check the current layout and try again." = "화면 위치를 적용하지 못했습니다. 현재 배치를 확인한 뒤 다시 시도하십시오.";
 "Couldn't create the extended display. Switch the screen mode to Mirror and connect again." = "확장 디스플레이를 만들 수 없습니다. 화면 모드를 미러링으로 바꿔 연결해 주십시오.";
 "Couldn't find a tablet. Plug the cable in again and allow the requests on the Mac and the tablet." = "태블릿을 찾지 못했습니다. 케이블을 다시 꽂고 Mac과 태블릿에 나오는 요청을 허용하십시오.";
-"Couldn't find an Android tablet. Check that USB debugging is allowed." = "Android 태블릿을 찾지 못했습니다. USB 디버깅을 허용했는지 확인하십시오.";
+"Couldn't find an Android tablet.\nCheck that USB debugging is allowed." = "Android 태블릿을 찾지 못했습니다.\nUSB 디버깅을 허용했는지 확인하십시오.";
 "Couldn't start the H.264 encoder (code %@). Try a lower resolution and reconnect." = "H.264 인코더를 시작할 수 없습니다(코드 %@). 해상도를 낮춰 다시 연결해 보십시오.";
 "Creating the extended display…" = "확장 디스플레이를 만들고 있습니다…";
 "Display" = "화면";
@@ -128,7 +128,6 @@
 "The tablet is below %@" = "태블릿이 %@ 아래쪽에 있습니다";
 "The tablet is to the left of %@" = "태블릿이 %@ 왼쪽에 있습니다";
 "The tablet is to the right of %@" = "태블릿이 %@ 오른쪽에 있습니다";
-"The tablet mirrors this Mac" = "태블릿이 Mac과 같은 화면입니다";
 "This Mac's address" = "이 Mac의 주소";
 "To connect “%@” again, you need a new code." = "‘%@’ 기기를 다시 연결하려면 새 코드가 필요합니다.";
 "Touch and pen need Accessibility permission." = "터치와 펜을 쓰려면 손쉬운 사용을 허용하십시오.";

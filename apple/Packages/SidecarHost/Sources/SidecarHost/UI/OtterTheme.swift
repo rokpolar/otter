@@ -29,6 +29,7 @@ enum OtterTheme {
     static let heading = Font.system(size: 17, weight: .semibold)
     static let body = Font.system(size: 15)
     static let button = Font.system(size: 15, weight: .semibold)
+    static let fact = Font.system(size: 16, weight: .semibold).monospacedDigit()
     static let small = Font.system(size: 13).monospacedDigit()
 
     static let radiusScreen: CGFloat = 6
@@ -114,6 +115,50 @@ struct OtterChoice<Value: Hashable>: View {
     }
 }
 
+/// Dropdown menu styled to match Otter's buttons and segmented controls instead of stock NSPopUpButton chrome.
+struct OtterMenu<Value: Hashable>: View {
+    let label: String
+    let options: [(value: Value, title: String)]
+    @Binding var selection: Value
+
+    private var currentTitle: String {
+        options.first(where: { $0.value == selection })?.title ?? ""
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: OtterTheme.radiusControl)
+        Menu {
+            Picker(label, selection: $selection) {
+                ForEach(options, id: \.value) { option in
+                    Text(verbatim: option.title).tag(option.value)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: 10) {
+                Text(verbatim: currentTitle)
+                    .font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(OtterTheme.ink)
+                    .lineLimit(1)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(OtterTheme.inkMuted)
+            }
+            .padding(.horizontal, 12)
+            .frame(minHeight: 34)
+            .background(OtterTheme.surface, in: shape)
+            .overlay(shape.strokeBorder(OtterTheme.lineStrong))
+            .contentShape(shape)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel(label)
+        .accessibilityValue(currentTitle)
+    }
+}
+
 /// One setting: its name, an optional line that says a state or what to do, and its control.
 struct SettingRow<Control: View>: View {
     let label: String
@@ -134,8 +179,8 @@ struct SettingRow<Control: View>: View {
             Spacer(minLength: 0)
             HStack(spacing: 12) { control() }
         }
-        .padding(.vertical, 12)
-        .frame(minHeight: 60)
+        .padding(.vertical, 7)
+        .frame(minHeight: 46)
     }
 }
 

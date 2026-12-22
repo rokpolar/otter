@@ -31,13 +31,14 @@ struct SettingsView: View {
 
     /// Without the scroll view, for rendering the whole page at once.
     var content: some View {
-        VStack(alignment: .leading, spacing: 32) {
+        VStack(alignment: .leading, spacing: 20) {
             connection
             tablets
             display
             help
         }
-        .padding(24)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 18)
         .confirmationDialog(
             L("Remove this tablet?"),
             isPresented: Binding(get: { tabletToRemove != nil }, set: { if !$0 { tabletToRemove = nil } }),
@@ -53,7 +54,7 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title).font(OtterTheme.heading).foregroundStyle(OtterTheme.ink)
                 .accessibilityAddTraits(.isHeader)
-                .padding(.bottom, 4)
+                .padding(.bottom, 2)
             rows()
         }
     }
@@ -105,16 +106,16 @@ struct SettingsView: View {
     }
 
     private var interface: some View {
-        SettingRow(label: L("Network")) {
-            Picker(L("Network"), selection: Binding(get: { state.wifi.interface }, set: actions.setInterface)) {
-                Text(L("Automatic")).tag("")
-                ForEach(interfaces, id: \.name) { Text(verbatim: "\($0.name) (\($0.address))").tag($0.name) }
-                if !state.wifi.interface.isEmpty, !interfaces.contains(where: { $0.name == state.wifi.interface }) {
-                    Text(String(format: L("%@ (not active)"), state.wifi.interface)).tag(state.wifi.interface)
-                }
-            }
-            .labelsHidden()
-            .fixedSize()
+        var options: [(value: String, title: String)] = [("", L("Automatic"))]
+        options += interfaces.map { ($0.name, "\($0.name) (\($0.address))") }
+        if !state.wifi.interface.isEmpty, !interfaces.contains(where: { $0.name == state.wifi.interface }) {
+            options.append((state.wifi.interface, String(format: L("%@ (not active)"), state.wifi.interface)))
+        }
+        return SettingRow(label: L("Network")) {
+            OtterMenu(
+                label: L("Network"),
+                options: options,
+                selection: Binding(get: { state.wifi.interface }, set: actions.setInterface))
         }
         .help(L("On a Mac with several networks, choose the one the tablet uses. Automatic skips VPN and virtual machine networks."))
         .onAppear { interfaces = LocalNetworkPolicy.choices() }
@@ -287,10 +288,9 @@ struct SettingsView: View {
     private func menu<Value: Hashable>(
         _ label: String, _ value: Value, _ all: [Value], _ title: KeyPath<Value, String>, _ set: @escaping (Value) -> Void
     ) -> some View {
-        Picker(label, selection: Binding(get: { value }, set: set)) {
-            ForEach(all, id: \.self) { Text($0[keyPath: title]).tag($0) }
-        }
-        .labelsHidden()
-        .fixedSize()
+        OtterMenu(
+            label: label,
+            options: all.map { ($0, $0[keyPath: title]) },
+            selection: Binding(get: { value }, set: set))
     }
 }

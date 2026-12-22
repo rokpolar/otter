@@ -116,8 +116,8 @@ struct HostStatus: Equatable {
                 title = L("Wi-Fi is slow")
                 return
             }
-            title = mode == .mirror
-                ? L("The tablet mirrors this Mac") : Self.sideTitle(input.side, of: input.neighbor)
+            let trimmedName = snapshot.tabletName?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            title = trimmedName.isEmpty ? L("Tablet") : trimmedName
             if input.mode == .extend, mode == .mirror {
                 hint = L("Couldn't create an extended display, so the tablet is mirroring.")
             } else if !input.inputAllowed {
@@ -160,12 +160,16 @@ struct HostStatus: Equatable {
         return String(format: format, neighbor)
     }
 
-    static func facts(_ snapshot: SessionSnapshot) -> String {
+    static func factItems(_ snapshot: SessionSnapshot) -> [String] {
         [
             snapshot.link.map { $0 == .wifi ? L("Wi-Fi") : L("USB cable") },
             snapshot.video?.resolutionLabel,
             "\(snapshot.measuredFps) fps",
-        ].compactMap { $0 }.joined(separator: ", ")
+        ].compactMap { $0 }
+    }
+
+    static func facts(_ snapshot: SessionSnapshot) -> String {
+        factItems(snapshot).joined(separator: "  ")
     }
 }
 

@@ -5,12 +5,12 @@ import XCTest
 final class HostStatusTests: XCTestCase {
     private func snapshot(
         _ state: ConnectionState, detail: String = "", link: TransportMode = .aoa, displayID: UInt32 = 0,
-        congested: Bool = false, bitrate: Int = 18
+        congested: Bool = false, bitrate: Int = 18, tabletName: String? = nil
     ) -> SessionSnapshot {
         SessionSnapshot(
             state: state, detail: detail,
             video: state == .streaming ? VideoSettings(width: 1920, height: 1200, fps: 60, bitrateMbps: bitrate) : nil,
-            measuredFps: 60, displayID: displayID, wifiCongested: congested, link: link)
+            measuredFps: 60, displayID: displayID, wifiCongested: congested, link: link, tabletName: tabletName)
     }
 
     private func status(_ change: (inout HostStatus.Input) -> Void) -> HostStatus {
@@ -60,17 +60,19 @@ final class HostStatusTests: XCTestCase {
     }
 
     func testLiveSaysWhatTheTabletReallyShows() {
-        let extended = status {
-            $0.snapshot = snapshot(.streaming, displayID: 9)
+        let named = status {
+            $0.snapshot = snapshot(.streaming, displayID: 9, tabletName: "Lenovo Yoga Tab")
             $0.side = .left
         }
-        XCTAssertEqual(extended.mode, .extend)
-        XCTAssertEqual(extended.title, String(format: L("The tablet is to the left of %@"), "Mac"))
-        XCTAssertEqual(extended.facts, "\(L("USB cable")), 1920×1200, 60 fps")
-        XCTAssertNil(extended.hint)
+        XCTAssertEqual(named.mode, .extend)
+        XCTAssertEqual(named.title, "Lenovo Yoga Tab")
+        XCTAssertEqual(HostStatus.factItems(snapshot(.streaming, displayID: 9)), [L("USB cable"), "1920×1200", "60 fps"])
+        XCTAssertEqual(named.facts, "\(L("USB cable"))  1920×1200  60 fps")
+        XCTAssertNil(named.hint)
 
         let fallback = status { $0.snapshot = snapshot(.streaming, displayID: 0) }
         XCTAssertEqual(fallback.mode, .mirror)
+        XCTAssertEqual(fallback.title, L("Tablet"))
         XCTAssertNotNil(fallback.hint)
     }
 

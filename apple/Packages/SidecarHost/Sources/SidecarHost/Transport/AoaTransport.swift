@@ -51,6 +51,8 @@ final class AoaTransport: StreamTransport {
 
     func usbLinkInfo() -> USBLinkInfo? { USBLinkInfo.read(accessory: true) }
 
+    var tabletName: String? { USBLinkInfo.productName(accessory: true) }
+
     func close() {
         lock.lock()
         cancelled = true

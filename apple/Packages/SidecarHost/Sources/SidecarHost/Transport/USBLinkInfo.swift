@@ -29,6 +29,31 @@ struct USBLinkInfo: Equatable {
         return matches.count == 1 ? matches[0] : nil
     }
 
+    static func productName(serial: String? = nil, accessory: Bool = false) -> String? {
+        guard accessory || serial?.isEmpty == false else { return nil }
+        var iterator: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault,
+                    IOServiceMatching("IOUSBHostDevice"), &iterator) == KERN_SUCCESS else { return nil }
+        defer { IOObjectRelease(iterator) }
+        var names: [String] = []
+        while case let device = IOIteratorNext(iterator), device != 0 {
+            defer { IOObjectRelease(device) }
+            var properties: Unmanaged<CFMutableDictionary>?
+            guard IORegistryEntryCreateCFProperties(device, &properties, nil, 0) == KERN_SUCCESS,
+                  let values = properties?.takeRetainedValue() as? [String: Any] else { continue }
+            let isAccessory = (values["idVendor"] as? NSNumber)?.intValue == 0x18d1
+                && [0x2d00, 0x2d01].contains((values["idProduct"] as? NSNumber)?.intValue ?? -1)
+            let matchesSerial = serial != nil && values["USB Serial Number"] as? String == serial
+            guard accessory ? isAccessory : matchesSerial,
+                  let raw = values["USB Product Name"] as? String else { continue }
+            let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !cleaned.isEmpty,
+                  !["android", "android accessory"].contains(cleaned.lowercased()) else { continue }
+            names.append(cleaned)
+        }
+        return names.count == 1 ? names[0] : nil
+    }
+
     static func negotiated(speed: Int) -> Self? {
         // "Device Speed" uses the kUSBDeviceSpeed constants in IOKit/usb/USB.h.
         switch speed {

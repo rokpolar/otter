@@ -107,7 +107,7 @@ struct MainView: View {
 
     private var words: some View {
         HStack(alignment: .top, spacing: 24) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 10) {
                 Text(status.title)
                     .font(OtterTheme.status)
                     .foregroundStyle(OtterTheme.ink)
@@ -264,6 +264,12 @@ private struct FactsLine: View {
     @ObservedObject var measurements: StreamMeasurements
 
     var body: some View {
-        Text(HostStatus.facts(state.snapshot)).font(OtterTheme.small).foregroundStyle(OtterTheme.inkMuted)
+        HStack(spacing: 16) {
+            ForEach(Array(HostStatus.factItems(state.snapshot).enumerated()), id: \.offset) { _, item in
+                Text(item)
+                    .font(OtterTheme.fact)
+                    .foregroundStyle(OtterTheme.inkMuted)
+            }
+        }
     }
 }

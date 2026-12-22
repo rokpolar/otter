@@ -81,4 +81,6 @@ final class RacingTransport: StreamTransport {
     func usbLinkInfo() -> USBLinkInfo? { lock.withLock { winner?.transport }?.usbLinkInfo() }
 
     var connectedLink: TransportMode? { lock.withLock { winner?.link } }
+
+    var tabletName: String? { lock.withLock { winner?.transport }?.tabletName }
 }

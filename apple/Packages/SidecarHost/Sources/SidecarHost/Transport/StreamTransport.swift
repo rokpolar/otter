@@ -12,10 +12,13 @@ protocol StreamTransport: AnyObject {
     func usbLinkInfo() -> USBLinkInfo?
     /// The link that connected, when it can differ from the selected mode (`RacingTransport`).
     var connectedLink: TransportMode? { get }
+    /// Human-readable name of the connected tablet, when the transport can identify it.
+    var tabletName: String? { get }
 }
 
 extension StreamTransport {
     var connectedLink: TransportMode? { nil }
+    var tabletName: String? { nil }
 }
 
 extension TransportMode {
@@ -59,7 +62,7 @@ enum TransportError: Error, LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .deviceNotFound: return L("Couldn't find an Android tablet. Check that USB debugging is allowed.")
+        case .deviceNotFound: return L("Couldn't find an Android tablet.\nCheck that USB debugging is allowed.")
         case .multipleDevices:
             return L("More than one Android device is connected. Connect only the tablet you want to use.")
         case .untrustedReceiver:

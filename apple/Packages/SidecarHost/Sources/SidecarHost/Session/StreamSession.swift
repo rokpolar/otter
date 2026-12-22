@@ -30,6 +30,7 @@ final class StreamSession {
     /// tablet may connect over Wi-Fi instead (`RacingTransport`).
     private var link: TransportMode
     private var tabletSize: TabletSize?
+    private var tabletName: String?
     private var offeredWifi = false
     /// Counts connections (guarded by `lifecycleLock`), so a control packet queued for one
     /// connection is never written after it ended, nor marks the next one broken.
@@ -97,7 +98,8 @@ final class StreamSession {
                 displayID: display.virtualID,
                 wifiCongested: state == .streaming && congested,
                 link: link,
-                tabletSize: tabletSize
+                tabletSize: tabletSize,
+                tabletName: tabletName
             ))
     }
 
@@ -215,6 +217,7 @@ final class StreamSession {
         let transport = makeTransport()
         link = transportMode
         tabletSize = nil
+        tabletName = nil
         offeredWifi = false
         try lifecycleLock.withLock {
             guard !stopRequested else { throw CancellationError() }
@@ -226,6 +229,7 @@ final class StreamSession {
         let stream = try transport.connect(timeout: 60)
         guard !shouldStop else { throw CancellationError() }
         link = transport.connectedLink ?? transportMode
+        tabletName = transport.tabletName
         if link != transportMode { fputs("Otter: a paired tablet connected over Wi-Fi\n", stderr) }
 
         emit(

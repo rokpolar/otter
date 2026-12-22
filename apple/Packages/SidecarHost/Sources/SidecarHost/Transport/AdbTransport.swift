@@ -24,6 +24,9 @@ final class AdbTransport: StreamTransport {
     /// The USB tablet chosen for this session. Every adb call targets it with `-s` so a second
     /// device, an emulator or a network adb target can never receive the forward.
     private var serial: String?
+    private var deviceName: String?
+
+    var tabletName: String? { lock.withLock { deviceName } }
 
     /// Runs adb and returns its exit status and output, or -1 when it could not start.
     ///
@@ -60,12 +63,14 @@ final class AdbTransport: StreamTransport {
                 // ADB approval vouches for the tablet; this vouches for the app on the port.
                 guard owner == .otter else { throw TransportError.untrustedReceiver }
                 if let port = setupForward(serial: found), let opened = tryOpenSocket(port: port) {
+                    let resolvedName = resolveTabletName(serial: found)
                     lock.lock()
                     guard !cancelled else {
                         lock.unlock()
                         opened.close()
                         throw CancellationError()
                     }
+                    deviceName = resolvedName
                     stream = opened
                     lock.unlock()
                     return opened
@@ -95,6 +100,16 @@ final class AdbTransport: StreamTransport {
         let current = serial
         lock.unlock()
         return USBLinkInfo.read(serial: current)
+    }
+
+    private func resolveTabletName(serial: String) -> String? {
+        let global = runAdb(["-s", serial, "shell", "settings", "get", "global", "device_name"]).output
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        if !global.isEmpty, global.lowercased() != "null" { return global }
+        if let usbName = USBLinkInfo.productName(serial: serial) { return usbName }
+        let model = runAdb(["-s", serial, "shell", "getprop", "ro.product.model"]).output
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return model.isEmpty ? nil : model
     }
 
     enum Receiver: Equatable {
@@ -202,6 +217,7 @@ final class AdbTransport: StreamTransport {
         stream = nil
         let removeForward = forwardPort.flatMap { port in serial.map { ($0, port) } }
         forwardPort = nil
+        deviceName = nil
         lock.unlock()
         // Shuts the socket down first, which wakes a blocked protocol read or write.
         active?.close()

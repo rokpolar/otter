@@ -45,4 +45,6 @@ final class WifiTransport: StreamTransport {
     func usbLinkInfo() -> USBLinkInfo? { nil }
 
     var peerLabel: String? { lock.withLock { session?.label } }
+
+    var tabletName: String? { peerLabel }
 }

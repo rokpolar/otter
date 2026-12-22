@@ -25,6 +25,8 @@ struct SessionSnapshot: Equatable {
     var link: TransportMode?
     /// What the connected tablet asked for, before this Mac's resolution setting.
     var tabletSize: TabletSize?
+    /// Human-readable name of the connected tablet (e.g. "Lenovo Yoga Tab").
+    var tabletName: String? = nil
 
     /// The snapshot without the measurements that change every two seconds while streaming.
     var withoutMeasurements: Self {
