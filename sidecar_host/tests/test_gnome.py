@@ -117,6 +117,12 @@ class GnomeTests(unittest.TestCase):
                     capture.prepare()
                     frames = capture.frames()
                     next(frames)
+                    source = capture.gst.pipeline.get_by_name("capture_source")
+                    if not source.get_factory().check_version(1, 6, 12):
+                        if source.find_property("use-bufferpool"):
+                            self.assertFalse(source.get_property("use-bufferpool"))
+                        else:
+                            self.assertTrue(source.get_property("always-copy"))
                     started = previous = time.monotonic()
                     # Idle video must arrive regularly, not in delayed batches.
                     while time.monotonic() - started < 3:

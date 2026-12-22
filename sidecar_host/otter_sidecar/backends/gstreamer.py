@@ -68,6 +68,14 @@ class GStreamerCapture:
         self.pipeline = Gst.parse_launch(pipeline_desc)
         capture_source = self.pipeline.get_by_name("capture_source")
         if capture_source and capture_source.find_property("keepalive-time"):
+            if not capture_source.get_factory().check_version(1, 6, 12):
+                # Keep PipeWire buffer recycling on the source thread. Older
+                # plugins can deadlock when the downstream queue releases a
+                # shared buffer (PipeWire #5507).
+                if capture_source.find_property("use-bufferpool"):
+                    capture_source.set_property("use-bufferpool", False)
+                elif capture_source.find_property("always-copy"):
+                    capture_source.set_property("always-copy", True)
             # Keep idle input ticking faster than the output cadence, so
             # videorate can select frames without duplicating a delayed batch.
             capture_source.set_property("keepalive-time", max(1, 500 // video.fps))
