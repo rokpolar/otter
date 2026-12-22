@@ -38,6 +38,8 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updateLayoutParams
 import androidx.core.view.updatePadding
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.materialswitch.MaterialSwitch
@@ -107,8 +109,11 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
     private lateinit var mic: MicPanel
     private val rotationLock by lazy { RotationLock(this) }
 
+    private val kept by lazy { ViewModelProvider(this)[Kept::class.java] }
     private var link = Link.IDLE
-    private var stopped = false
+    private var stopped: Boolean
+        get() = kept.stopped
+        set(value) { kept.stopped = value }
     private var lost = false
     private var cableStuck = false
     @StringRes private var problem: Int? = null
@@ -120,18 +125,26 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
      * The computer the user picked (or auto-connect did) for this run of the app. Reopened after
      * the app returns to the foreground; cleared by Disconnect or a failure that needs the user.
      */
-    private var wifiChoice: ConnectionRequest.Wifi? = null
+    private var wifiChoice: ConnectionRequest.Wifi?
+        get() = kept.wifiChoice
+        set(value) { kept.wifiChoice = value }
 
     /** What Disconnect ended, for Connect again; null for the cable. */
-    private var lastWifiChoice: ConnectionRequest.Wifi? = null
+    private var lastWifiChoice: ConnectionRequest.Wifi?
+        get() = kept.lastWifiChoice
+        set(value) { kept.lastWifiChoice = value }
 
     /** A computer saved over USB in this run: unplugging the cable switches to it over Wi-Fi. */
-    private var provisionedPin: ByteArray? = null
+    private var provisionedPin: ByteArray?
+        get() = kept.provisionedPin
+        set(value) { kept.provisionedPin = value }
     /** Whether a USB host is connected (USB_STATE); null until the first report. */
     private var usbConnected: Boolean? = null
     private var cableGoneAt = 0L
     /** The user disconnected the cable's computer; it waits for a new cable or Connect again. */
-    private var cableHeld = false
+    private var cableHeld: Boolean
+        get() = kept.cableHeld
+        set(value) { kept.cableHeld = value }
     private var usbPrompt: AlertDialog? = null
     private val back =
         object : OnBackPressedCallback(false) {
@@ -913,6 +926,18 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
                     View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
                     View.SYSTEM_UI_FLAG_LAYOUT_STABLE)
         }
+    }
+
+    /**
+     * What the user chose in this run. It outlives the activity, which a change of language or
+     * theme recreates: a disconnected computer must not come back by itself then.
+     */
+    class Kept : ViewModel() {
+        var stopped = false
+        var wifiChoice: ConnectionRequest.Wifi? = null
+        var lastWifiChoice: ConnectionRequest.Wifi? = null
+        var provisionedPin: ByteArray? = null
+        var cableHeld = false
     }
 
     companion object {
