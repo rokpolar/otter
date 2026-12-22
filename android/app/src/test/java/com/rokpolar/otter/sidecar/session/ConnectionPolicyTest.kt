@@ -53,6 +53,15 @@ class ConnectionPolicyTest {
     }
 
     @Test
+    fun anAccessoryWhoseComputerNeverAnsweredGivesWayToAdb() {
+        val accessory = ConnectionRequest.UsbAccessory(TestRequests.accessory())
+        assertEquals(
+            RetryPlan.Open(ConnectionRequest.UsbAdb, 0),
+            ConnectionPolicy().afterSessionEnd(accessory, answered = false),
+        )
+    }
+
+    @Test
     fun usbRequestForAMissingAccessoryIsAdb() {
         assertSame(ConnectionRequest.UsbAdb, ConnectionRequest.usb(null))
     }

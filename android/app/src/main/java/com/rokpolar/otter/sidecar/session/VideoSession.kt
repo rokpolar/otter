@@ -45,6 +45,11 @@ class VideoSession(
     var touchSender: TouchSender? = null
         private set
 
+    /** The computer has sent at least one packet. */
+    @Volatile
+    var answered = false
+        private set
+
     fun run() {
         val decoder =
             VideoDecoder(surface, onOutputFailure = { close() }) {
@@ -93,6 +98,7 @@ class VideoSession(
         var height = hello.height
         while (!closed.get()) {
             val packet = reader.readPacket() ?: break
+            answered = true
             when (packet.type) {
                 WifiContract.PING, WifiContract.PONG -> {
                     if (trackWifiHealth && packet.bodyLength >= 12) {

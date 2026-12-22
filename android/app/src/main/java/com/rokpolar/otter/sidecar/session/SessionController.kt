@@ -354,9 +354,10 @@ class SessionController(
                             }
                             host.runOnUi {
                                 if (host.alive && version == generation.get()) {
-                                    host.connectionLost()
+                                    val dead = request is ConnectionRequest.UsbAccessory && !session.answered
+                                    if (!dead) host.connectionLost()
                                     host.showWaiting(null)
-                                    retry(version, policy.afterSessionEnd(request))
+                                    retry(version, policy.afterSessionEnd(request, session.answered))
                                 }
                             }
                         }
