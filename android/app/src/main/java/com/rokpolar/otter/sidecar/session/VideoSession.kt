@@ -23,6 +23,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
 private const val TAG = "Otter.VideoSession"
+/** Pings go out every two seconds and a silent link ends after six, so this is often enough. */
+private const val HEALTH_CHECK_MILLIS = 500L
 
 /** Owns one connection. Only its reader thread configures or releases the decoder. */
 class VideoSession(
@@ -74,7 +76,7 @@ class VideoSession(
                     Diagnostics.info(TAG, "Wi-Fi heartbeat timed out")
                     close()
                 } else if (health.shouldSuggest()) onCongested(this)
-            }, 100, 100, TimeUnit.MILLISECONDS)
+            }, HEALTH_CHECK_MILLIS, HEALTH_CHECK_MILLIS, TimeUnit.MILLISECONDS)
             receive(decoder, sender, health, timer != null, ::micros)
         } catch (e: Exception) {
             if (!closed.get()) Diagnostics.warn(TAG, "Connection ended", e)

@@ -164,19 +164,24 @@ final class NetworkByteStream: ByteStream {
         deadline: TimeInterval?, isCancelled: () -> Bool, failFirst: Bool = true,
         until ready: () -> Bool
     ) throws {
-        while true {
+        func isDone() throws -> Bool {
             if case .closed = state { throw ByteStreamError.closed }
             if failFirst, case .failed(let error) = state { throw error }
-            if ready() { return }
+            if ready() { return true }
             if case .failed(let error) = state { throw error }
+            return false
+        }
+        var idle = IdleWait()
+        while try !isDone() {
             condition.unlock()
             let cancelled = isCancelled()
             condition.lock()
             if cancelled { throw CancellationError() }
             let now = ProcessInfo.processInfo.systemUptime
             if let deadline, now >= deadline { throw ByteStreamError.timedOut }
-            let slice = min(0.01, deadline.map { $0 - now } ?? 0.01)
-            _ = condition.wait(until: Date(timeIntervalSinceNow: slice))
+            // A callback may have run while the lock was released; its broadcast is already gone.
+            if try isDone() { return }
+            _ = condition.wait(until: Date(timeIntervalSinceNow: idle.next(until: deadline, now: now)))
         }
     }
 

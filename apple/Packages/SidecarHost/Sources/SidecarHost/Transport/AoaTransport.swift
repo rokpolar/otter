@@ -67,8 +67,9 @@ final class AoaTransport: StreamTransport {
     }
 }
 
-private final class FdInputStream: InputStream {
+private final class FdInputStream: InputStream, DescriptorInput {
     private let fd: Int32
+    var descriptor: Int32 { fd }
     private let statusLock = NSLock()
     private var status: Stream.Status = .notOpen
 

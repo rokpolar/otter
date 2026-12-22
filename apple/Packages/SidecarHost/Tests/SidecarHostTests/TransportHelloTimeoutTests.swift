@@ -73,6 +73,7 @@ final class TransportHelloTimeoutTests: XCTestCase {
 
 /// Delivers its bytes after `firstByteDelay`, and never delivers those past `stallAfter`.
 private final class ScriptedInput: InputStream {
+    override func property(forKey key: Stream.PropertyKey) -> Any? { nil }
     private var bytes: [UInt8]
     private var available: Int
     private let readyAt: TimeInterval

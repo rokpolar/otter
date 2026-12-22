@@ -28,6 +28,10 @@ data class ConfigMessage(
     val annexBSps: ByteBuffer get() = ByteBuffer.wrap(ANNEX_B_START_CODE + sps)
     val annexBPps: ByteBuffer get() = ByteBuffer.wrap(ANNEX_B_START_CODE + pps)
 
+    /** A decoder set up for [other] can go on with this one. */
+    fun hasSameParameters(other: ConfigMessage): Boolean =
+        sps.contentEquals(other.sps) && pps.contentEquals(other.pps)
+
     companion object {
         fun parse(buffer: ByteArray, offset: Int, length: Int): ConfigMessage? {
             if (length < 4) return null

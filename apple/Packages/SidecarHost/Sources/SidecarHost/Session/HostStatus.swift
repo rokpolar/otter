@@ -160,7 +160,7 @@ struct HostStatus: Equatable {
         return String(format: format, neighbor)
     }
 
-    private static func facts(_ snapshot: SessionSnapshot) -> String {
+    static func facts(_ snapshot: SessionSnapshot) -> String {
         [
             snapshot.link.map { $0 == .wifi ? L("Wi-Fi") : L("USB cable") },
             snapshot.video?.resolutionLabel,

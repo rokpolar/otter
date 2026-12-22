@@ -121,9 +121,7 @@ struct MainView: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .textSelection(.enabled)
                 }
-                if let facts = status.facts {
-                    Text(facts).font(OtterTheme.small).foregroundStyle(OtterTheme.inkMuted)
-                }
+                if status.facts != nil { FactsLine(state: state, measurements: state.measurements) }
             }
             Spacer(minLength: 0)
             HStack(spacing: 8) { buttons }
@@ -257,5 +255,15 @@ struct MainView: View {
             placementFailed = !actions.place(place, state.snapshot.displayID)
             setMode(.extend)
         }
+    }
+}
+
+/// The link, the picture and its measured rate. Redrawn by itself when a new rate arrives.
+private struct FactsLine: View {
+    let state: AppState
+    @ObservedObject var measurements: StreamMeasurements
+
+    var body: some View {
+        Text(HostStatus.facts(state.snapshot)).font(OtterTheme.small).foregroundStyle(OtterTheme.inkMuted)
     }
 }

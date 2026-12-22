@@ -1,7 +1,7 @@
 import Foundation
 import IOKit
 
-struct USBLinkInfo {
+struct USBLinkInfo: Equatable {
     let protocolName: String
     let speed: String
 

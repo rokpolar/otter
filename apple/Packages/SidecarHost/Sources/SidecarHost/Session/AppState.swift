@@ -11,7 +11,7 @@ enum ConnectionState {
     case error
 }
 
-struct SessionSnapshot {
+struct SessionSnapshot: Equatable {
     var state: ConnectionState = .waiting
     var detail: String = ""
     var video: VideoSettings?
@@ -23,10 +23,25 @@ struct SessionSnapshot {
     var wifiCongested = false
     /// The link the session is on: the selected one, or Wi-Fi when a paired tablet got there first.
     var link: TransportMode?
+
+    /// The snapshot without the measurements that change every two seconds while streaming.
+    var withoutMeasurements: Self {
+        var copy = self
+        copy.measuredFps = 0
+        copy.transferMbps = 0
+        copy.framesDropped = 0
+        if state == .streaming { copy.detail = "" }
+        return copy
+    }
 }
 
+/// Announces new stream measurements, so only the line that shows them is redrawn.
+final class StreamMeasurements: ObservableObject {}
+
 final class AppState: ObservableObject {
-    @Published var snapshot = SessionSnapshot()
+    /// Announced when anything but the measurements changes; `measurements` announces those.
+    private(set) var snapshot = SessionSnapshot()
+    let measurements = StreamMeasurements()
     @Published var screenRecordingAllowed = CGPreflightScreenCaptureAccess()
     /// Accessibility permission: turns tablet touches and pen strokes into Mac input.
     @Published var inputAllowed = AXIsProcessTrusted()
@@ -123,8 +138,15 @@ final class AppState: ObservableObject {
             DiagnosticsLog.shared.add("\(snapshot.state): \(snapshot.detail)")
         }
         let wasLost = memory.lostLink != nil
+        var memory = memory
         memory.observe(from: self.snapshot, to: snapshot)
+        if memory != self.memory { self.memory = memory }
         let displayChanged = snapshot.displayID != self.snapshot.displayID
+        if snapshot.withoutMeasurements != self.snapshot.withoutMeasurements {
+            objectWillChange.send()
+        } else if snapshot.measuredFps != self.snapshot.measuredFps {
+            measurements.objectWillChange.send()
+        }
         self.snapshot = snapshot
         if displayChanged { refreshDisplays() }
         if !wasLost, memory.lostLink != nil {

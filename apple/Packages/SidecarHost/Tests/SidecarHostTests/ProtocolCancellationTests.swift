@@ -5,6 +5,7 @@ import XCTest
 
 final class ProtocolCancellationTests: XCTestCase {
     private final class StalledInput: InputStream {
+        override func property(forKey key: Stream.PropertyKey) -> Any? { nil }
         var prefix: [UInt8]
         init(_ prefix: [UInt8]) {
             self.prefix = prefix
@@ -57,6 +58,7 @@ final class ProtocolCancellationTests: XCTestCase {
 
 final class HelloDeadlineTests: XCTestCase {
     private final class SilentInput: InputStream {
+        override func property(forKey key: Stream.PropertyKey) -> Any? { nil }
         var prefix: [UInt8]
         init(_ prefix: [UInt8]) {
             self.prefix = prefix

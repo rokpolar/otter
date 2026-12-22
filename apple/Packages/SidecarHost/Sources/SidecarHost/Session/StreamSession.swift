@@ -189,7 +189,7 @@ final class StreamSession {
                 network.features & WifiContract.featureHeartbeat != 0
             {
                 let timer = DispatchSource.makeTimerSource(queue: controlQueue)
-                timer.schedule(deadline: .now() + 2, repeating: .milliseconds(100))
+                timer.schedule(deadline: .now() + 2, repeating: .milliseconds(500), leeway: .milliseconds(100))
                 timer.setEventHandler {
                     if !stream.isFinished {
                         writer.heartbeat(now: ProcessInfo.processInfo.systemUptime)
