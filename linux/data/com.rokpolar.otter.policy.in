@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+  "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Otter</vendor>
+  <action id="com.rokpolar.otter.prepare-camera">
+    <description>Prepare the virtual camera for Otter</description>
+    <description xml:lang="ko">Otter 가상 카메라 준비</description>
+    <message>Enter your password to prepare the virtual camera for Otter.</message>
+    <message xml:lang="ko">Otter가 쓸 가상 카메라를 준비하려면 암호를 입력하십시오.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">@HELPER@</annotate>
+  </action>
+</policyconfig>

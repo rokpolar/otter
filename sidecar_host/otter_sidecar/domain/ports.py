@@ -5,6 +5,7 @@ import threading
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator
 
+from ..protocol.camera import CameraFailure, CameraStart
 from ..protocol.packets import Gesture, Touch
 from .model import Video
 
@@ -61,3 +62,37 @@ class DisplayBackend(ABC):
     @abstractmethod
     def close(self) -> None:
         """Stops capture, cancels held input, and restores temporary display layouts."""
+
+
+class CameraSinkError(RuntimeError):
+    """The virtual camera can't go on. Ends the camera stream, never the display session."""
+
+    def __init__(self, failure: CameraFailure, detail: str):
+        super().__init__(detail)
+        self.failure = failure
+
+
+class CameraSink(ABC):
+    """A virtual camera that apps on this computer can pick. Used by one worker thread."""
+
+    @property
+    @abstractmethod
+    def label(self) -> str:
+        """The name apps show for the camera."""
+
+    @abstractmethod
+    def open(self, start: CameraStart) -> None:
+        """Takes the camera and gets ready to decode, or raises CameraSinkError."""
+
+    @abstractmethod
+    def write(self, nals: tuple[bytes, ...]) -> bool:
+        """Queues one access unit without blocking. False: not taken, go on from the next IDR."""
+
+    @abstractmethod
+    def poll(self) -> bool:
+        """Whether a picture has reached the camera. Raises CameraSinkError once decoding or the
+        device failed."""
+
+    @abstractmethod
+    def close(self) -> None:
+        """Lets go of the camera at once. Safe to repeat."""

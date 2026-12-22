@@ -1,0 +1,9 @@
+#!/bin/sh
+# The files prepare-camera --persist writes. The module itself stays loaded until the next restart:
+# another app may be using it.
+set -e
+case "$1" in
+    remove | purge)
+        rm -f /etc/modules-load.d/otter-camera.conf /etc/modprobe.d/otter-camera.conf
+        ;;
+esac

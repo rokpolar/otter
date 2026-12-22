@@ -4,7 +4,7 @@ import threading
 from dataclasses import replace
 from functools import partial
 
-from ..backends import create_platform_backend
+from ..backends import create_camera_sink, create_platform_backend
 from ..domain.errors import SetupRequired
 from ..domain.model import TITLES, Options
 from ..i18n import _
@@ -23,12 +23,14 @@ class HostController:
         connection_factory=AdbConnection,
         backend_factory=create_platform_backend,
         wifi_connection_factory=None,
+        camera_factory=create_camera_sink,
     ):
         self.callback = callback
         self.connection_factory = connection_factory
         self.wifi = WifiService(self._wifi_status)
         self.wifi_connection_factory = wifi_connection_factory or self.wifi.connection
         self.backend_factory = backend_factory
+        self.camera_factory = camera_factory
         self.condition = threading.Condition(threading.RLock())
         self.publish_lock = threading.RLock()
         self.generation = 0
@@ -47,6 +49,18 @@ class HostController:
         with self.publish_lock:
             if not self.shutting_down:
                 self.callback(dict(state="wifi", wifi=status))
+
+    def _camera_status(self, status: dict) -> None:
+        """The state and size of the tablet's camera stream. Pictures never leave the pipeline."""
+        with self.publish_lock:
+            if self.shutting_down:
+                return
+            if status:
+                self.log.add("camera: " + ", ".join(f"{k}={v}" for k, v in status.items()))
+            try:
+                self.callback(dict(state="camera", camera=status))
+            except Exception:
+                pass  # As in _emit: a closed UI must not prevent cleanup.
 
     def wifi_command(self, action, value=None):
         if action == "disconnect" and self.options.transport.is_wifi:
@@ -142,6 +156,8 @@ class HostController:
                     self.backend_factory,
                     self.wifi_connection_factory,
                     self.wifi,
+                    self.camera_factory,
+                    self._camera_status,
                 )
             try:
                 runtime.run()

@@ -18,4 +18,5 @@ Maintainer: Otter maintainers <rokpolar@users.noreply.github.com>
 Depends: $depends
 Description: Otter USB and Wi-Fi display host for Android tablets
 EOF
+install -m 755 "$linux_dir/debian/postrm" "$work/package/DEBIAN/postrm"
 dpkg-deb --root-owner-group --build "$work/package" "$output/otter_${version}_all.deb"

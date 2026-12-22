@@ -1,11 +1,13 @@
 """The settings and the connection that the main window and the settings window share."""
 
+import threading
 from dataclasses import replace
 
 from gi.repository import GLib
 from otter_sidecar.application.controller import HostController
 from otter_sidecar.domain.model import Options, TransportConfig
 
+from .camera import Setup, inspect, run_helper
 from .settings import SidecarSettingsStore
 from .status import ConnectionMemory, HostStatus, host_status, priority
 
@@ -18,6 +20,9 @@ class HostSession:
         self.options = self.store.load() or Options()
         self.memory = ConnectionMemory()
         self.wifi: dict = {}
+        self.camera: dict = {}  # The tablet camera in this connection; empty when not offered.
+        self.camera_problem = ""
+        self.preparing_camera = False
         self.active = True
         self.save_failed = False
         self.listeners: list = []
@@ -100,6 +105,35 @@ class HostSession:
         self._invite_when_ready()
         self._notify()
 
+    def prepare_camera(self, *arguments: str) -> None:
+        """Shows Ubuntu's administrator prompt, so only ever call this for a press of a button."""
+        if self.preparing_camera:
+            return
+        self.preparing_camera, self.camera_problem = True, ""
+        self._notify()
+
+        def work() -> None:
+            problem = run_helper(*arguments)
+            GLib.idle_add(self._camera_prepared, problem, "--forget" not in arguments)
+
+        threading.Thread(target=work, name="OtterPrepareCamera", daemon=True).start()
+
+    def _camera_prepared(self, problem: str, reconnect: bool) -> bool:
+        self.preparing_camera, self.camera_problem = False, problem
+        if not problem and reconnect:
+            self.camera_changed()
+        elif not self._closed:
+            self._notify()
+        return GLib.SOURCE_REMOVE
+
+    def camera_changed(self) -> None:
+        """The tablet hears about the camera once per connection, right at its start."""
+        if self._closed:
+            return
+        if self.active and not self.camera and inspect().state == Setup.READY:
+            self._restart()
+        self._notify()
+
     def decide(self, allow: bool) -> None:
         self.send("approve" if allow else "decline", self.wifi.get("approval"))
 
@@ -141,6 +175,8 @@ class HostSession:
         if event.get("wifi") is not None:
             self.wifi = event["wifi"]
             self._invite_when_ready()
+        elif event.get("camera") is not None:
+            self.camera = event["camera"]
         else:
             self.active = event.get("active", self.active)
             self.memory.observe(event)

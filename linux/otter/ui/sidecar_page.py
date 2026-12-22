@@ -6,6 +6,7 @@ import time
 from gi.repository import GLib, Gtk
 from otter_sidecar.i18n import _
 
+from ..camera import camera_note
 from ..session import HostSession
 from ..status import Step
 from .desk import Desk
@@ -145,7 +146,8 @@ class SidecarPage(Gtk.Box):
         self.title = label("", "otter-status", accessible_role=Gtk.AccessibleRole.STATUS)
         self.hint = label("", "otter-muted", selectable=True)
         self.facts = label("", "otter-small")
-        for widget in (self.title, self.hint, self.facts):
+        self.camera = label("", "otter-small", accessible_role=Gtk.AccessibleRole.STATUS)
+        for widget in (self.title, self.hint, self.facts, self.camera):
             words.append(widget)
         box.append(words)
         session = self.session
@@ -214,6 +216,7 @@ class SidecarPage(Gtk.Box):
             (self.title, status.title),
             (self.hint, hint),
             (self.facts, status.facts),
+            (self.camera, camera_note(session.camera) if status.step == Step.LIVE else ""),
         ):
             if widget.get_text() != text:
                 widget.set_text(text)

@@ -11,6 +11,7 @@ import time
 from ..i18n import _
 from ..network import contract as c
 from ..network.stream import Health, SerializedOutput, WifiWriter
+from ..protocol.camera import CAMERA_PACKETS
 from ..protocol.packets import (
     CapsFlag,
     Gesture,
@@ -24,6 +25,7 @@ from ..protocol.packets import (
 )
 from ..transport.adb import AdbConnection
 from ..transport.wifi import wifi_unavailable
+from .camera import CameraReceiver
 from .video_sender import VideoSender
 
 
@@ -41,8 +43,13 @@ class StreamingSession:
         backend_factory,
         wifi_connection_factory=wifi_unavailable,
         wifi=None,
+        camera_factory=lambda: None,
+        camera_event=lambda status: None,
     ):
         self.wifi = wifi
+        self.camera_factory = camera_factory
+        self.camera_event = camera_event
+        self.camera: CameraReceiver | None = None
         self.writer = None
         self.usb_pairing = False
         self.input_ready = False
@@ -92,6 +99,7 @@ class StreamingSession:
             video = self.capture.prepare()
             if self._cancelled():
                 return
+            self._open_camera()
             self.ready_time = time.monotonic()
             self.emit("preparing", _("Preparing screen capture and video…"))
             self.input_ready = True
@@ -130,6 +138,34 @@ class StreamingSession:
             values["resolutionNote"] = self.resolution_note
         self.emit(state, detail, **values)
 
+    def _open_camera(self) -> None:
+        """Before CAPS, which says once per session whether the tablet may offer its camera."""
+        try:
+            sink = self.camera_factory()
+        except Exception:
+            return  # Sharing the screen doesn't depend on the camera.
+        if sink:
+            self.camera = CameraReceiver(
+                sink, self._send_camera_control, self.camera_event, self._congested
+            )
+
+    def _send_camera_control(self, data: bytes) -> None:
+        if self._cancelled():
+            return
+        if self.writer:
+            # Leave room for heartbeats: a full control queue ends the session.
+            if len(self.writer.controls) < 8:
+                self.writer.control(data)
+            return
+        try:
+            self.output.sendall(data)
+        except OSError as error:
+            # Not a camera problem: a half-written packet leaves the connection unusable.
+            self._fail(error)
+
+    def _congested(self) -> bool:
+        return bool(self.writer) and self.health.snapshot()["congested"]
+
     def _start_reader(self, sock):
         self.reader = threading.Thread(
             target=self._receive_input, args=(sock,), name="OtterInput", daemon=True
@@ -154,6 +190,8 @@ class StreamingSession:
             flags |= CapsFlag.INPUT | CapsFlag.GESTURES
         if self.usb_pairing:
             flags |= CapsFlag.WIFI_PAIRING
+        if self.camera:
+            flags |= CapsFlag.CAMERA
         host_os = HostOs.WINDOWS if sys.platform == "win32" else HostOs.LINUX
         return caps(host_os, flags)
 
@@ -228,6 +266,10 @@ class StreamingSession:
                         self.wifi.offer(self, control["label"])
                     elif control:
                         self.wifi.result(self, control)
+                if kind in CAMERA_PACKETS:
+                    if self.camera:
+                        self.camera.submit(kind, body)
+                    continue
                 if (
                     not self.input_ready
                     or kind not in (PacketType.TOUCH, PacketType.GESTURE)
@@ -255,6 +297,9 @@ class StreamingSession:
     def _close(self) -> None:
         self.stop.set()
         self.interrupt()
+        # First, so nothing below keeps the virtual camera open.
+        if self.camera:
+            self.camera.close()
         if self.writer:
             self.writer.close()
         if self.reader:
