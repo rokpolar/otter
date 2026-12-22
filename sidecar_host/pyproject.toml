@@ -14,6 +14,9 @@ otter-sidecar-host = "otter_sidecar.cli:main"
 [tool.setuptools.packages.find]
 include = ["otter_sidecar*"]
 
+[tool.setuptools.package-data]
+otter_sidecar = ["locales/*.json"]
+
 [tool.ruff]
 target-version = "py310"
 line-length = 100

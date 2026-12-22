@@ -4,7 +4,7 @@ markup."""
 import subprocess
 
 from gi.repository import Adw, Gtk
-from otter_sidecar.i18n import _
+from otter_sidecar.i18n import LANGUAGE_NAMES, _
 
 from .. import camera, mic
 from ..packages import INSTALL_COMMAND
@@ -72,6 +72,7 @@ class SettingsWindow(Adw.Window):
             margin_start=24,
             margin_end=24,
         )
+        content.append(self._build_language())
         content.append(self._build_connection())
         self.tablets = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         content.append(self.tablets)
@@ -105,6 +106,16 @@ class SettingsWindow(Adw.Window):
                 box.append(row.line)
             box.append(row)
         return box
+
+    def _build_language(self) -> SettingRow:
+        """First and without a heading, so it can be found in a language one can't read."""
+        self.language = Dropdown(
+            _("Language"),
+            [("", _("System default")), *LANGUAGE_NAMES.items()],
+            self.session.set_language,
+        )
+        self.language_row = SettingRow(_("Language"), self.language)
+        return self.language_row
 
     def _build_connection(self) -> Gtk.Box:
         self.method = Dropdown(
@@ -269,6 +280,12 @@ class SettingsWindow(Adw.Window):
         self.fps.select(options.fps)
         self.bitrate.select(options.bitrate)
         self.input.select(options.input_enabled)
+        self.language.select(self.session.language)
+        self.language_row.set_note(
+            _("Restart Otter to apply the new language.")
+            if self.session.restart_for_language
+            else ""
+        )
         self._refresh_camera()
         self._refresh_mic()
         # Rebuilding on every video report would take the keyboard focus away.

@@ -17,7 +17,7 @@ sys.path.insert(0, str(ROOT / "linux"))
 from otter import camera
 from otter.camera import CameraSetup, Setup
 from otter_sidecar.backends import v4l2
-from otter_sidecar.i18n import detect_language, set_language
+from otter_sidecar.i18n import CATALOGS, detect_language, set_language
 
 SCRIPT = ROOT / "linux/scripts/prepare-camera.sh"
 
@@ -167,6 +167,14 @@ class PackagingTests(unittest.TestCase):
         for path in sources:
             relative = os.path.relpath(path, ROOT / "linux").replace(os.sep, "/")
             self.assertIn(f"'{relative}'", self.MESON)
+
+    def test_every_translation_is_installed_next_to_the_modules(self):
+        block = re.search(
+            r"install_sources\(\s*\[([^\]]*)\],\s*pure: true,\s*subdir: 'otter_sidecar/locales'",
+            self.MESON,
+        )
+        installed = re.findall(r"'\.\./sidecar_host/otter_sidecar/locales/(.+)\.json'", block[1])
+        self.assertEqual(sorted(installed), sorted(CATALOGS))
 
     def test_the_prompt_runs_only_the_installed_helper(self):
         self.assertIn("'libexecdir'", self.MESON)
