@@ -64,10 +64,10 @@
 "Not connected yet" = "아직 연결한 적 없음";
 "This Mac has no local network address. Connect it to Wi-Fi or Ethernet, or turn on Internet Sharing." = "이 Mac에 로컬 네트워크 주소가 없습니다. Wi-Fi나 이더넷에 연결하거나 인터넷 공유를 켜십시오.";
 "Couldn't start Wi-Fi sharing: %@" = "Wi-Fi로 연결을 받을 수 없습니다: %@";
-"Couldn't use this Mac's Wi-Fi key in the keychain. Allow Otter when macOS asks, then turn on Wi-Fi sharing again." = "키체인에 있는 이 Mac의 Wi-Fi 키를 쓸 수 없습니다. macOS가 물으면 Otter를 허용한 뒤 Wi-Fi로 연결 받기를 다시 켜십시오.";
+"Couldn't read or save this Mac's Wi-Fi key. Check that the disk has free space, then turn on Wi-Fi sharing again." = "이 Mac의 Wi-Fi 키를 읽거나 저장할 수 없습니다. 디스크에 여유 공간이 있는지 확인한 뒤 Wi-Fi로 연결 받기를 다시 켜십시오.";
 "%@ (not active)" = "%@ (사용 중 아님)";
 "Automatic" = "자동";
-"Couldn't save the tablet's Wi-Fi key in the keychain. Try again." = "태블릿의 Wi-Fi 키를 키체인에 저장하지 못했습니다. 다시 시도하십시오.";
+"Couldn't save the tablet's Wi-Fi key. Try again." = "태블릿의 Wi-Fi 키를 저장하지 못했습니다. 다시 시도하십시오.";
 "On a Mac with several networks, choose the one the tablet uses. Automatic skips VPN and virtual machine networks." = "Mac이 여러 네트워크에 연결되어 있으면 태블릿이 쓰는 네트워크를 고르십시오. 자동은 VPN과 가상 머신 네트워크를 제외합니다.";
 "Pairing QR code" = "페어링 QR 코드";
 "Saves this Mac on the tablet so it can connect over Wi-Fi. Turns on Wi-Fi sharing." = "태블릿에 이 Mac을 저장해 Wi-Fi로 연결할 수 있게 합니다. Wi-Fi로 연결 받기가 켜집니다.";

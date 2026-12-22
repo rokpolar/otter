@@ -4,7 +4,7 @@ import Foundation
 
 /// Wi-Fi network contract v1 codecs (docs/WIFI-PROTOCOL.md, protocol/vectors/wifi_v1.json).
 ///
-/// Pure value code: nothing here opens connections or touches the Keychain. The Python
+/// Pure value code: nothing here opens connections or touches the disk. The Python
 /// (`otter_sidecar/network/contract.py`) and Kotlin (`WifiContract.kt`) codecs follow the same rules.
 enum WifiContract {
     static let networkVersion: UInt16 = 1

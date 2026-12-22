@@ -70,7 +70,7 @@ final class WifiService: ObservableObject {
     private var provisioner: USBProvisioner?
     private var wantsUSBProvision = false
     private var provisionTimer: Timer?
-    /// Loaded off the main thread when sharing starts (it may need a keychain prompt).
+    /// Loaded off the main thread when sharing starts (it reads and may create files).
     private var identity: HostIdentity?
     private var ticker: Timer?
     private let work = DispatchQueue(label: "com.rokpolar.otter.wifi.service")
@@ -85,7 +85,7 @@ final class WifiService: ObservableObject {
 
     init(
         identityStore: HostIdentityStore = HostIdentityStore(),
-        secrets: SecretStore = KeychainSecretStore(),
+        secrets: SecretStore = FileSecretStore(),
         defaults: UserDefaults = .standard
     ) {
         self.identityStore = identityStore
@@ -94,7 +94,7 @@ final class WifiService: ObservableObject {
         tablets = peers.tablets
     }
 
-    /// Starts or stops listening. Loading the identity may show a keychain prompt, so it runs
+    /// Starts or stops listening. Loading the identity reads and may create files, so it runs
     /// off the main thread; failures become `problem`, a user-action state.
     func setSharing(_ on: Bool) {
         guard on != isSharing else { return }
@@ -344,7 +344,7 @@ final class WifiService: ObservableObject {
             pairing.phase = .failed(L("The tablet couldn't save the Wi-Fi pairing. Try again, or pair with a code."))
         case .timedOut: pairing.phase = .failed(L("The tablet didn't answer. Try again."))
         case .hostStoreFailed:
-            pairing.phase = .failed(L("Couldn't save the tablet's Wi-Fi key in the keychain. Try again."))
+            pairing.phase = .failed(L("Couldn't save the tablet's Wi-Fi key. Try again."))
         }
         usbPairing = pairing
     }
@@ -367,8 +367,8 @@ final class WifiService: ObservableObject {
 
     static func describe(_ error: Error) -> String {
         let nsError = error as NSError
-        if nsError.domain == NSOSStatusErrorDomain {
-            return L("Couldn't use this Mac's Wi-Fi key in the keychain. Allow Otter when macOS asks, then turn on Wi-Fi sharing again.")
+        if [NSCocoaErrorDomain, NSOSStatusErrorDomain].contains(nsError.domain) {
+            return L("Couldn't read or save this Mac's Wi-Fi key. Check that the disk has free space, then turn on Wi-Fi sharing again.")
         }
         return error.localizedDescription
     }

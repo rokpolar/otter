@@ -1,7 +1,7 @@
 import Foundation
 import Security
 
-/// This Mac's Wi-Fi identity: a P-256 key that never leaves the keychain, a self-signed
+/// This Mac's Wi-Fi identity: a P-256 key that never leaves this Mac, a self-signed
 /// certificate for it, and the SPKI pin tablets trust (docs/WIFI-PROTOCOL.md, TLS and certificate policy).
 struct HostIdentity {
     let identity: SecIdentity
@@ -9,132 +9,89 @@ struct HostIdentity {
     let pin: Data
 }
 
-/// Creates the identity on first use and loads it afterwards.
-///
-/// Storage: the user's login keychain by default. The data-protection keychain needs a
-/// team-signed entitlement, which ad-hoc builds lack. Because macOS ties a login-keychain item's
-/// access list to the app's code signature, an ad-hoc rebuild or update can show a one-time
-/// "Otter wants to use the key" prompt; choosing Always Allow keeps the same key and pin, so paired
-/// tablets keep working. Denying it leaves Wi-Fi unavailable until the user allows it or resets
-/// the identity (which requires re-pairing every tablet). Tests and headless runs pass a
-/// `TemporaryKeychain` instead, which never prompts.
+/// Creates the identity on first use and loads it afterwards. The key and certificate are kept in
+/// `PrivateFiles`, so loading them never shows a prompt.
 final class HostIdentityStore {
-    static let label = "Otter Wi-Fi Host"
+    private static let keyFile = "host-key"
+    private static let certificateFile = "host-certificate"
     /// Certificates are reissued with the same key when fewer than this many seconds remain.
     static let renewalWindow: TimeInterval = 365 * 86_400
 
-    private let keychain: SecKeychain?
+    private let files: PrivateFiles
 
-    /// `keychain` nil means the user's default (login) keychain.
-    init(keychain: SecKeychain? = nil) {
-        self.keychain = keychain
+    init(files: PrivateFiles = .standard) {
+        self.files = files
     }
 
     func loadOrCreate(now: Date = Date()) throws -> HostIdentity {
         let key = try existingKey() ?? createKey()
-        let keyHash = try Self.publicKeyHash(key)
-        var certificate = try existingCertificate(keyHash: keyHash)
-        if let current = certificate, Self.needsRenewal(current, now: now) {
-            // Same key, so the pin and every pairing stay valid.
-            try delete(certificateQuery(keyHash: keyHash))
-            certificate = nil
+        // Same key, so the pin and every pairing stay valid when only the certificate is new.
+        let certificate = try existingCertificate(for: key, now: now) ?? createCertificate(key: key, now: now)
+        guard let identity = makeIdentity(nil, certificate, key)?.takeRetainedValue() else {
+            throw WifiContract.Failure("identity unavailable")
         }
-        if certificate == nil {
-            certificate = try addCertificate(key: key, now: now)
-        }
-        var identity: SecIdentity?
-        try check(SecIdentityCreateWithCertificate(keychain, certificate!, &identity))
-        let der = SecCertificateCopyData(certificate!) as Data
-        return HostIdentity(identity: identity!, certificateDER: der, pin: try WifiContract.spkiPin(certificateDER: der))
+        let der = SecCertificateCopyData(certificate) as Data
+        return HostIdentity(identity: identity, certificateDER: der, pin: try WifiContract.spkiPin(certificateDER: der))
     }
 
     /// Deletes the key and certificate. The next `loadOrCreate` makes a new pin, so every
     /// paired tablet must pair again.
     func reset() throws {
-        if let key = try existingKey() { try delete(certificateQuery(keyHash: Self.publicKeyHash(key))) }
-        try delete(keyQuery())
+        try files.remove(Self.certificateFile)
+        try files.remove(Self.keyFile)
     }
 
-    // MARK: - Keychain items
-
-    private func keyQuery() -> [CFString: Any] {
-        var query: [CFString: Any] = [
-            kSecClass: kSecClassKey, kSecAttrLabel: Self.label, kSecAttrKeyClass: kSecAttrKeyClassPrivate,
-        ]
-        if let keychain { query[kSecMatchSearchList] = [keychain] }
-        return query
-    }
-
-    /// File-based keychains label a certificate with its subject name and ignore `kSecAttrLabel`,
-    /// so the certificate is found by its public key hash, which also ties it to our key.
-    private func certificateQuery(keyHash: Data) -> [CFString: Any] {
-        var query: [CFString: Any] = [kSecClass: kSecClassCertificate, kSecAttrPublicKeyHash: keyHash]
-        if let keychain { query[kSecMatchSearchList] = [keychain] }
-        return query
-    }
-
-    static func publicKeyHash(_ key: SecKey) throws -> Data {
-        guard let attributes = SecKeyCopyAttributes(key) as? [CFString: Any],
-            let hash = attributes[kSecAttrApplicationLabel] as? Data
-        else { throw WifiContract.Failure("key hash unavailable") }
-        return hash
-    }
+    private static let keyAttributes: [CFString: Any] = [
+        kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom, kSecAttrKeySizeInBits: 256,
+    ]
 
     private func existingKey() throws -> SecKey? {
-        var search = keyQuery()
-        search[kSecReturnRef] = true
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(search as CFDictionary, &result)
-        if status == errSecItemNotFound { return nil }
-        try check(status)
-        return (result as! SecKey)
-    }
-
-    private func existingCertificate(keyHash: Data) throws -> SecCertificate? {
-        var search = certificateQuery(keyHash: keyHash)
-        search[kSecReturnRef] = true
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(search as CFDictionary, &result)
-        if status == errSecItemNotFound { return nil }
-        try check(status)
-        return (result as! SecCertificate)
-    }
-
-    private func createKey() throws -> SecKey {
-        var privateAttributes: [CFString: Any] = [kSecAttrIsPermanent: true, kSecAttrLabel: Self.label]
-        privateAttributes[kSecAttrIsExtractable] = false
-        var attributes: [CFString: Any] = [
-            kSecAttrKeyType: kSecAttrKeyTypeECSECPrimeRandom,
-            kSecAttrKeySizeInBits: 256,
-            kSecPrivateKeyAttrs: privateAttributes,
-        ]
-        if let keychain { attributes[kSecUseKeychain] = keychain }
+        guard let data = try files.read(Self.keyFile) else { return nil }
+        var attributes = Self.keyAttributes
+        attributes[kSecAttrKeyClass] = kSecAttrKeyClassPrivate
         var error: Unmanaged<CFError>?
-        guard let key = SecKeyCreateRandomKey(attributes as CFDictionary, &error) else {
+        guard let key = SecKeyCreateWithData(data as CFData, attributes as CFDictionary, &error) else {
             throw error!.takeRetainedValue()
         }
         return key
     }
 
-    private func addCertificate(key: SecKey, now: Date) throws -> SecCertificate {
+    private func createKey() throws -> SecKey {
         var error: Unmanaged<CFError>?
-        guard let publicKey = SecKeyCopyPublicKey(key),
-            let point = SecKeyCopyExternalRepresentation(publicKey, &error) as Data?
-        else { throw error?.takeRetainedValue() ?? WifiContract.Failure("public key unavailable") }
+        guard let key = SecKeyCreateRandomKey(Self.keyAttributes as CFDictionary, &error),
+            let data = SecKeyCopyExternalRepresentation(key, &error) as Data?
+        else { throw error!.takeRetainedValue() }
+        try files.write(data, to: Self.keyFile)
+        return key
+    }
+
+    /// Nil when the saved certificate is missing, belongs to another key or needs renewal.
+    private func existingCertificate(for key: SecKey, now: Date) throws -> SecCertificate? {
+        guard let der = try files.read(Self.certificateFile),
+            let certificate = SecCertificateCreateWithData(nil, der as CFData),
+            let certified = SecCertificateCopyKey(certificate),
+            try Self.publicPoint(certified) == Self.publicPoint(SecKeyCopyPublicKey(key)),
+            !Self.needsRenewal(certificate, now: now)
+        else { return nil }
+        return certificate
+    }
+
+    private func createCertificate(key: SecKey, now: Date) throws -> SecCertificate {
+        let point = try Self.publicPoint(SecKeyCopyPublicKey(key))
         let der = try SelfSignedCertificate.make(key: key, publicPoint: point, now: now)
         guard let certificate = SecCertificateCreateWithData(nil, der as CFData) else {
             throw WifiContract.Failure("certificate rejected by Security.framework")
         }
-        var add: [CFString: Any] = [kSecValueRef: certificate, kSecAttrLabel: Self.label]
-        if let keychain { add[kSecUseKeychain] = keychain }
-        try check(SecItemAdd(add as CFDictionary, nil))
+        try files.write(der, to: Self.certificateFile)
         return certificate
     }
 
-    private func delete(_ query: [CFString: Any]) throws {
-        // SecItemDelete removes every match.
-        let status = SecItemDelete(query as CFDictionary)
-        if status != errSecItemNotFound { try check(status) }
+    private static func publicPoint(_ key: SecKey?) throws -> Data {
+        var error: Unmanaged<CFError>?
+        guard let key, let point = SecKeyCopyExternalRepresentation(key, &error) as Data? else {
+            throw error?.takeRetainedValue() ?? WifiContract.Failure("public key unavailable")
+        }
+        return point
     }
 
     static func needsRenewal(_ certificate: SecCertificate, now: Date) -> Bool {
@@ -152,28 +109,13 @@ final class HostIdentityStore {
     }
 }
 
-/// A throwaway file keychain for tests and headless runs: no user prompts, deleted on release.
-final class TemporaryKeychain {
-    let keychain: SecKeychain
-    private let path: String
-
-    init() throws {
-        path = NSTemporaryDirectory() + "otter-wifi-\(UUID().uuidString).keychain"
-        let password = UUID().uuidString
-        var created: SecKeychain?
-        try check(SecKeychainCreate(path, UInt32(password.utf8.count), password, false, nil, &created))
-        keychain = created!
-    }
-
-    deinit {
-        SecKeychainDelete(keychain)
-        try? FileManager.default.removeItem(atPath: path)
-    }
-}
-
-private func check(_ status: OSStatus) throws {
-    guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
-}
+/// Pairs a certificate with a key held in memory. Security.framework has exported this since macOS
+/// 10.12 but leaves it out of the public headers; the public ways need a keychain, or macOS 15
+/// (`kSecImportToMemoryOnly`).
+@_silgen_name("SecIdentityCreate")
+private func makeIdentity(
+    _ allocator: CFAllocator?, _ certificate: SecCertificate, _ key: SecKey
+) -> Unmanaged<SecIdentity>?
 
 /// The certificate profile from docs/WIFI-PROTOCOL.md, built by hand so no dependency is needed:
 /// X.509 v3, `CN=Otter Host` subject and issuer, 16-byte positive random serial,

@@ -1,5 +1,4 @@
 import Foundation
-import Security
 import XCTest
 
 @testable import SidecarHost
@@ -224,7 +223,9 @@ final class PeerStoreTests: XCTestCase {
         let defaults = freshDefaults()
         try PeerStore(secrets: secrets, defaults: defaults).commit(peerID: bytes(16, 1), secret: bytes(32, 2), label: "T")
         try secrets.remove(account: WifiContract.base64url(bytes(16, 1)))
-        XCTAssertFalse(PeerStore(secrets: secrets, defaults: defaults).isTrusted(bytes(16, 1)))
+        let store = PeerStore(secrets: secrets, defaults: defaults)
+        XCTAssertFalse(store.isTrusted(bytes(16, 1)))
+        XCTAssertTrue(store.tablets.isEmpty, "a tablet that can never connect is not listed")
     }
 
     func testRevokeIsImmediateAndNotifies() throws {
@@ -288,57 +289,71 @@ final class LocalNetworkPolicyTests: XCTestCase {
     }
 }
 
-/// The real keychain code paths against a throwaway file keychain, so CI never touches the
-/// login keychain and never prompts.
-final class HostIdentityKeychainTests: XCTestCase {
-    func testIdentityIsStableAcrossLaunchesAndRenewsWithTheSameKey() throws {
-        let keychain = try TemporaryKeychain()
-        let first = try HostIdentityStore(keychain: keychain.keychain).loadOrCreate()
-        XCTAssertEqual(first.pin.count, 32)
-        XCTAssertEqual(try WifiContract.spkiPin(certificateDER: first.certificateDER), first.pin)
-        let again = try HostIdentityStore(keychain: keychain.keychain).loadOrCreate()
-        XCTAssertEqual(again.pin, first.pin)
-        XCTAssertEqual(again.certificateDER, first.certificateDER, "the certificate is reused, not reissued")
-        XCTAssertEqual(try certificateCount(keychain.keychain), 1)
+/// A folder for one test, so nothing touches the user's own key and pairings.
+func temporaryPrivateFiles() -> PrivateFiles {
+    PrivateFiles(directory: FileManager.default.temporaryDirectory.appending(path: "otter-wifi-\(UUID().uuidString)"))
+}
 
-        let later = Date().addingTimeInterval(9.5 * 365 * 86_400)
-        let renewed = try HostIdentityStore(keychain: keychain.keychain).loadOrCreate(now: later)
-        XCTAssertNotEqual(renewed.certificateDER, first.certificateDER)
-        XCTAssertEqual(renewed.pin, first.pin, "renewal keeps the key, so tablets keep their pin")
-        XCTAssertEqual(try certificateCount(keychain.keychain), 1, "the old certificate is replaced")
+final class PrivateStoresTests: XCTestCase {
+    private let files = temporaryPrivateFiles()
+
+    override func tearDown() {
+        try? FileManager.default.removeItem(at: files.directory)
+        super.tearDown()
     }
 
-    private func certificateCount(_ keychain: SecKeychain) throws -> Int {
-        let search: [CFString: Any] = [
-            kSecClass: kSecClassCertificate, kSecMatchSearchList: [keychain], kSecMatchLimit: kSecMatchLimitAll,
-            kSecReturnRef: true,
-        ]
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(search as CFDictionary, &result)
-        if status == errSecItemNotFound { return 0 }
-        XCTAssertEqual(status, errSecSuccess)
-        return (result as? [Any])?.count ?? 0
+    func testIdentityIsStableAcrossLaunchesAndRenewsWithTheSameKey() throws {
+        let first = try HostIdentityStore(files: files).loadOrCreate()
+        XCTAssertEqual(first.pin.count, 32)
+        XCTAssertEqual(try WifiContract.spkiPin(certificateDER: first.certificateDER), first.pin)
+        let again = try HostIdentityStore(files: files).loadOrCreate()
+        XCTAssertEqual(again.pin, first.pin)
+        XCTAssertEqual(again.certificateDER, first.certificateDER, "the certificate is reused, not reissued")
+
+        let later = Date().addingTimeInterval(9.5 * 365 * 86_400)
+        let renewed = try HostIdentityStore(files: files).loadOrCreate(now: later)
+        XCTAssertNotEqual(renewed.certificateDER, first.certificateDER)
+        XCTAssertEqual(renewed.pin, first.pin, "renewal keeps the key, so tablets keep their pin")
     }
 
     func testResetMakesANewPin() throws {
-        let keychain = try TemporaryKeychain()
-        let store = HostIdentityStore(keychain: keychain.keychain)
+        let store = HostIdentityStore(files: files)
         let first = try store.loadOrCreate()
         try store.reset()
-        XCTAssertEqual(try certificateCount(keychain.keychain), 0)
         XCTAssertNotEqual(try store.loadOrCreate().pin, first.pin)
     }
 
-    func testKeychainSecretStoreRoundTrip() throws {
-        let keychain = try TemporaryKeychain()
-        let secrets = KeychainSecretStore(keychain: keychain.keychain)
+    func testAnUnreadableKeyIsAnErrorNotANewIdentity() throws {
+        try files.write(Data("damaged".utf8), to: "host-key")
+        XCTAssertThrowsError(try HostIdentityStore(files: files).loadOrCreate())
+        XCTAssertEqual(try files.read("host-key"), Data("damaged".utf8))
+    }
+
+    func testFilesAreOnlyForThisUser() throws {
+        try FileManager.default.createDirectory(
+            at: files.directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o755])
+        _ = try HostIdentityStore(files: files).loadOrCreate()
+        try FileSecretStore(files: files).set(bytes(32, 1), account: "peer-a")
+        func mode(_ path: String) throws -> Int? {
+            try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] as? Int
+        }
+        XCTAssertEqual(try mode(files.directory.path), 0o700)
+        let names = try FileManager.default.contentsOfDirectory(atPath: files.directory.path).sorted()
+        XCTAssertEqual(names, ["host-certificate", "host-key", "tablet-secrets"], "no temporary file is left")
+        for name in names { XCTAssertEqual(try mode(files.directory.appending(path: name).path), 0o600, name) }
+    }
+
+    func testFileSecretStoreRoundTrip() throws {
+        let secrets = FileSecretStore(files: files)
+        XCTAssertEqual(try secrets.accounts(), [])
         try secrets.set(bytes(32, 1), account: "peer-a")
         try secrets.set(bytes(32, 2), account: "peer-a")
         try secrets.set(bytes(32, 3), account: "peer-b")
-        XCTAssertEqual(try secrets.get(account: "peer-a"), bytes(32, 2))
-        XCTAssertEqual(try secrets.accounts().sorted(), ["peer-a", "peer-b"])
-        try secrets.remove(account: "peer-a")
-        XCTAssertNil(try secrets.get(account: "peer-a"))
-        XCTAssertEqual(try secrets.accounts(), ["peer-b"])
+        let reopened = FileSecretStore(files: files)
+        XCTAssertEqual(try reopened.get(account: "peer-a"), bytes(32, 2))
+        XCTAssertEqual(try reopened.accounts().sorted(), ["peer-a", "peer-b"])
+        try reopened.remove(account: "peer-a")
+        XCTAssertNil(try reopened.get(account: "peer-a"))
+        XCTAssertEqual(try reopened.accounts(), ["peer-b"])
     }
 }

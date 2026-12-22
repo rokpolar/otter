@@ -1,7 +1,6 @@
 import Foundation
-import Security
 
-/// Where pairing secrets live. Production uses the keychain; tests use `InMemorySecretStore`.
+/// Where pairing secrets live. Production uses a private file; tests use `InMemorySecretStore`.
 protocol SecretStore: AnyObject {
     func set(_ secret: Data, account: String) throws
     func get(account: String) throws -> Data?
@@ -9,57 +8,43 @@ protocol SecretStore: AnyObject {
     func accounts() throws -> [String]
 }
 
-/// Generic-password items, one per tablet, in the login keychain (or a `TemporaryKeychain`).
-final class KeychainSecretStore: SecretStore {
-    static let service = "com.rokpolar.otter.wifi.peer"
-    private let keychain: SecKeychain?
+/// Every tablet's secret in one of the `PrivateFiles`, keyed by account.
+final class FileSecretStore: SecretStore {
+    private static let file = "tablet-secrets"
+    private let files: PrivateFiles
+    private let lock = NSLock()
 
-    init(keychain: SecKeychain? = nil) {
-        self.keychain = keychain
+    init(files: PrivateFiles = .standard) {
+        self.files = files
     }
 
-    private func query(_ account: String?) -> [CFString: Any] {
-        var query: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: Self.service]
-        if let account { query[kSecAttrAccount] = account }
-        if let keychain { query[kSecMatchSearchList] = [keychain] }
-        return query
+    private func load() throws -> [String: Data] {
+        guard let data = try files.read(Self.file) else { return [:] }
+        return try JSONDecoder().decode([String: Data].self, from: data)
+    }
+
+    private func save(_ items: [String: Data]) throws {
+        try files.write(JSONEncoder().encode(items), to: Self.file)
     }
 
     func set(_ secret: Data, account: String) throws {
-        try remove(account: account)
-        var add = query(account)
-        add.removeValue(forKey: kSecMatchSearchList)
-        add[kSecValueData] = secret
-        add[kSecAttrLabel] = "Otter Wi-Fi tablet"
-        if let keychain { add[kSecUseKeychain] = keychain }
-        try check(SecItemAdd(add as CFDictionary, nil))
+        try lock.withLock {
+            var items = try load()
+            items[account] = secret
+            try save(items)
+        }
     }
 
-    func get(account: String) throws -> Data? {
-        var search = query(account)
-        search[kSecReturnData] = true
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(search as CFDictionary, &result)
-        if status == errSecItemNotFound { return nil }
-        try check(status)
-        return result as? Data
-    }
+    func get(account: String) throws -> Data? { try lock.withLock { try load()[account] } }
 
     func remove(account: String) throws {
-        let status = SecItemDelete(query(account) as CFDictionary)
-        if status != errSecItemNotFound { try check(status) }
+        try lock.withLock {
+            var items = try load()
+            if items.removeValue(forKey: account) != nil { try save(items) }
+        }
     }
 
-    func accounts() throws -> [String] {
-        var search = query(nil)
-        search[kSecReturnAttributes] = true
-        search[kSecMatchLimit] = kSecMatchLimitAll
-        var result: CFTypeRef?
-        let status = SecItemCopyMatching(search as CFDictionary, &result)
-        if status == errSecItemNotFound { return [] }
-        try check(status)
-        return (result as? [[CFString: Any]] ?? []).compactMap { $0[kSecAttrAccount] as? String }
-    }
+    func accounts() throws -> [String] { try lock.withLock { Array(try load().keys) } }
 }
 
 final class InMemorySecretStore: SecretStore {
@@ -70,7 +55,7 @@ final class InMemorySecretStore: SecretStore {
 
     func set(_ secret: Data, account: String) throws {
         try lock.withLock {
-            if failWrites { throw NSError(domain: NSOSStatusErrorDomain, code: Int(errSecWrPerm)) }
+            if failWrites { throw NSError(domain: NSOSStatusErrorDomain, code: Int(wrPermErr)) }
             items[account] = secret
         }
     }
@@ -168,19 +153,20 @@ final class PeerStore {
         defaults.set(try JSONEncoder().encode(tablets), forKey: Self.defaultsKey)
     }
 
+    /// Drops secrets without a tablet, and tablets without a secret: those can never connect, as
+    /// when they were paired by a build that kept secrets in the keychain.
     private func pruneOrphans() {
+        guard let accounts = try? secrets.accounts() else { return }
         let known = Set(cache.map(\.id))
-        for account in (try? secrets.accounts()) ?? [] where !known.contains(account) {
+        for account in accounts where !known.contains(account) {
             try? secrets.remove(account: account)
         }
+        let usable = cache.filter { accounts.contains($0.id) }
+        if usable.count != cache.count, (try? save(usable)) != nil { cache = usable }
     }
 
     private static func decode(_ data: Data?) -> [PairedTablet] {
         guard let data else { return [] }
         return (try? JSONDecoder().decode([PairedTablet].self, from: data)) ?? []
     }
-}
-
-private func check(_ status: OSStatus) throws {
-    guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
 }

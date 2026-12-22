@@ -300,17 +300,18 @@ W0b에서 정한 기본값입니다. 버전 고정과 라이선스 고지는 실
 | TLS | 플랫폼 `SSLSocket`(Conscrypt, API 29+에서 TLS 1.3) + `SpkiPinTrustManager` | Network.framework `NWListener` | Python `ssl`(python.org 빌드의 OpenSSL 3) | Python `ssl`(시스템 OpenSSL 3) |
 | 호스트 신원 생성 | 해당 없음(클라이언트) | `SecKeyCreateRandomKey` P-256 + 직접 만든 DER 인증서(의존성 없음, 스파이크로 확인) | .NET 8 ECDsa + CertificateRequest | OpenSSL CLI |
 | HMAC·난수 | `javax.crypto.Mac`, `SecureRandom` | CryptoKit, `SystemRandomNumberGenerator` | `hmac`, `secrets` | 같음 |
-| 비밀 저장 | Android Keystore AES-GCM 키로 secret 암호화, 핀·메타데이터는 앱 전용 저장소. `allowBackup=false`가 이미 설정됨 | Keychain | DPAPI(ProtectedData, CurrentUser)로 암호화한 사용자별 파일 | Secret Service(libsecret GI, `gir1.2-secret-1`). 없으면 세션 한정 페어링 |
-| TLS 개인 키 보관 | 해당 없음 | Keychain 항목(내보내기 불가) | Python `ssl`은 파일 경로로만 키를 읽으므로, 암호화된 PKCS#8 PEM과 DPAPI로 보호한 암호 | 같은 방식, 암호는 Secret Service |
+| 비밀 저장 | Android Keystore AES-GCM 키로 secret 암호화, 핀·메타데이터는 앱 전용 저장소. `allowBackup=false`가 이미 설정됨 | 사용자 전용 파일(폴더 0700, 파일 0600, Time Machine 제외) | DPAPI(ProtectedData, CurrentUser)로 암호화한 사용자별 파일 | Secret Service(libsecret GI, `gir1.2-secret-1`). 없으면 세션 한정 페어링 |
+| TLS 개인 키 보관 | 해당 없음 | 같은 폴더의 사용자 전용 파일 | Python `ssl`은 파일 경로로만 키를 읽으므로, 암호화된 PKCS#8 PEM과 DPAPI로 보호한 암호 | 같은 방식, 암호는 Secret Service |
 | 발견 | `NsdManager`, `MulticastSocket` + `WifiManager.MulticastLock`(`CHANGE_WIFI_MULTICAST_STATE` 권한) | Bonjour(`NWListener.service`/`NWBrowser`, `NSBonjourServices`), UDP는 BSD 소켓 또는 `NWConnectionGroup`. `NSLocalNetworkUsageDescription` 필요 | 표준 `socket` UDP. mDNS는 선택: python-zeroconf(LGPL-2.1) | 표준 `socket` UDP. mDNS는 선택: python-zeroconf |
 | QR | 스캔: ZXing core 3.5.4(Apache-2.0) + CameraX, 또는 zxing-android-embedded 4.3.0(Apache-2.0, 카메라 포함). Play services 없음 | 생성: CoreImage `CIQRCodeGenerator` | 생성: QRCoder(MIT) 등 | 생성: `python3-qrcode`(BSD) 등 |
 
 **스파이크에서 확인한 제약**
 
-- macOS는 공개 API로 메모리 안의 키에서 `SecIdentity`를 만들 수 없습니다. 키와 인증서를 키체인에 넣은 뒤 `SecIdentityCreateWithCertificate`를 써야 합니다.
-  테스트는 임시 파일 키체인(`SecKeychainCreate`, deprecated 경고)을 씁니다.
-  data-protection 키체인은 팀 서명 entitlement가 필요해 ad-hoc 서명 앱에서는 쓸 수 없습니다.
-  그러면 로그인 키체인이 남는데, ad-hoc 재빌드마다 키 접근 확인 창이 다시 뜰 수 있습니다(W2에서 업데이트 전후로 확인).
+- macOS 14의 공개 API로는 키체인 없이 `SecIdentity`를 만들 수 없습니다(`kSecImportToMemoryOnly`는 macOS 15부터).
+  그래서 공개 헤더에 없지만 macOS 10.12부터 Security.framework가 내보내는 `SecIdentityCreate`를 씁니다.
+  로그인 키체인은 쓰지 않습니다(2026-12-22). Apple 팀 서명이 없는 앱은 키체인이 접근 권한을 빌드 해시(cdhash)에 묶으므로,
+  인증서가 같아도 다시 빌드하거나 업데이트할 때마다 로그인 암호를 묻습니다.
+  대신 같은 사용자 계정으로 실행되는 다른 프로그램은 이 파일을 읽을 수 있습니다.
 - JDK·Android의 일반 `X509TrustManager`는 플랫폼이 감싸서 추가 검사를 할 수 있으므로 `X509ExtendedTrustManager`를 상속합니다.
   Android lint의 `CustomX509TrustManager` 경고가 날 수 있습니다(의도한 것).
 

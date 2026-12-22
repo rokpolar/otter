@@ -18,7 +18,7 @@ analytics, advertising or crash-reporting SDK.
 
 **Local Wi-Fi.** While sharing is on, the host listens locally and advertises its name, port, pairing availability and a public key hint. Nearby devices can see discovery traffic. Android uses network access for discovery and connections and the camera for optional QR scanning. Use six-digit pairing only on a trusted LAN. The tablet sends a proof derived from the digits. Keep the digits and two-minute invitation private. Copying it may leave it in clipboard history.
 
-The host keeps its identity and tablet trust records in macOS Keychain, Windows user DPAPI storage or Ubuntu Secret Service. If the desktop keyring is unavailable Ubuntu shows a session-only warning. Android protects pairing secrets with Keystore. Revoke a tablet on the host to end access and forget the host on the tablet to remove its local copy. Turning off sharing stops listening and retains saved trust.
+The host keeps its identity and tablet trust records in files only your account can read on macOS (`~/Library/Application Support/Otter/Wi-Fi`, not encrypted by Otter and left out of Time Machine), Windows user DPAPI storage or Ubuntu Secret Service. If the desktop keyring is unavailable Ubuntu shows a session-only warning. Android protects pairing secrets with Keystore. Revoke a tablet on the host to end access and forget the host on the tablet to remove its local copy. Turning off sharing stops listening and retains saved trust.
 
 **Why the app has the INTERNET permission.** With USB debugging (ADB), the computer reaches the tablet through a
 socket bound to `127.0.0.1` (loopback), which Android only allows with this permission. The socket refuses
@@ -51,7 +51,7 @@ Otter는 Android 태블릿이나 스마트폰을 컴퓨터의 USB 또는 Wi-Fi �
 
 **로컬 Wi-Fi.** 공유 중 호스트는 로컬 연결을 받고 이름·포트·페어링 가능 여부·공개 키 힌트를 알립니다. 같은 망의 기기가 탐색 정보를 볼 수 있습니다. Android는 탐색과 연결에 네트워크 권한을, 선택적 QR 스캔에 카메라를 씁니다. 여섯 자리 페어링은 신뢰하는 망에서만 쓰세요. 태블릿은 숫자에서 계산한 증명을 전송합니다. 여섯 자리 숫자와 2분짜리 초대는 비공개로 다루세요. 복사하면 클립보드 기록에 남을 수 있습니다.
 
-호스트 키와 신뢰 정보는 macOS 키체인, Windows 사용자별 DPAPI 저장소 또는 Ubuntu Secret Service에 보관합니다. Ubuntu에서 키 모음을 쓸 수 없으면 세션 한정 안내가 표시됩니다. Android는 Keystore로 비밀을 보호합니다. 호스트에서 태블릿 등록을 취소하면 접근이 중단됩니다. 태블릿의 사본은 호스트 삭제로 지웁니다. 공유를 끄면 수신이 중단되고 저장한 신뢰 정보는 유지됩니다.
+호스트 키와 신뢰 정보는 macOS에서는 본인 계정만 읽을 수 있는 파일(`~/Library/Application Support/Otter/Wi-Fi`, Otter가 따로 암호화하지 않으며 Time Machine에서 제외), Windows 사용자별 DPAPI 저장소 또는 Ubuntu Secret Service에 보관합니다. Ubuntu에서 키 모음을 쓸 수 없으면 세션 한정 안내가 표시됩니다. Android는 Keystore로 비밀을 보호합니다. 호스트에서 태블릿 등록을 취소하면 접근이 중단됩니다. 태블릿의 사본은 호스트 삭제로 지웁니다. 공유를 끄면 수신이 중단되고 저장한 신뢰 정보는 유지됩니다.
 
 **인터넷 권한이 있는 이유.** USB 디버깅(ADB) 연결에서 컴퓨터는 `127.0.0.1`(루프백)에 연 소켓으로 태블릿에
 접속하는데, Android에서는 이 권한이 있어야 소켓을 열 수 있습니다. 이 소켓은 다른 곳에서 오는 연결을 거부하고,

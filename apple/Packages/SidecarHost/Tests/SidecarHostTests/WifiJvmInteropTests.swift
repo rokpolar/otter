@@ -17,8 +17,9 @@ final class WifiJvmInteropTests: XCTestCase {
         guard ProcessInfo.processInfo.environment["OTTER_WIFI_SERVE"] == "1" else {
             throw XCTSkip("set OTTER_WIFI_SERVE=1 to serve a JVM tablet")
         }
-        let keychain = try TemporaryKeychain()
-        let identity = try HostIdentityStore(keychain: keychain.keychain).loadOrCreate()
+        let files = temporaryPrivateFiles()
+        defer { try? FileManager.default.removeItem(at: files.directory) }
+        let identity = try HostIdentityStore(files: files).loadOrCreate()
         let name = "otter-wifi-interop-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }

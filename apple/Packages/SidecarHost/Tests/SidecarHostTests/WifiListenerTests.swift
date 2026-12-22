@@ -6,22 +6,21 @@ import XCTest
 @testable import SidecarHost
 
 /// The real `WifiListener` host state machine over TLS 1.3 on loopback, with a scripted tablet
-/// (`SpikeClient`) and the identity in a throwaway keychain.
+/// (`SpikeClient`) and the identity in a throwaway folder.
 final class WifiListenerTests: XCTestCase {
     private typealias W = WifiContract
 
-    private static var keychain: TemporaryKeychain!
+    private static let files = temporaryPrivateFiles()
     private static var identity: HostIdentity!
 
     override class func setUp() {
         super.setUp()
-        keychain = try! TemporaryKeychain()
-        identity = try! HostIdentityStore(keychain: keychain.keychain).loadOrCreate()
+        identity = try! HostIdentityStore(files: files).loadOrCreate()
     }
 
     override class func tearDown() {
         identity = nil
-        keychain = nil
+        try? FileManager.default.removeItem(at: files.directory)
         super.tearDown()
     }
 
