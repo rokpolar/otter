@@ -59,7 +59,7 @@ class HelperScriptTests(unittest.TestCase):
         (self.root / "sys/module/v4l2loopback").mkdir(parents=True)
         self.assertEqual(self.run_script(), 0)
         self.assertEqual(self.log.read_text(), "")
-        text = SCRIPT.read_text()
+        text = SCRIPT.read_text(encoding="utf-8")
         self.assertNotRegex(text, r"rmmod|modprobe\s+(-r|--remove)|apt|mokutil")
 
     def test_says_why_it_could_not(self):
@@ -77,7 +77,7 @@ class HelperScriptTests(unittest.TestCase):
         self.assertEqual(
             options, 'options v4l2loopback exclusive_caps=1 card_label="Otter Camera"\n'
         )
-        postrm = (ROOT / "linux/debian/postrm").read_text()
+        postrm = (ROOT / "linux/debian/postrm").read_text(encoding="utf-8")
         for name in expected:
             self.assertIn(f"/{name}", postrm)
         self.assertEqual(self.run_script("--forget"), 0)
@@ -159,7 +159,7 @@ class PrepareTests(unittest.TestCase):
 
 
 class PackagingTests(unittest.TestCase):
-    MESON = (ROOT / "linux/meson.build").read_text()
+    MESON = (ROOT / "linux/meson.build").read_text(encoding="utf-8")
 
     def test_every_module_is_installed(self):
         sources = [*(ROOT / "linux/otter").rglob("*.py")]
@@ -174,7 +174,7 @@ class PackagingTests(unittest.TestCase):
         self.assertTrue(
             all(path.endswith("/libexec/otter/prepare-camera") for path in camera.HELPERS)
         )
-        policy = (ROOT / "linux/data/com.rokpolar.otter.policy.in").read_text()
+        policy = (ROOT / "linux/data/com.rokpolar.otter.policy.in").read_text(encoding="utf-8")
         self.assertIn('policykit.exec.path">@HELPER@<', policy)
         self.assertEqual(set(re.findall(r"<allow_\w+>(\w+)<", policy)), {"auth_admin"})
 
@@ -182,7 +182,7 @@ class PackagingTests(unittest.TestCase):
     def test_installing_prepares_nothing_and_needs_no_dkms(self):
         self.assertEqual([p.name for p in (ROOT / "linux/debian").iterdir()], ["postrm"])
         self.assertTrue((ROOT / "linux/debian/postrm").stat().st_mode & stat.S_IXUSR)
-        packages = (ROOT / "linux/otter/packages.py").read_text()
+        packages = (ROOT / "linux/otter/packages.py").read_text(encoding="utf-8")
         self.assertNotIn("v4l2loopback", packages)
 
 
