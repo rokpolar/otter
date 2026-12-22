@@ -40,17 +40,20 @@ def line() -> Gtk.Widget:
 
 
 class SettingRow(Gtk.Box):
-    """One setting: its name, an optional line that says a state or what to do, and its control."""
+    """One setting: its name, an optional line that says a state or what to do, and its control if it has one."""
 
-    def __init__(self, text: str, control: Gtk.Widget, note: str = "", problem: bool = False):
+    def __init__(
+        self, text: str, control: Gtk.Widget | None = None, note: str = "", problem: bool = False
+    ):
         super().__init__(spacing=16, margin_top=12, margin_bottom=12)
         words = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, valign=Gtk.Align.CENTER)
         words.append(label(text))
         self.note = label("", "otter-problem" if problem else "otter-small")
         words.append(self.note)
         self.append(words)
-        control.set_valign(Gtk.Align.CENTER)
-        self.append(control)
+        if control:
+            control.set_valign(Gtk.Align.CENTER)
+            self.append(control)
         self.set_note(note)
 
     def set_note(self, note: str) -> None:

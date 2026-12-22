@@ -4,7 +4,7 @@ import threading
 from dataclasses import replace
 from functools import partial
 
-from ..backends import create_camera_sink, create_platform_backend
+from ..backends import create_camera_sink, create_mic_sink, create_platform_backend
 from ..domain.errors import SetupRequired
 from ..domain.model import TITLES, Options
 from ..i18n import _
@@ -24,6 +24,7 @@ class HostController:
         backend_factory=create_platform_backend,
         wifi_connection_factory=None,
         camera_factory=create_camera_sink,
+        mic_factory=create_mic_sink,
     ):
         self.callback = callback
         self.connection_factory = connection_factory
@@ -31,6 +32,7 @@ class HostController:
         self.wifi_connection_factory = wifi_connection_factory or self.wifi.connection
         self.backend_factory = backend_factory
         self.camera_factory = camera_factory
+        self.mic_factory = mic_factory
         self.condition = threading.Condition(threading.RLock())
         self.publish_lock = threading.RLock()
         self.generation = 0
@@ -50,15 +52,16 @@ class HostController:
             if not self.shutting_down:
                 self.callback(dict(state="wifi", wifi=status))
 
-    def _camera_status(self, status: dict) -> None:
-        """The state and size of the tablet's camera stream. Pictures never leave the pipeline."""
+    def _media_status(self, kind: str, status: dict) -> None:
+        """The state and format of the tablet's "camera" or "mic". Pictures and sound never leave
+        the pipeline."""
         with self.publish_lock:
             if self.shutting_down:
                 return
             if status:
-                self.log.add("camera: " + ", ".join(f"{k}={v}" for k, v in status.items()))
+                self.log.add(f"{kind}: " + ", ".join(f"{k}={v}" for k, v in status.items()))
             try:
-                self.callback(dict(state="camera", camera=status))
+                self.callback({"state": kind, kind: status})
             except Exception:
                 pass  # As in _emit: a closed UI must not prevent cleanup.
 
@@ -157,7 +160,9 @@ class HostController:
                     self.wifi_connection_factory,
                     self.wifi,
                     self.camera_factory,
-                    self._camera_status,
+                    partial(self._media_status, "camera"),
+                    self.mic_factory,
+                    partial(self._media_status, "mic"),
                 )
             try:
                 runtime.run()

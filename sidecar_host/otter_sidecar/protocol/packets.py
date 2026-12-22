@@ -19,11 +19,16 @@ class PacketType(IntEnum):
     TOUCH = 0x04
     CAPS = 0x10
     GESTURE = 0x11
-    # Tablet camera (camera.py). 0x24-0x27 are set aside for the tablet microphone.
+    # Tablet camera (camera.py)
     CAMERA_START = 0x20
     CAMERA_FRAME = 0x21
     CAMERA_STOP = 0x22
     CAMERA_CONTROL = 0x23
+    # Tablet microphone (mic.py)
+    MIC_START = 0x24
+    MIC_DATA = 0x25
+    MIC_STOP = 0x26
+    MIC_CONTROL = 0x27
 
 
 class CapsFlag(IntFlag):
@@ -35,7 +40,7 @@ class CapsFlag(IntFlag):
     GESTURES = 1 << 4
     WIFI_PAIRING = 1 << 5  # USB-assisted Wi-Fi pairing (docs/WIFI-PROTOCOL.md)
     CAMERA = 1 << 6  # This session has a virtual camera for the tablet's camera
-    MIC = 1 << 7  # Reserved for the tablet's microphone; no host sets it yet
+    MIC = 1 << 7  # This session has a virtual microphone for the tablet's microphone
 
 
 class HostOs(IntEnum):

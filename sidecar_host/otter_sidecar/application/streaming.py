@@ -12,6 +12,7 @@ from ..i18n import _
 from ..network import contract as c
 from ..network.stream import Health, SerializedOutput, WifiWriter
 from ..protocol.camera import CAMERA_PACKETS
+from ..protocol.mic import MIC_PACKETS
 from ..protocol.packets import (
     CapsFlag,
     Gesture,
@@ -26,6 +27,7 @@ from ..protocol.packets import (
 from ..transport.adb import AdbConnection
 from ..transport.wifi import wifi_unavailable
 from .camera import CameraReceiver
+from .mic import MicReceiver
 from .video_sender import VideoSender
 
 
@@ -45,11 +47,16 @@ class StreamingSession:
         wifi=None,
         camera_factory=lambda: None,
         camera_event=lambda status: None,
+        mic_factory=lambda: None,
+        mic_event=lambda status: None,
     ):
         self.wifi = wifi
         self.camera_factory = camera_factory
         self.camera_event = camera_event
         self.camera: CameraReceiver | None = None
+        self.mic_factory = mic_factory
+        self.mic_event = mic_event
+        self.mic: MicReceiver | None = None
         self.writer = None
         self.usb_pairing = False
         self.input_ready = False
@@ -100,6 +107,7 @@ class StreamingSession:
             if self._cancelled():
                 return
             self._open_camera()
+            self._open_mic()
             self.ready_time = time.monotonic()
             self.emit("preparing", _("Preparing screen capture and video…"))
             self.input_ready = True
@@ -146,10 +154,19 @@ class StreamingSession:
             return  # Sharing the screen doesn't depend on the camera.
         if sink:
             self.camera = CameraReceiver(
-                sink, self._send_camera_control, self.camera_event, self._congested
+                sink, self._send_media_control, self.camera_event, self._congested
             )
 
-    def _send_camera_control(self, data: bytes) -> None:
+    def _open_mic(self) -> None:
+        """As with the camera, and independent of it."""
+        try:
+            sink = self.mic_factory()
+        except Exception:
+            return
+        if sink:
+            self.mic = MicReceiver(sink, self._send_media_control, self.mic_event)
+
+    def _send_media_control(self, data: bytes) -> None:
         if self._cancelled():
             return
         if self.writer:
@@ -160,7 +177,7 @@ class StreamingSession:
         try:
             self.output.sendall(data)
         except OSError as error:
-            # Not a camera problem: a half-written packet leaves the connection unusable.
+            # Not that stream's problem: a half-written packet leaves the connection unusable.
             self._fail(error)
 
     def _congested(self) -> bool:
@@ -192,6 +209,8 @@ class StreamingSession:
             flags |= CapsFlag.WIFI_PAIRING
         if self.camera:
             flags |= CapsFlag.CAMERA
+        if self.mic:
+            flags |= CapsFlag.MIC
         host_os = HostOs.WINDOWS if sys.platform == "win32" else HostOs.LINUX
         return caps(host_os, flags)
 
@@ -270,6 +289,10 @@ class StreamingSession:
                     if self.camera:
                         self.camera.submit(kind, body)
                     continue
+                if kind in MIC_PACKETS:
+                    if self.mic:
+                        self.mic.submit(kind, body)
+                    continue
                 if (
                     not self.input_ready
                     or kind not in (PacketType.TOUCH, PacketType.GESTURE)
@@ -297,9 +320,10 @@ class StreamingSession:
     def _close(self) -> None:
         self.stop.set()
         self.interrupt()
-        # First, so nothing below keeps the virtual camera open.
-        if self.camera:
-            self.camera.close()
+        # First, so nothing below keeps the virtual devices open.
+        for receiver in (self.mic, self.camera):
+            if receiver:
+                receiver.close()
         if self.writer:
             self.writer.close()
         if self.reader:

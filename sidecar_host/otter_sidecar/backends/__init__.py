@@ -3,7 +3,7 @@
 import os
 import sys
 
-from ..domain.ports import CameraSink, DisplayBackend
+from ..domain.ports import CameraSink, DisplayBackend, MicSink
 
 
 def create_linux_backend(options, video, stop, emit) -> DisplayBackend:
@@ -33,8 +33,18 @@ def create_camera_sink() -> CameraSink | None:
     return V4l2CameraSink.available()
 
 
+def create_mic_sink() -> MicSink | None:
+    """The virtual microphone for this session, or None where there can't be one."""
+    if not sys.platform.startswith("linux"):
+        return None
+    from .pipewire import PipeWireMicSink
+
+    return PipeWireMicSink.available()
+
+
 __all__ = [
     "create_camera_sink",
     "create_linux_backend",
+    "create_mic_sink",
     "create_platform_backend",
 ]

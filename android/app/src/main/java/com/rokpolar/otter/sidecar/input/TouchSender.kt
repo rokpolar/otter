@@ -6,7 +6,7 @@ import com.rokpolar.otter.sidecar.protocol.PacketType
 import com.rokpolar.otter.sidecar.protocol.TouchMessage
 import java.io.OutputStream
 
-/** Turns touch, pen and gestures into packets for the [uplink], which it shares with the camera. */
+/** Turns touch, pen and gestures into packets for the [uplink], which it shares with the camera and microphone. */
 class TouchSender(val uplink: UplinkWriter) {
     constructor(
         output: OutputStream,

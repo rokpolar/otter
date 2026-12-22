@@ -273,6 +273,37 @@
                         android:textSize="14sp" />
                 </LinearLayout>
 
+                <!-- Only when the computer has a virtual microphone ready. -->
+                <LinearLayout
+                    android:id="@+id/micSection"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="28dp"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        style="@style/OtterText.Label"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="10dp"
+                        android:text="@string/mic" />
+
+                    <com.rokpolar.otter.sidecar.ui.ChoiceView
+                        android:id="@+id/micChoice"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginBottom="8dp" />
+
+                    <TextView
+                        android:id="@+id/micNote"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:accessibilityLiveRegion="polite"
+                        android:textColor="@color/ink_muted"
+                        android:textSize="14sp" />
+                </LinearLayout>
+
                 <com.google.android.material.materialswitch.MaterialSwitch
                     android:id="@+id/statsSwitch"
                     style="@style/OtterText.Label"
@@ -315,22 +346,48 @@
         </ScrollView>
     </FrameLayout>
 
-    <!-- Above everything, for as long as the camera is in use: full screen hides the system's sign. -->
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/cameraIndicator"
-        style="@style/OtterButton"
+    <!-- Above everything, for as long as the camera or the microphone is in use: full screen hides
+         the system's sign. -->
+    <LinearLayout
+        android:id="@+id/inUse"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="top|center_horizontal"
-        android:layout_margin="14dp"
-        android:accessibilityLiveRegion="polite"
-        android:text="@string/webcam_stop"
-        android:textColor="#FFFFFF"
-        android:visibility="gone"
-        app:backgroundTint="#E60D1418"
-        app:cornerRadius="24dp"
-        app:icon="@drawable/ic_camera_on"
-        app:iconTint="@null"
-        app:rippleColor="#FFFFFF"
-        app:strokeWidth="0dp" />
+        android:layout_margin="10dp"
+        android:gravity="center">
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/cameraIndicator"
+            style="@style/OtterButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_margin="4dp"
+            android:accessibilityLiveRegion="polite"
+            android:text="@string/webcam_stop"
+            android:textColor="#FFFFFF"
+            android:visibility="gone"
+            app:backgroundTint="#E60D1418"
+            app:cornerRadius="24dp"
+            app:icon="@drawable/ic_in_use"
+            app:iconTint="@null"
+            app:rippleColor="#FFFFFF"
+            app:strokeWidth="0dp" />
+
+        <com.google.android.material.button.MaterialButton
+            android:id="@+id/micIndicator"
+            style="@style/OtterButton"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_margin="4dp"
+            android:accessibilityLiveRegion="polite"
+            android:text="@string/mic_stop"
+            android:textColor="#FFFFFF"
+            android:visibility="gone"
+            app:backgroundTint="#E60D1418"
+            app:cornerRadius="24dp"
+            app:icon="@drawable/ic_in_use"
+            app:iconTint="@null"
+            app:rippleColor="#FFFFFF"
+            app:strokeWidth="0dp" />
+    </LinearLayout>
 </merge>

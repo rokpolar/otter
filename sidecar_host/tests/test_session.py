@@ -109,7 +109,14 @@ class SessionTests(unittest.TestCase):
                 owner.operations.append("capture-close")
 
         self.Connection, self.Backend = Connection, Backend
-        self.controller = HostController(self.events.append, Connection, Backend)
+        # Whatever this computer happens to have must not change what the tests see.
+        self.controller = HostController(
+            self.events.append,
+            Connection,
+            Backend,
+            camera_factory=lambda: None,
+            mic_factory=lambda: None,
+        )
 
     def tearDown(self):
         self.controller.close()

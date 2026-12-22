@@ -47,6 +47,7 @@ import com.journeyapps.barcodescanner.ScanOptions
 import com.rokpolar.otter.sidecar.input.SurfaceInput
 import com.rokpolar.otter.sidecar.protocol.CameraControl
 import com.rokpolar.otter.sidecar.protocol.HostCaps
+import com.rokpolar.otter.sidecar.protocol.MicControl
 import com.rokpolar.otter.sidecar.session.ConnectionRequest
 import com.rokpolar.otter.sidecar.session.SessionController
 import com.rokpolar.otter.sidecar.session.StreamStats
@@ -55,7 +56,9 @@ import com.rokpolar.otter.sidecar.settings.TouchMode
 import com.rokpolar.otter.sidecar.transport.DefaultTransportFactory
 import com.rokpolar.otter.sidecar.ui.CameraPanel
 import com.rokpolar.otter.sidecar.ui.ChoiceView
+import com.rokpolar.otter.sidecar.ui.InUseIndicators
 import com.rokpolar.otter.sidecar.ui.InkOverlayView
+import com.rokpolar.otter.sidecar.ui.MicPanel
 import com.rokpolar.otter.sidecar.ui.PairingFlow
 import com.rokpolar.otter.sidecar.ui.PinView
 import com.rokpolar.otter.sidecar.ui.RotationLock
@@ -99,7 +102,9 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
     private lateinit var surfaceInput: SurfaceInput
     private lateinit var sessions: SessionController
     private lateinit var pairing: PairingFlow
+    private lateinit var indicators: InUseIndicators
     private lateinit var camera: CameraPanel
+    private lateinit var mic: MicPanel
     private val rotationLock by lazy { RotationLock(this) }
 
     private var link = Link.IDLE
@@ -220,8 +225,14 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
             }.also { it.show() }
     }
 
-    override fun showWaiting(@StringRes detail: Int?) {
+    /** The camera and the microphone, at once. */
+    private fun stopCapture() {
         camera.stop()
+        mic.stop()
+    }
+
+    override fun showWaiting(@StringRes detail: Int?) {
+        stopCapture()
         congestion?.dismiss()
         congestion = null
         // Between connections the screen turns freely; the next connection uses the new orientation.
@@ -238,7 +249,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
 
     override fun showConnected() {
         // Off for every new connection, until this computer offers it and the user turns it on.
-        camera.stop()
+        stopCapture()
         link = Link.CONNECTED
         problem = null
         pairing.cancel()
@@ -268,9 +279,12 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
     override fun showHostCaps(caps: HostCaps) {
         settings.lastHost = caps
         camera.offer(caps.camera)
+        mic.offer(caps.mic)
     }
 
     override fun cameraControl(control: CameraControl) = camera.onControl(control)
+
+    override fun micControl(control: MicControl) = mic.onControl(control)
 
     override fun showStats(stats: StreamStats) {
         statsText.text =
@@ -351,7 +365,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
 
     /** Forgets the picked computer and closes its connection. */
     private fun leaveWifi() {
-        camera.stop()
+        stopCapture()
         wifiChoice = null
         lost = false
         networkChanges.stop()
@@ -445,7 +459,9 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
                 ),
             )
         pairing = PairingFlow(this, this)
-        camera = CameraPanel(this) { sessions.touchSender?.uplink }
+        indicators = InUseIndicators(this)
+        camera = CameraPanel(this, indicators) { sessions.touchSender?.uplink }
+        mic = MicPanel(this, indicators) { sessions.touchSender?.uplink }
         surfaceView = findViewById(R.id.surfaceView)
         home = findViewById(R.id.home)
         title = findViewById(R.id.title)
@@ -530,13 +546,16 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
     /** onStop can come seconds later, once the next app has drawn. */
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
+        // Not for the system's own question over Otter: allowing one must not turn the other off.
+        if (camera.systemAsks || mic.systemAsks) return
         camera.turnOff()
+        mic.turnOff()
     }
 
     override fun onStop() {
         resumed = false
         // Before anything else, here and in surfaceDestroyed: never captures out of sight.
-        camera.stop()
+        stopCapture()
         networkChanges.stop()
         pairing.browse(false)
         showStrip(false)
@@ -546,6 +565,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
 
     override fun onDestroy() {
         destroyed = true
+        mic.stop()
         camera.release()
         pairing.cancel()
         window.decorView.removeCallbacks(cableTimeout)
@@ -565,7 +585,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {}
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
-        camera.stop()
+        stopCapture()
         sessions.stop()
     }
 
@@ -722,7 +742,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
             layoutParams = layoutParams.also { it.width = (width * density).toInt() }
         }
         placeStats()
-        camera.place()
+        indicators.place()
     }
 
     // ---- The strip over the computer's screen ----
@@ -731,7 +751,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
         if (strip.isVisible == visible) return
         strip.isVisible = visible
         placeStats()
-        camera.place()
+        indicators.place()
         if (!visible) return
         findViewById<TextView>(R.id.stripTitle).text = computerName()
         findViewById<ChoiceView>(R.id.touchChoice)

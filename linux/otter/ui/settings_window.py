@@ -6,7 +6,7 @@ import subprocess
 from gi.repository import Adw, Gtk
 from otter_sidecar.i18n import _
 
-from .. import camera
+from .. import camera, mic
 from ..packages import INSTALL_COMMAND
 from .widgets import SettingRow, button, label, line, name
 
@@ -77,6 +77,7 @@ class SettingsWindow(Adw.Window):
         content.append(self.tablets)
         content.append(self._build_display())
         content.append(self._build_camera())
+        content.append(self._build_mic())
         content.append(self._build_help())
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
         box.append(Adw.HeaderBar())
@@ -210,6 +211,21 @@ class SettingsWindow(Adw.Window):
         for widget in (self.keep_row, self.keep_row.line):
             widget.set_visible(ready or setup.persisted)
 
+    def _build_mic(self) -> Gtk.Box:
+        self.mic_row = SettingRow(_("Virtual microphone"))
+        self.mic_seen: str | None = None
+        return self._group(_("Tablet microphone"), self.mic_row)
+
+    def _refresh_mic(self) -> None:
+        state = self.session.mic.get("state", "")
+        if state == self.mic_seen:
+            return
+        self.mic_seen = state
+        live = state in ("starting", "active")
+        self.mic_row.set_note(
+            mic.mic_note(self.session.mic) if live else mic.setup_note(mic.inspect())
+        )
+
     def _build_help(self) -> Gtk.Box:
         self.input = Switch(
             _("Control the PC with touch and pen"),
@@ -254,6 +270,7 @@ class SettingsWindow(Adw.Window):
         self.bitrate.select(options.bitrate)
         self.input.select(options.input_enabled)
         self._refresh_camera()
+        self._refresh_mic()
         # Rebuilding on every video report would take the keyboard focus away.
         if self.listed is wifi:
             return

@@ -5,7 +5,8 @@ import threading
 from abc import ABC, abstractmethod
 from collections.abc import Callable, Iterator
 
-from ..protocol.camera import CameraFailure, CameraStart
+from ..protocol.camera import CameraStart
+from ..protocol.mic import MicStart
 from ..protocol.packets import Gesture, Touch
 from .model import Video
 
@@ -64,12 +65,20 @@ class DisplayBackend(ABC):
         """Stops capture, cancels held input, and restores temporary display layouts."""
 
 
-class CameraSinkError(RuntimeError):
-    """The virtual camera can't go on. Ends the camera stream, never the display session."""
+class SinkError(RuntimeError):
+    """A virtual camera or microphone can't go on. Ends its stream, never the display session."""
 
-    def __init__(self, failure: CameraFailure, detail: str):
+    def __init__(self, failure: int, detail: str):
         super().__init__(detail)
         self.failure = failure
+
+
+class CameraSinkError(SinkError):
+    """`failure` is a CameraFailure."""
+
+
+class MicSinkError(SinkError):
+    """`failure` is a MicFailure."""
 
 
 class CameraSink(ABC):
@@ -96,3 +105,29 @@ class CameraSink(ABC):
     @abstractmethod
     def close(self) -> None:
         """Lets go of the camera at once. Safe to repeat."""
+
+
+class MicSink(ABC):
+    """A virtual microphone that apps on this computer can pick. Used by one worker thread."""
+
+    @property
+    @abstractmethod
+    def label(self) -> str:
+        """The name apps show for the microphone."""
+
+    @abstractmethod
+    def open(self, start: MicStart) -> None:
+        """Makes the microphone appear, or raises MicSinkError."""
+
+    @abstractmethod
+    def write(self, pcm: bytes, gap: bool) -> None:
+        """Queues one packet of sound without blocking. `gap`: some is missing before it."""
+
+    @abstractmethod
+    def poll(self) -> bool:
+        """Whether sound has reached the microphone. Raises MicSinkError once it failed. Called
+        every 10 ms, so that apps get silence when the tablet sends nothing."""
+
+    @abstractmethod
+    def close(self) -> None:
+        """Makes the microphone disappear at once. Safe to repeat."""

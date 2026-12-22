@@ -12,6 +12,20 @@ from ..protocol.h264 import AnnexB
 REQUIRED_PLUGINS = ("videoconvert", "videoscale", "videorate", "x264enc", "h264parse", "appsink")
 
 
+def load_gstreamer():
+    """The Gst module, or None when it is missing."""
+    try:
+        import gi
+
+        gi.require_version("Gst", "1.0")
+        from gi.repository import Gst
+
+        Gst.init(None)
+    except (ImportError, ValueError):
+        return None
+    return Gst
+
+
 class GStreamerCapture:
     """Runs a GStreamer source -> x264enc -> appsink pipeline and yields Annex-B access units."""
 
@@ -19,18 +33,11 @@ class GStreamerCapture:
         self.stop = stop
         self.session_closed = session_closed
         self.pipeline = None
-        try:
-            import gi
-
-            gi.require_version("Gst", "1.0")
-            from gi.repository import Gst
-
-            self.Gst = Gst
-            Gst.init(None)
-        except (ImportError, ValueError) as error:
+        self.Gst = Gst = load_gstreamer()
+        if not Gst:
             raise SetupRequired(
                 _("GStreamer and Python GObject are required. See the Ubuntu setup guide.")
-            ) from error
+            )
         missing = [name for name in REQUIRED_PLUGINS if not Gst.ElementFactory.find(name)]
         if missing:
             raise SetupRequired(

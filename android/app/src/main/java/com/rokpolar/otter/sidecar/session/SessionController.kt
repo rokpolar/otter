@@ -10,6 +10,7 @@ import com.rokpolar.otter.sidecar.input.TouchSender
 import com.rokpolar.otter.sidecar.protocol.CameraControl
 import com.rokpolar.otter.sidecar.protocol.HelloMessage
 import com.rokpolar.otter.sidecar.protocol.HostCaps
+import com.rokpolar.otter.sidecar.protocol.MicControl
 import com.rokpolar.otter.sidecar.settings.AppSettings
 import com.rokpolar.otter.sidecar.settings.ResolutionPreset
 import com.rokpolar.otter.sidecar.settings.VideoProfile
@@ -82,6 +83,9 @@ class SessionController(
 
         /** The computer's answer to the camera stream this tablet sends. */
         fun cameraControl(control: CameraControl) {}
+
+        /** The computer's answer to the microphone stream this tablet sends. */
+        fun micControl(control: MicControl) {}
 
         fun reconnect()
 
@@ -341,6 +345,9 @@ class SessionController(
                     },
                     onCameraControl = { current, control ->
                         updateSessionUi(current) { host.cameraControl(control) }
+                    },
+                    onMicControl = { current, control ->
+                        updateSessionUi(current) { host.micControl(control) }
                     },
                     onCongested = { current ->
                         if (request is ConnectionRequest.Wifi && !request.lowerQuality) {

@@ -7,6 +7,7 @@ from gi.repository import GLib, Gtk
 from otter_sidecar.i18n import _
 
 from ..camera import camera_note
+from ..mic import mic_note
 from ..session import HostSession
 from ..status import Step
 from .desk import Desk
@@ -147,7 +148,8 @@ class SidecarPage(Gtk.Box):
         self.hint = label("", "otter-muted", selectable=True)
         self.facts = label("", "otter-small")
         self.camera = label("", "otter-small", accessible_role=Gtk.AccessibleRole.STATUS)
-        for widget in (self.title, self.hint, self.facts, self.camera):
+        self.mic = label("", "otter-small", accessible_role=Gtk.AccessibleRole.STATUS)
+        for widget in (self.title, self.hint, self.facts, self.camera, self.mic):
             words.append(widget)
         box.append(words)
         session = self.session
@@ -212,11 +214,13 @@ class SidecarPage(Gtk.Box):
         hint = status.hint
         if session.save_failed:
             hint = _("Couldn't save the settings. They apply to this connection.")
+        live = status.step == Step.LIVE
         for widget, text in (
             (self.title, status.title),
             (self.hint, hint),
             (self.facts, status.facts),
-            (self.camera, camera_note(session.camera) if status.step == Step.LIVE else ""),
+            (self.camera, camera_note(session.camera) if live else ""),
+            (self.mic, mic_note(session.mic) if live else ""),
         ):
             if widget.get_text() != text:
                 widget.set_text(text)
