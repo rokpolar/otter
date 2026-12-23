@@ -20,6 +20,7 @@ internal static class Program
         var realBefore = File.Exists(realSettings) ? File.ReadAllText(realSettings) : null;
         var scratch = Directory.CreateTempSubdirectory("otter-smoke-").FullName;
         Environment.SetEnvironmentVariable("OTTER_CONFIG_DIR", scratch);
+        Environment.SetEnvironmentVariable("OTTER_LANG", null);
 
         var app = new Otter.App();
         app.InitializeComponent();
@@ -41,10 +42,7 @@ internal static class Program
         settings.UpdateLayout();
         if (((ComboBox)settings.FindName("Resolution")).Items.Count != 6)
             throw new InvalidOperationException("Resolution choices differ from Mac");
-        var languages = new[] { "en", "ko" }.Select(language =>
-            Strings.Load(language).Keys.Cast<string>().OrderBy(key => key, StringComparer.Ordinal).ToArray()).ToArray();
-        if (!languages[0].SequenceEqual(languages[1]))
-            throw new InvalidOperationException("English and Korean strings define different keys");
+        CheckLanguages(page, settings, Path.Combine(scratch, "sidecar.json"));
         if (string.IsNullOrEmpty(((Button)page.FindName("Resume")).Content as string))
             throw new InvalidOperationException("Localized button text did not resolve");
         var diagnostics = page.DiagnosticsText();
@@ -61,6 +59,44 @@ internal static class Program
         if (realAfter != realBefore)
             throw new InvalidOperationException("The smoke test changed the real Otter settings");
         Directory.Delete(scratch, true);
-        Console.WriteLine("WPF Sidecar page resources, strings, layout and mode switching passed.");
+        Console.WriteLine("WPF Sidecar page resources, strings, layout, mode and language switching passed.");
+    }
+
+    /// <summary>Every language defines the same text, and choosing one changes both open windows at once.</summary>
+    private static void CheckLanguages(SidecarView page, SettingsWindow settings, string saved)
+    {
+        static string[] Keys(string language) =>
+            Strings.Load(language).Keys.Cast<string>().OrderBy(key => key, StringComparer.Ordinal).ToArray();
+        var english = Keys("en");
+        var box = (ComboBox)settings.FindName("LanguageComboBox");
+        if (box.Items.Count != Languages.All.Count + 1 || box.SelectedIndex != 0)
+            throw new InvalidOperationException("The language list doesn't start at the system default");
+        var system = Strings.CurrentLanguage;
+        for (var index = 1; index <= Languages.All.Count; index++)
+        {
+            var (code, name) = Languages.All[index - 1];
+            if (!Keys(code).SequenceEqual(english))
+                throw new InvalidOperationException($"{code} and English strings define different keys");
+            box.SelectedIndex = index;
+            var expected = Strings.Load(code);
+            void Shows(object? actual, string key)
+            {
+                if (actual as string != (string)expected[key])
+                    throw new InvalidOperationException($"{code}: {key} shows \"{actual}\"");
+            }
+            if (Strings.CurrentLanguage != code || box.SelectionBoxItem as string != name)
+                throw new InvalidOperationException($"Choosing {code} didn't select it");
+            Shows(((Button)page.FindName("Resume")).Content, "Str.Resume");
+            Shows(settings.Title, "Str.Settings");
+            Shows(((SettingRow)settings.FindName("MethodRow")).Note, "Str.TurnOnDebugging");
+            Shows(((ComboBox)settings.FindName("Fps")).SelectionBoxItem, "Str.FollowTablet");
+            if (!File.ReadAllText(saved).Contains($"\"language\":\"{code}\""))
+                throw new InvalidOperationException($"{code} was not saved");
+        }
+        if (Application.Current.Resources.MergedDictionaries.Count != 1)
+            throw new InvalidOperationException("Old languages stay in the application's resources");
+        box.SelectedIndex = 0;
+        if (Strings.CurrentLanguage != system || !File.ReadAllText(saved).Contains("\"language\":\"\""))
+            throw new InvalidOperationException("The system default doesn't restore the Windows language");
     }
 }

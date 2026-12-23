@@ -78,6 +78,7 @@ public struct SidecarSettings: View {
             actions: SettingsView.Actions(
                 refreshPermission: controller.refreshPermission,
                 restart: controller.restartSession,
+                setLanguage: controller.changeLanguage,
                 setTransport: controller.changeTransport,
                 setSharing: controller.setWifiSharing,
                 setAutoPairUSB: controller.setAutoPairUSB,

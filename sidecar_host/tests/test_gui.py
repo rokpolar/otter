@@ -141,6 +141,7 @@ class GtkTests(unittest.TestCase):
             self.assertEqual(page.session.options.position, "left")
             settings = page.open_settings()
             self.assertEqual(len(settings.resolution.values), 6)
+            self._pick_language(settings)
             settings.close()
             self.assertIsNone(page.settings)
             for wifi in (WIFI, WIFI | {"invitation": "otter-pair:x", "pin_code": "482917"}):
@@ -157,6 +158,20 @@ class GtkTests(unittest.TestCase):
             page.controller.thread.join(timeout=2)
             window.destroy()
         self.assertFalse(page.controller.thread.is_alive())
+
+    def _pick_language(self, settings):
+        from otter_sidecar.i18n import current_language, detect_language, set_language
+
+        self.addCleanup(set_language, detect_language())
+        self.assertEqual(len(settings.language.values), 11)
+        self.assertFalse(settings.language_row.note.get_visible())
+        other = "ja" if current_language() != "ja" else "ko"
+        settings.language.set_selected(settings.language.values.index(other))
+        self.assertEqual(settings.session.store.load_language(), other)
+        self.assertTrue(settings.language_row.note.get_visible())
+        settings.language.set_selected(0)
+        self.assertEqual(settings.session.store.load_language(), "")
+        self.assertFalse(settings.language_row.note.get_visible())
 
     def _camera_states(self, page):
         from otter.camera import CameraSetup, Setup

@@ -59,13 +59,16 @@
                 </Border>
             </views:SettingRow>
             <views:SettingRow Label="{DynamicResource Str.Priority}">
-                <Border Style="{StaticResource ChoiceFrame}">
-                    <StackPanel Orientation="Horizontal" AutomationProperties.Name="{DynamicResource Str.Priority}">
-                        <RadioButton x:Name="PriorityPen" Tag="8" Content="{DynamicResource Str.PriorityPen}" Checked="PriorityChosen"/>
-                        <RadioButton x:Name="PriorityBalance" Tag="18" Content="{DynamicResource Str.PriorityBalance}" Checked="PriorityChosen"/>
-                        <RadioButton x:Name="PrioritySharp" Tag="30" Content="{DynamicResource Str.PrioritySharp}" Checked="PriorityChosen"/>
-                    </StackPanel>
-                </Border>
+                <!-- Shrinks the three choices in languages where they would push the label out. -->
+                <Viewbox StretchDirection="DownOnly" MaxWidth="440">
+                    <Border Style="{StaticResource ChoiceFrame}">
+                        <StackPanel Orientation="Horizontal" AutomationProperties.Name="{DynamicResource Str.Priority}">
+                            <RadioButton x:Name="PriorityPen" Tag="8" Content="{DynamicResource Str.PriorityPen}" Checked="PriorityChosen"/>
+                            <RadioButton x:Name="PriorityBalance" Tag="18" Content="{DynamicResource Str.PriorityBalance}" Checked="PriorityChosen"/>
+                            <RadioButton x:Name="PrioritySharp" Tag="30" Content="{DynamicResource Str.PrioritySharp}" Checked="PriorityChosen"/>
+                        </StackPanel>
+                    </Border>
+                </Viewbox>
             </views:SettingRow>
         </StackPanel>
     </StackPanel>

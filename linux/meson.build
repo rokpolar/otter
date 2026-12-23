@@ -81,6 +81,21 @@ python.install_sources(
 )
 python.install_sources(
   [
+    '../sidecar_host/otter_sidecar/locales/de.json',
+    '../sidecar_host/otter_sidecar/locales/es.json',
+    '../sidecar_host/otter_sidecar/locales/fr.json',
+    '../sidecar_host/otter_sidecar/locales/ja.json',
+    '../sidecar_host/otter_sidecar/locales/ko.json',
+    '../sidecar_host/otter_sidecar/locales/pt-BR.json',
+    '../sidecar_host/otter_sidecar/locales/ru.json',
+    '../sidecar_host/otter_sidecar/locales/zh-Hans.json',
+    '../sidecar_host/otter_sidecar/locales/zh-Hant.json',
+  ],
+  pure: true,
+  subdir: 'otter_sidecar/locales',
+)
+python.install_sources(
+  [
     '../sidecar_host/otter_sidecar/domain/__init__.py',
     '../sidecar_host/otter_sidecar/domain/errors.py',
     '../sidecar_host/otter_sidecar/domain/model.py',

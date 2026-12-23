@@ -22,6 +22,7 @@ import com.rokpolar.otter.sidecar.MainActivity
 import com.rokpolar.otter.sidecar.R
 import com.rokpolar.otter.sidecar.diagnostics.Diagnostics
 import com.rokpolar.otter.sidecar.diagnostics.DiagnosticsReport
+import com.rokpolar.otter.sidecar.settings.AppLanguage
 import com.rokpolar.otter.sidecar.settings.AppSettings
 import com.rokpolar.otter.sidecar.settings.ResolutionPreset
 import com.rokpolar.otter.sidecar.settings.TouchMode
@@ -47,6 +48,7 @@ class SettingsActivity : AppCompatActivity() {
         val groups = findViewById<LinearLayout>(R.id.groups)
         groups.layoutParams =
             groups.layoutParams.also { it.width = dp(minOf(720, resources.configuration.screenWidthDp)) }
+        groups.addView(languageGroup())
         saved = column()
         groups.addView(saved)
         groups.addView(pictureGroup(wifi = false))
@@ -64,6 +66,28 @@ class SettingsActivity : AppCompatActivity() {
     override fun onDestroy() {
         scanner?.cancel()
         super.onDestroy()
+    }
+
+    /** First and without a heading, so it can be found in a language one can't read. */
+    private fun languageGroup(): LinearLayout {
+        val group = column()
+        val options = AppLanguage.options(getString(R.string.language_system))
+        val names = options.map { it.second }.toTypedArray()
+        val current = options.indexOfFirst { it.first == AppLanguage.current() }
+        val language = button(R.string.language) {}
+        language.text = names[current]
+        language.setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle(R.string.language)
+                .setSingleChoiceItems(names, current) { dialog, index ->
+                    dialog.dismiss()
+                    if (index != current) AppLanguage.use(options[index].first)
+                }
+                .setNegativeButton(R.string.cancel, null)
+                .show()
+        }
+        row(group, getString(R.string.language), language)
+        return group
     }
 
     // ---- Saved computers ----

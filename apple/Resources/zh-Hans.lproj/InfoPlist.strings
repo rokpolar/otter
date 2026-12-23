@@ -1,0 +1,2 @@
+"NSScreenCaptureUsageDescription" = "Otter 会共享您的屏幕，以将平板电脑用作副屏。";
+"NSLocalNetworkUsageDescription" = "Otter 会在局域网内监听并广播此 Mac，以便已配对的 Android 平板电脑通过 Wi-Fi 连接。";

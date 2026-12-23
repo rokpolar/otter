@@ -79,6 +79,8 @@ struct OtterChoice<Value: Hashable>: View {
     let label: String
     let options: [(value: Value, title: String)]
     @Binding var selection: Value
+    /// For a row that long translations would overflow.
+    var isCompact = false
 
     var body: some View {
         HStack(spacing: 0) {
@@ -88,9 +90,9 @@ struct OtterChoice<Value: Hashable>: View {
                     if !chosen { selection = option.value }
                 } label: {
                     Text(option.title)
-                        .font(.system(size: 14, weight: .semibold))
+                        .font(.system(size: isCompact ? 13 : 14, weight: .semibold))
                         .foregroundStyle(chosen ? OtterTheme.ink : OtterTheme.inkMuted)
-                        .padding(.horizontal, 16)
+                        .padding(.horizontal, isCompact ? 8 : 16)
                         .frame(minHeight: 32)
                         .background(
                             chosen ? OtterTheme.ground : .clear,

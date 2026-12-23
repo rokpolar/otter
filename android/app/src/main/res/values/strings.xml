@@ -144,6 +144,8 @@
     <string name="section_input">Input</string>
     <string name="touch">Touch and pen</string>
     <string name="ink_preview">Draw pen strokes right away</string>
+    <string name="language">Language</string>
+    <string name="language_system">System default</string>
     <string name="section_help">Help</string>
     <string name="last_connection">Last connection</string>
     <string name="last_host" translatable="false">%1$s, %2$s, %3$s</string>

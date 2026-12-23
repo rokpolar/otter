@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using Otter.Sidecar.Localization;
 using Otter.Sidecar.Models;
 
 namespace Otter.Sidecar.Services;
@@ -24,7 +25,10 @@ internal sealed class SidecarSettingsStore
         {
             var path = File.Exists(_path) ? _path : _legacyPath;
             if (File.Exists(path))
-                return JsonSerializer.Deserialize<SidecarOptions>(File.ReadAllText(path)) ?? new();
+            {
+                var options = JsonSerializer.Deserialize<SidecarOptions>(File.ReadAllText(path)) ?? new();
+                return options with { Language = string.IsNullOrWhiteSpace(options.Language) ? "" : Languages.Normalize(options.Language) };
+            }
         }
         catch (Exception error) when (error is IOException or JsonException or UnauthorizedAccessException) { }
         return new();

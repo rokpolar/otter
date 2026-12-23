@@ -349,6 +349,12 @@ final class WifiService: ObservableObject {
         usbPairing = pairing
     }
 
+    /// Translates the problems kept as text after a language change.
+    func retranslate(_ translate: (String) -> String) {
+        problem = problem.map(translate)
+        if case .failed(let reason) = usbPairing?.phase { usbPairing?.phase = .failed(translate(reason)) }
+    }
+
     private func startTicker() {
         ticker?.invalidate()
         ticker = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.refresh() }

@@ -9,6 +9,8 @@ struct DeskView: View {
     let step: HostStatus.Step
     let mode: DisplayMode
     let link: TransportMode?
+    /// Redraws the picture's words when the language changes.
+    let language: AppLanguage
     let onDrop: (DeskLayout.Drop) -> Void
 
     @State private var drag: CGSize = .zero

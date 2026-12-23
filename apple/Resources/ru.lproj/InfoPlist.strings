@@ -1,0 +1,2 @@
+"NSScreenCaptureUsageDescription" = "Otter передаёт экран, чтобы использовать планшет как второй монитор.";
+"NSLocalNetworkUsageDescription" = "Otter прослушивает локальную сеть, чтобы сопряжённые планшеты Android могли находить этот Mac и подключаться по Wi-Fi.";

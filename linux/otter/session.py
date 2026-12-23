@@ -1,9 +1,11 @@
 """The settings and the connection that the main window and the settings window share."""
 
+import os
 import threading
 from dataclasses import replace
 
 from gi.repository import GLib
+from otter_sidecar import i18n
 from otter_sidecar.application.controller import HostController
 from otter_sidecar.domain.model import Options, TransportConfig
 
@@ -18,6 +20,10 @@ class HostSession:
     def __init__(self):
         self.store = SidecarSettingsStore()
         self.options = self.store.load() or Options()
+        self.language = self.store.load_language()  # "" follows the system.
+        if self.language:
+            self._apply_language()
+        self._shown_language = i18n.current_language()
         self.memory = ConnectionMemory()
         self.wifi: dict = {}
         self.camera: dict = {}  # The tablet camera in this connection; empty when not offered.
@@ -72,16 +78,34 @@ class HostSession:
         if self._closed or options == self.options:
             return
         self.options = options
-        try:
-            self.store.save(options)
-            self.save_failed = False
-        except OSError:
-            self.save_failed = True
+        self._save()
         if self.active:
             self.memory.restart()
             self._after("restart", 350, self._restart)
             self._after("limit", 8000, self._restart_took_too_long)
         self._notify()
+
+    def _save(self) -> None:
+        try:
+            self.store.save(self.options, self.language)
+            self.save_failed = False
+        except OSError:
+            self.save_failed = True
+
+    def set_language(self, language: str) -> None:
+        """Saves the app language. The windows already open keep theirs until Otter restarts."""
+        self.language = language
+        self._save()
+        self._apply_language()
+        self._notify()
+
+    def _apply_language(self) -> None:
+        if not os.environ.get("OTTER_LANG"):
+            i18n.set_language(self.language or i18n.detect_language())
+
+    @property
+    def restart_for_language(self) -> bool:
+        return i18n.current_language() != self._shown_language
 
     def set_transport(self, kind: str) -> None:
         """Wi-Fi as the connection method needs this PC to accept Wi-Fi connections."""

@@ -102,6 +102,15 @@ internal static class Program
                 }
                 Select("Resolution", 4); Select("Fps", 2); Select("Bitrate", 1); Choose("ModeMirror");
             });
+            Test("language-switches-live", () =>
+            {
+                Select("LanguageComboBox", 7);
+                Wait(() => Find("SettingsButton").Current.Name, name => name == "R\u00E9glages");
+                Require(CopyReport().Contains("Language: fr"), "Language did not switch");
+                Require(JsonDocument.Parse(File.ReadAllText(SettingsFile)).RootElement.GetProperty("language").GetString() == "fr", "Language was not saved");
+                Select("LanguageComboBox", 0);
+                Wait(CopyReport, text => text.Contains("Language: " + Language));
+            });
             Close();
             Start();
             Test("settings-restored-after-full-restart", () =>

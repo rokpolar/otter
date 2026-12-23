@@ -1,0 +1,2 @@
+"NSScreenCaptureUsageDescription" = "タブレットをサブディスプレイとして使用するために画面を共有します。";
+"NSLocalNetworkUsageDescription" = "ペアリング済みの Android タブレットがこの Mac を見つけて Wi-Fi 接続できるよう、ローカルネットワークで待機します。";

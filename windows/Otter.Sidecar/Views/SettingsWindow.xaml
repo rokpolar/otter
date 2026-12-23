@@ -68,6 +68,12 @@
                 <views:SettingRow Label="{DynamicResource Str.UsePointer}" HasLine="False">
                     <CheckBox x:Name="InputEnabled" Style="{StaticResource Switch}" Checked="InputChanged" Unchecked="InputChanged" ToolTip="{DynamicResource Str.PointerNote}" AutomationProperties.Name="{DynamicResource Str.UsePointer}"/>
                 </views:SettingRow>
+                <views:SettingRow Label="{DynamicResource Str.Language}">
+                    <!-- The code adds the languages, each by its own name. -->
+                    <ComboBox x:Name="LanguageComboBox" SelectionChanged="LanguageChanged" AutomationProperties.AutomationId="LanguageComboBox" AutomationProperties.Name="{DynamicResource Str.Language}">
+                        <ComboBoxItem Tag="" Content="{DynamicResource Str.SystemDefault}"/>
+                    </ComboBox>
+                </views:SettingRow>
                 <views:SettingRow Label="{DynamicResource Str.SetupGuide}">
                     <Button Content="{DynamicResource Str.Open}" Click="OpenGuide" AutomationProperties.Name="{DynamicResource Str.SetupGuide}"/>
                 </views:SettingRow>

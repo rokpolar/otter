@@ -30,6 +30,7 @@ struct ConnectionMemory: Equatable {
         self = Self(isRestarting: state == .connected || state == .streaming)
     }
 
+    mutating func translateProblem(_ translate: (String) -> String) { problem = problem.map(translate) }
     mutating func forgetLost() { lostLink = nil }
     mutating func restartTookTooLong() { isRestarting = false }
     mutating func reset() { self = Self() }
