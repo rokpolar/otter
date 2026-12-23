@@ -136,6 +136,7 @@ class GtkTests(unittest.TestCase):
                 context.iteration(False)
             page.mode.buttons["mirror"].set_active(True)
             self.assertEqual(page.session.options.mode, "mirror")
+            self._priorities(page)
             page.desk.arrange("extend", "left")
             self.assertTrue(page.mode.buttons["extend"].get_active())
             self.assertEqual(page.session.options.position, "left")
@@ -172,6 +173,18 @@ class GtkTests(unittest.TestCase):
         settings.language.set_selected(0)
         self.assertEqual(settings.session.store.load_language(), "")
         self.assertFalse(settings.language_row.note.get_visible())
+
+    def _priorities(self, page):
+        buttons = page.priority.buttons
+        for bitrate, widget in buttons.items():
+            page.lower.emit("clicked")
+            options = page.session.options
+            self.assertEqual((options.bitrate, options.fps), (4, 30))
+            self.assertFalse(any(button.get_active() for button in buttons.values()))
+            widget.emit("clicked")
+            options = page.session.options
+            self.assertEqual((options.bitrate, options.fps), (bitrate, 0))
+            self.assertTrue(widget.get_active())
 
     def _camera_states(self, page):
         from otter.camera import CameraSetup, Setup

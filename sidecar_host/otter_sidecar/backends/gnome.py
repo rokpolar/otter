@@ -1,6 +1,7 @@
 """GNOME Wayland screen-sharing session, virtual monitor arrangement, and pointer input."""
 
 import logging
+import math
 import threading
 import time
 from collections.abc import Iterator
@@ -69,7 +70,7 @@ class GnomeBackend(PointerBackend):
             session_props = self._open_remote_desktop_if_enabled()
             self._open_screencast_stream(primary_connector, session_props)
             return self.video
-        except (InterruptedError, TimeoutError):
+        except (InterruptedError, TimeoutError, SetupRequired):
             raise
         except Exception as error:
             raise SetupRequired(
@@ -81,6 +82,10 @@ class GnomeBackend(PointerBackend):
 
     def _prepare_primary_display(self) -> str:
         assert self.initial_state is not None
+        if not self.initial_state[2]:
+            raise RuntimeError("No active display.")
+        if self.options.mode == "extend":
+            self._require_single_monitor(self.initial_state[2])
         primary = next((m for m in self.initial_state[2] if m[4]), self.initial_state[2][0])
         connector = primary[5][0][0]
         monitor = next(m for m in self.initial_state[1] if m[0][0] == connector)
@@ -88,6 +93,16 @@ class GnomeBackend(PointerBackend):
         if self.options.mode == "mirror":
             self.video = self.video.fit(*oriented(current_mode[1], current_mode[2], primary[3]))
         return connector
+
+    @staticmethod
+    def _require_single_monitor(logical_monitors) -> None:
+        """Complex multi-monitor topologies are left for system settings."""
+        if len(logical_monitors) != 1 or len(logical_monitors[0][5]) != 1:
+            raise SetupRequired(
+                _(
+                    "Arrange multiple monitors in the system display settings, then share with Mirror."
+                )
+            )
 
     def _open_remote_desktop_if_enabled(self) -> dict:
         assert self.bus is not None
@@ -275,6 +290,19 @@ class GnomeBackend(PointerBackend):
                 pass
             self.cursor_session = None
 
+    def _original_primary(self, state, current):
+        """The monitor's row from before the virtual one appeared, which can make Mutter reset it.
+        `current` when its mode or scale is no longer on offer."""
+        for row in self._layout(self.initial_state):
+            connector, mode_id = row[5][0][:2]
+            if connector != current[5][0][0]:
+                continue
+            monitor = next(m for m in state[1] if m[0][0] == connector)
+            mode = next((m for m in monitor[1] if m[0] == mode_id), None)
+            if mode and any(math.isclose(row[2], scale, abs_tol=1e-3) for scale in mode[5]):
+                return row
+        return current
+
     def _arrange_virtual_monitor(self) -> None:
         state = self._state()
         new_connectors = {m[0][0] for m in state[1]} - self.initial_connectors
@@ -287,28 +315,21 @@ class GnomeBackend(PointerBackend):
             for index, row in enumerate(layout)
             if any(spec[0] == self.connector for spec in row[5])
         )
-        original = list(layout)
         others = [row for index, row in enumerate(layout) if index != target]
-        # Complex multi-monitor topologies are left for system settings.
-        if len(others) != 1 or len(others[0][5]) != 1:
-            raise SetupRequired(
-                _(
-                    "Arrange multiple monitors in the system display settings, then share with Mirror."
-                )
-            )
-        primary = others[0]
+        self._require_single_monitor(others)
+        primary = self._original_primary(state, others[0])
+        layout[1 - target] = primary
         monitor = next(m for m in state[1] if m[0][0] == primary[5][0][0])
         mode = next(m for m in monitor[1] if m[0] == primary[5][0][1])
         width, height = oriented(mode[1], mode[2], primary[3])
         if state[3].get("layout-mode", 1) == 1:
             width, height = round(width / primary[2]), round(height / primary[2])
-        placement = adjacent(
-            Rect(primary[0], primary[1], width, height),
-            self.video.width,
-            self.video.height,
-            self.options.position,
-        )
+        screen = Rect(primary[0], primary[1], width, height)
+        placement = adjacent(screen, self.video.width, self.video.height, self.options.position)
         row = layout[target]
+        # Mutter puts a new monitor on the right, and refuses a layout with a gap or an overlap.
+        original = list(layout)
+        original[target] = (screen.x + screen.width, screen.y, *row[2:])
         layout[target] = (placement.x, placement.y, 1.0, 0, False, row[5])
         min_x, min_y = min(r[0] for r in layout), min(r[1] for r in layout)
         normalized = [(x - min_x, y - min_y, s, t, p, specs) for x, y, s, t, p, specs in layout]

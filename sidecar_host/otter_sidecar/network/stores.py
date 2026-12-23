@@ -61,7 +61,23 @@ class SecretVault:
         )
         self.attrs = {"account": "host-v1"}
 
+    def _unlock(self):
+        """A lookup in a locked keyring reads as "no entry", so settle the lock first."""
+        secret = self.api
+        service = secret.Service.get_sync(secret.ServiceFlags.OPEN_SESSION, None)
+        collection = secret.Collection.for_alias_sync(
+            service, secret.COLLECTION_DEFAULT, secret.CollectionFlags.NONE, None
+        )
+        if not collection:
+            raise OSError("Secret Service unavailable")
+        if collection.get_locked():
+            # Dismissing the prompt is not an error: it just unlocks nothing.
+            count, _unlocked = service.unlock_sync([collection], None)
+            if not count:
+                raise OSError("Keyring locked")
+
     def load(self):
+        self._unlock()
         value = self.api.password_lookup_sync(self.schema, self.attrs, None)
         return json.loads(value) if value else {}
 
@@ -130,6 +146,7 @@ def platform_store():
     try:
         store = PeerStore(SecretVault())
         if not store.data:
+            # The keyring is unlocked and has no entry: find out now whether it takes one.
             store.vault.save({"peers": {}})
         return store
     except Exception:

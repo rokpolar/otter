@@ -1,6 +1,7 @@
 {
   "1920 long side": "長辺 1920",
   "2560 long side": "長辺 2560",
+  "ADB did not respond in time. Reconnect the cable or restart ADB.": "ADB が時間内に応答しませんでした。ケーブルを接続し直すか、ADB を再起動してください。",
   "Accept Wi-Fi connections": "Wi-Fi 接続を受け入れる",
   "Adds a virtual camera to this PC. Ubuntu asks for an administrator password.": "この PC に仮想カメラを追加します。Ubuntu が管理者パスワードを求めます。",
   "Allow": "許可",
@@ -155,6 +156,7 @@
   "The tablet is below the PC": "タブレットは PC の下にあります",
   "The tablet is to the left of the PC": "タブレットは PC の左にあります",
   "The tablet is to the right of the PC": "タブレットは PC の右にあります",
+  "The tablet isn't responding over USB yet. Unlock it or reconnect the cable.": "タブレットがまだ USB で応答していません。ロックを解除するか、ケーブルを接続し直してください。",
   "The tablet microphone stopped. Another app on the tablet took it.": "タブレットのマイクが停止しました。別のアプリが使用しています。",
   "The tablet microphone stopped. {detail}": "タブレットのマイクが停止しました。{detail}",
   "The tablet mirrors this PC": "タブレットはこの PC をミラーリングしています",
@@ -180,6 +182,7 @@
   "USB cable": "USB ケーブル",
   "USB cable (debugging)": "USB ケーブル（デバッグ）",
   "USB pairing timed out. Reconnect the cable and try again.": "USB ペアリングがタイムアウトしました。ケーブルを繋ぎ直して再試行してください。",
+  "Ubuntu blocked USB access to the tablet. Install android-sdk-platform-tools-common, then reconnect the cable.": "Ubuntu がタブレットへの USB アクセスをブロックしました。android-sdk-platform-tools-common をインストールしてからケーブルを接続し直してください。",
   "Ubuntu display settings": "Ubuntu ディスプレイ設定",
   "Ubuntu refused the v4l2loopback module. Use the signed module from Ubuntu instead of a DKMS build. See the Ubuntu setup guide.": "Ubuntu が v4l2loopback モジュールを拒否しました。DKMS ビルドではなく Ubuntu の署名済みモジュールを使用してください。Ubuntu セットアップガイドを確認してください。",
   "Unlock the tablet and allow USB debugging.": "タブレットのロックを解除し、USB デバッグを許可してください。",

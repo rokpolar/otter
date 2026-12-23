@@ -65,8 +65,10 @@ class WifiService:
                     if self.enabled and time.monotonic() >= refresh:
                         refresh = time.monotonic() + 5
                         current = self._inventory()
-                        if self.nics != current or not self.listener:
+                        if not self.listener or self._served(self.nics) != self._served(current):
                             self._bind(current)
+                        else:
+                            self.nics = current
                 except Exception:
                     self.problem = _(
                         "Wi-Fi setup failed. Check the selected network, credential store and firewall."
@@ -93,12 +95,13 @@ class WifiService:
             self._unbind()
             raise
 
+    def _served(self, nics):
+        return [n for n in nics if (n.name == self.selected if self.selected else not n.excluded)]
+
     def _bind(self, current):
         self._unbind()
         self.nics = current
-        served = [
-            n for n in current if (n.name == self.selected if self.selected else not n.excluded)
-        ]
+        served = self._served(current)
         self.problem = ""
         if not served:
             self.problem = _(

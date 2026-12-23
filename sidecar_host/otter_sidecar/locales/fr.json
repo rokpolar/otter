@@ -1,6 +1,7 @@
 {
   "1920 long side": "1920 grand côté",
   "2560 long side": "2560 grand côté",
+  "ADB did not respond in time. Reconnect the cable or restart ADB.": "ADB n'a pas répondu à temps. Rebranchez le câble ou redémarrez ADB.",
   "Accept Wi-Fi connections": "Accepter les connexions Wi-Fi",
   "Adds a virtual camera to this PC. Ubuntu asks for an administrator password.": "Ajoute une caméra virtuelle à ce PC. Ubuntu demandera un mot de passe administrateur.",
   "Allow": "Autoriser",
@@ -155,6 +156,7 @@
   "The tablet is below the PC": "La tablette est en dessous du PC",
   "The tablet is to the left of the PC": "La tablette est à gauche du PC",
   "The tablet is to the right of the PC": "La tablette est à droite du PC",
+  "The tablet isn't responding over USB yet. Unlock it or reconnect the cable.": "La tablette ne répond pas encore par USB. Déverrouillez-la ou rebranchez le câble.",
   "The tablet microphone stopped. Another app on the tablet took it.": "Le microphone de la tablette s'est arrêté. Une autre application sur la tablette l'utilise.",
   "The tablet microphone stopped. {detail}": "Le microphone de la tablette s'est arrêté. {detail}",
   "The tablet mirrors this PC": "La tablette recopie ce PC",
@@ -180,6 +182,7 @@
   "USB cable": "Câble USB",
   "USB cable (debugging)": "Câble USB (débogage)",
   "USB pairing timed out. Reconnect the cable and try again.": "Délai d'appairage USB dépassé. Rebranchez le câble et réessayez.",
+  "Ubuntu blocked USB access to the tablet. Install android-sdk-platform-tools-common, then reconnect the cable.": "Ubuntu a bloqué l'accès USB à la tablette. Installez android-sdk-platform-tools-common, puis rebranchez le câble.",
   "Ubuntu display settings": "Réglages d'affichage Ubuntu",
   "Ubuntu refused the v4l2loopback module. Use the signed module from Ubuntu instead of a DKMS build. See the Ubuntu setup guide.": "Ubuntu a refusé le module v4l2loopback. Utilisez le module signé d'Ubuntu au lieu d'une compilation DKMS. Consultez le guide de configuration Ubuntu.",
   "Unlock the tablet and allow USB debugging.": "Déverrouillez la tablette et autorisez le débogage USB.",

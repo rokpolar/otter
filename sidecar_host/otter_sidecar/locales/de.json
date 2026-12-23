@@ -1,6 +1,7 @@
 {
   "1920 long side": "1920 lange Seite",
   "2560 long side": "2560 lange Seite",
+  "ADB did not respond in time. Reconnect the cable or restart ADB.": "ADB hat nicht rechtzeitig geantwortet. Verbinden Sie das Kabel erneut oder starten Sie ADB neu.",
   "Accept Wi-Fi connections": "WLAN-Verbindungen akzeptieren",
   "Adds a virtual camera to this PC. Ubuntu asks for an administrator password.": "Fügt diesem PC eine virtuelle Kamera hinzu. Ubuntu fragt nach dem Administratorpasswort.",
   "Allow": "Erlauben",
@@ -155,6 +156,7 @@
   "The tablet is below the PC": "Das Tablet ist unter dem PC",
   "The tablet is to the left of the PC": "Das Tablet ist links vom PC",
   "The tablet is to the right of the PC": "Das Tablet ist rechts vom PC",
+  "The tablet isn't responding over USB yet. Unlock it or reconnect the cable.": "Das Tablet antwortet noch nicht über USB. Entsperren Sie es oder verbinden Sie das Kabel erneut.",
   "The tablet microphone stopped. Another app on the tablet took it.": "Das Tablet-Mikrofon wurde gestoppt. Eine andere App auf dem Tablet nutzt es.",
   "The tablet microphone stopped. {detail}": "Das Tablet-Mikrofon wurde gestoppt. {detail}",
   "The tablet mirrors this PC": "Das Tablet spiegelt diesen PC",
@@ -180,6 +182,7 @@
   "USB cable": "USB-Kabel",
   "USB cable (debugging)": "USB-Kabel (Debugging)",
   "USB pairing timed out. Reconnect the cable and try again.": "Zeitüberschreitung bei der USB-Kopplung. Stecke das Kabel neu ein und versuche es erneut.",
+  "Ubuntu blocked USB access to the tablet. Install android-sdk-platform-tools-common, then reconnect the cable.": "Ubuntu hat den USB-Zugriff auf das Tablet blockiert. Installieren Sie android-sdk-platform-tools-common und verbinden Sie das Kabel erneut.",
   "Ubuntu display settings": "Ubuntu-Anzeigeeinstellungen",
   "Ubuntu refused the v4l2loopback module. Use the signed module from Ubuntu instead of a DKMS build. See the Ubuntu setup guide.": "Ubuntu hat das Modul v4l2loopback abgelehnt. Verwende das signierte Modul von Ubuntu statt eines DKMS-Builds. Sieh in die Ubuntu-Einrichtungsanleitung.",
   "Unlock the tablet and allow USB debugging.": "Entsperre das Tablet und erlaube USB-Debugging.",

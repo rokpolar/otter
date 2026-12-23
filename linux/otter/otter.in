@@ -1,2 +1,2 @@
 #!/bin/sh
-exec @PYTHON@ -m otter "$@"
+PYTHONSAFEPATH=1 exec @PYTHON@ -m otter "$@"

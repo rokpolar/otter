@@ -14,6 +14,7 @@ from .settings import SidecarSettingsStore
 from .status import ConnectionMemory, HostStatus, host_status, priority
 
 STARTING = {"state": "preparing", "detail": "", "starting": True}
+LOWER_QUALITY = {"bitrate": 4, "fps": 30}
 
 
 class HostSession:
@@ -37,6 +38,8 @@ class HostSession:
         self._video: dict | None = None
         self._code_wanted = False
         self._sharing_requested = False
+        self._return_to_usb = False  # Only the open code moved the connection to Wi-Fi.
+        self._running = self.options.transport.kind  # The connection method the host last got.
         self._timers = {"restart": 0, "limit": 0}
         self._closed = False
         self.controller = HostController(lambda event: GLib.idle_add(self._apply, event))
@@ -48,7 +51,10 @@ class HostSession:
         )
 
     @property
-    def priority(self) -> int:
+    def priority(self) -> int | None:
+        """None at the 4 Mbps of "Lower quality", so that all three priorities can be picked."""
+        if self.options.bitrate == LOWER_QUALITY["bitrate"]:
+            return None
         return priority(self.options.bitrate, self._video["bitrate"] if self._video else 0)
 
     @property
@@ -80,9 +86,8 @@ class HostSession:
         self.options = options
         self._save()
         if self.active:
-            self.memory.restart()
+            self._expect_restart()
             self._after("restart", 350, self._restart)
-            self._after("limit", 8000, self._restart_took_too_long)
         self._notify()
 
     def _save(self) -> None:
@@ -107,8 +112,17 @@ class HostSession:
     def restart_for_language(self) -> bool:
         return i18n.current_language() != self._shown_language
 
+    def lower_quality(self) -> None:
+        self.update(**LOWER_QUALITY)
+
+    def prioritize(self, bitrate: int) -> None:
+        """Picking a priority also undoes the frame rate of "Lower quality"."""
+        lowered = LOWER_QUALITY.items() <= vars(self.options).items()
+        self.update(bitrate=bitrate, **({"fps": 0} if lowered else {}))
+
     def set_transport(self, kind: str) -> None:
         """Wi-Fi as the connection method needs this PC to accept Wi-Fi connections."""
+        self._return_to_usb = False
         if kind == "wifi":
             self._ensure_sharing()
         self.update(transport=TransportConfig(kind))
@@ -124,11 +138,20 @@ class HostSession:
     def create_code(self) -> None:
         """A code is for connecting over Wi-Fi, so it also makes Wi-Fi the connection method."""
         self._code_wanted = True
+        return_to_usb = self._return_to_usb or not self.options.transport.is_wifi
         self.set_transport("wifi")
+        self._return_to_usb = return_to_usb
         if not self.active:
             self.start()
         self._invite_when_ready()
         self._notify()
+
+    def cancel_code(self) -> None:
+        """Goes back to USB when making the code is what left it."""
+        self._code_wanted = False
+        self.send("cancel")
+        if self._return_to_usb:
+            self.set_transport("usb")
 
     def prepare_camera(self, *arguments: str) -> None:
         """Shows Ubuntu's administrator prompt, so only ever call this for a press of a button."""
@@ -160,6 +183,8 @@ class HostSession:
         self._notify()
 
     def decide(self, allow: bool) -> None:
+        if allow:
+            self._return_to_usb = False
         self.send("approve" if allow else "decline", self.wifi.get("approval"))
 
     def send(self, action: str, value=None) -> None:
@@ -177,6 +202,7 @@ class HostSession:
     def _start_host(self) -> None:
         if self.options.transport.is_wifi:
             self._ensure_sharing()
+        self._running = self.options.transport.kind
         self.controller.start(self.options)
 
     def _ensure_sharing(self) -> None:
@@ -187,8 +213,16 @@ class HostSession:
 
     def _restart(self) -> None:
         if self.active:
-            self.memory.restart()
+            self._expect_restart()
             self._start_host()
+
+    def _expect_restart(self) -> None:
+        # A tablet on the old connection method won't come back on the new one.
+        if self.options.transport.kind != self._running:
+            self.memory.reset()
+        else:
+            self.memory.restart()
+        self._after("limit", 8000, self._restart_took_too_long)
 
     def _restart_took_too_long(self) -> None:
         self.memory.restarting = False
@@ -199,6 +233,8 @@ class HostSession:
             return GLib.SOURCE_REMOVE
         if event.get("wifi") is not None:
             self.wifi = event["wifi"]
+            if self.wifi.get("activePeer"):
+                self._return_to_usb = False
             self._invite_when_ready()
         elif event.get("camera") is not None:
             self.camera = event["camera"]

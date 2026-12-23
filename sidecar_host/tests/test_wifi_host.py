@@ -5,10 +5,11 @@ import json
 import secrets
 import shutil
 import socket
+import sys
 import threading
 import time
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 from otter_sidecar.application.streaming import VideoSender
 from otter_sidecar.cli import NdjsonHostBridge
@@ -17,9 +18,9 @@ from otter_sidecar.network import contract as c
 from otter_sidecar.network.adapter import SocketStream, WriteStalled
 from otter_sidecar.network.discovery import Discovery, Interface
 from otter_sidecar.network.identity import HostIdentity
-from otter_sidecar.network.listener import WifiListener
+from otter_sidecar.network.listener import WifiListener, bind_all
 from otter_sidecar.network.service import WifiService
-from otter_sidecar.network.stores import MemoryVault, PeerStore
+from otter_sidecar.network.stores import MemoryVault, PeerStore, SecretVault, platform_store
 from otter_sidecar.network.stream import Health, SerializedOutput, WifiWriter
 from otter_sidecar.protocol.packets import packet, read_exact, read_packet
 from otter_sidecar.transport.wifi import WifiConnection
@@ -249,8 +250,6 @@ class ListenerTests(unittest.TestCase):
         self.assertEqual(self.recv(sock)["code"], "protocol_error")
 
     def test_interface_loss_rebind_and_disable(self):
-        from unittest.mock import patch
-
         nics = [LO]
         service = WifiService(Mock(), lambda: list(nics), self.store)
         service.port = self.host.port
@@ -277,6 +276,47 @@ class ListenerTests(unittest.TestCase):
             finally:
                 service.close(True)
         self.assertFalse(service.worker.is_alive())
+
+    def test_only_a_change_of_the_served_network_rebinds(self):
+        docker = Interface("docker0", "172.17.0.1", 16, excluded=True)
+        veth = Interface("veth0", "169.254.7.1", 16, excluded=True)
+        other = Interface("eth9", "192.168.77.1", 24)
+        # Automatic ignores excluded networks; a chosen network ignores every other one.
+        for selected, unrelated in (("", (docker, veth)), ("lo", (docker, other))):
+            with (
+                self.subTest(selected=selected),
+                patch("otter_sidecar.network.service.Discovery"),
+                patch("otter_sidecar.network.service.time") as clock,
+            ):
+                clock.monotonic.return_value = 0
+                nics = [LO]
+                service = WifiService(Mock(), lambda: list(nics), self.store)
+                service.port, service.selected = 0, selected
+
+                def refresh(*current):
+                    nics[:] = current
+                    clock.monotonic.return_value += 6
+                    wait(lambda: service.nics == list(current))
+
+                try:
+                    service.command("sharing", True)
+                    wait(lambda: service.listener)
+                    listener = service.listener
+                    service.command("invite")
+                    wait(lambda: listener.status()["invitation"])
+                    invitation = listener.status()["invitation"]
+                    for current in ((LO, *unrelated), (LO, unrelated[0]), (LO,)):
+                        refresh(*current)
+                        names = sorted(nic.name for nic in current)
+                        wait(lambda: service.last["interfaces"] == names)
+                        self.assertIs(service.listener, listener)
+                        self.assertFalse(listener.stop.is_set())
+                        self.assertEqual(listener.status()["invitation"], invitation)
+                    refresh(Interface("lo", "127.0.0.2", 8))
+                    wait(lambda: service.listener not in (None, listener))
+                    self.assertTrue(listener.stop.is_set())
+                finally:
+                    service.close(True)
 
     def test_live_video_heartbeat_loss_closes_capture_and_slot(self):
         from otter_sidecar.application.streaming import StreamingSession
@@ -444,7 +484,78 @@ class ListenerTests(unittest.TestCase):
             self.assertNotIn(item, log)
 
 
+def secret_service(locked=False, unlocks=True, entry=None):
+    """libsecret as SecretVault sees it. A dismissed prompt unlocks nothing and raises nothing."""
+    api = Mock()
+    collection = api.Collection.for_alias_sync.return_value
+    collection.get_locked.return_value = locked
+    service = api.Service.get_sync.return_value
+    service.unlock_sync.return_value = (1, [collection]) if unlocks else (0, [])
+    api.password_lookup_sync.return_value = json.dumps(entry) if entry else None
+    return api
+
+
+class SecretVaultTests(unittest.TestCase):
+    ENTRY = {"peers": {"a": {"label": "Tab", "secret": c.b64encode(bytes(32))}}}
+
+    def open(self, api):
+        modules = {"gi": Mock(), "gi.repository": Mock(Secret=api)}
+        with patch.dict(sys.modules, modules), patch.object(sys, "platform", "linux"):
+            return platform_store()
+
+    def test_dismissed_unlock_never_touches_the_keyring(self):
+        api = secret_service(locked=True, unlocks=False)
+        store = self.open(api)
+        self.assertIsInstance(store.vault, MemoryVault)
+        store.put(c.b64encode(bytes(16)), bytes(32), "Tab")
+        api.password_lookup_sync.assert_not_called()
+        api.password_store_sync.assert_not_called()
+
+    def test_saved_entry_loads_without_being_written(self):
+        for locked in (False, True):
+            with self.subTest(locked=locked):
+                api = secret_service(locked=locked, entry=self.ENTRY)
+                store = self.open(api)
+                self.assertIsInstance(store.vault, SecretVault)
+                self.assertEqual(store.peers(), [{"id": "a", "label": "Tab"}])
+                self.assertEqual(
+                    api.Service.get_sync.return_value.unlock_sync.call_count, int(locked)
+                )
+                api.password_store_sync.assert_not_called()
+
+    def test_empty_keyring_must_accept_an_entry(self):
+        api = secret_service()
+        self.assertTrue(self.open(api).vault.persistent)
+        api.password_store_sync.assert_called_once()
+        api.password_store_sync.return_value = False
+        self.assertFalse(self.open(api).vault.persistent)
+
+    def test_missing_service_or_collection_falls_back_to_memory(self):
+        no_collection, no_service = secret_service(), secret_service()
+        no_collection.Collection.for_alias_sync.return_value = None
+        no_service.Service.get_sync.side_effect = RuntimeError("no D-Bus")
+        for api in (no_collection, no_service):
+            self.assertFalse(self.open(api).vault.persistent)
+            api.password_store_sync.assert_not_called()
+
+
 class NetworkTests(unittest.TestCase):
+    @unittest.skipIf(hasattr(socket, "SO_EXCLUSIVEADDRUSE"), "POSIX sockets")
+    def test_port_is_free_again_after_the_host_closes_first(self):
+        sockets, port = bind_all([LO], 0)
+        (server,) = sockets
+        self.assertTrue(server.getsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR))
+        with socket.create_connection((LO.address, port), timeout=3) as tablet:
+            server.setblocking(True)
+            accepted, _address = server.accept()
+            accepted.close()
+            self.assertEqual(tablet.recv(1), b"")
+        server.close()
+        again, rebound = bind_all([LO], port)
+        for sock in again:
+            sock.close()
+        self.assertEqual(rebound, port)
+
     def test_subnets(self):
         self.assertTrue(Interface("eth", "192.168.1.2", 24).allows("192.168.1.3"))
         self.assertFalse(Interface("eth", "192.168.1.2", 24).allows("192.168.2.1"))

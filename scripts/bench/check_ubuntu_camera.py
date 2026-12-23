@@ -62,10 +62,13 @@ def os_name(path="/etc/os-release"):
 
 def environment(Gst, decoder):
     module = ask("modinfo", "-F", "filename", "v4l2loopback")
-    if "/dkms/" in module or "/updates/" in module:
+    signer = ask("modinfo", "-F", "signer", "v4l2loopback")
+    # Ubuntu ships its own signed build under ubuntu/dkms/.
+    local = "/updates/" in module or ("/dkms/" in module and "/ubuntu/dkms/" not in module)
+    if local and "Canonical" not in signer:
         origin = "built on this PC (DKMS): remove it, C0 is about Ubuntu's own module"
     else:
-        origin = ask("modinfo", "-F", "signer", "v4l2loopback") or "no signature found"
+        origin = signer or "no signature found"
     options = Path("/sys/module/v4l2loopback/parameters/exclusive_caps")
     try:
         exclusive = options.read_text().strip()

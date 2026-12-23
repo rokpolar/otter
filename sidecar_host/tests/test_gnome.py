@@ -5,7 +5,9 @@ import unittest
 from unittest.mock import Mock, patch
 
 from otter_sidecar import protocol as p
+from otter_sidecar.domain.errors import SetupRequired
 from otter_sidecar.domain.model import Options, Video
+from otter_sidecar.i18n import _
 
 
 class GnomeInputTests(unittest.TestCase):
@@ -33,6 +35,136 @@ class GnomeInputTests(unittest.TestCase):
         self.assertEqual(motions, [("/stream", 1919, 1079), ("/stream", 1919, 1079)])
         self.assertEqual(notify.call_args.args[3], "NotifyPointerAxis")
         self.assertAlmostEqual(notify.call_args.args[-1][1], -540 * 16384 / 65535)
+
+
+def monitor(connector, modes, current):
+    """A GetCurrentState monitor. `modes`: {id: (width, height, scales)}."""
+    return (
+        (connector, "V", "P", "S"),
+        [
+            (mode, w, h, 60.0, 1.0, scales, {"is-current": True} if mode == current else {})
+            for mode, (w, h, scales) in modes.items()
+        ],
+        {},
+    )
+
+
+def logical(x, y, scale, transform, primary, *connectors):
+    return (x, y, scale, transform, primary, [(name, "V", "P", "S") for name in connectors], {})
+
+
+class GnomeExtendTests(unittest.TestCase):
+    """Mutter's D-Bus answers are scripted; no GNOME needed."""
+
+    MODES = {
+        "4k@60": (3840, 2160, [1.0, 1.5, 2.0]),
+        "4k@120": (3840, 2160, [1.0, 1.5, 2.0]),
+    }
+    VIRTUAL = monitor("Meta-0", {"v": (1280, 800, [1.0])}, "v")
+
+    def backend(self, *states, position="right"):
+        from otter_sidecar.backends.gnome import GnomeBackend
+
+        with patch("otter_sidecar.backends.gnome.GStreamerCapture"):
+            capture = GnomeBackend(
+                Options(mode="extend", position=position),
+                Video(1280, 800, 30, 8),
+                threading.Event(),
+                Mock(),
+            )
+        capture.bus = Mock()
+        answers = iter(states)
+        self.calls = []
+
+        def call(_service, _path, _interface, method, _signature=None, args=()):
+            self.calls.append((method, args))
+            return next(answers) if method == "GetCurrentState" else None
+
+        capture._call = call
+        return capture
+
+    def arrange(self, before, after, position="right"):
+        capture = self.backend(after, position=position)
+        capture.initial_state = before
+        capture.initial_connectors = {"DP-1"}
+        capture._arrange_virtual_monitor()
+        method, args = self.calls[-1]
+        self.assertEqual(method, "ApplyMonitorsConfig")
+        self.assertEqual(args[1], 1)  # Temporary.
+        return capture, args[2]
+
+    def before(self, scale=1.5, transform=1, mode="4k@120"):
+        return (
+            1,
+            [monitor("DP-1", self.MODES, mode)],
+            [logical(0, 0, scale, transform, True, "DP-1")],
+            {"layout-mode": 1},
+        )
+
+    def after(self, modes=None):
+        """Mutter put the monitor back to its default mode, scale 1 and no rotation."""
+        return (
+            2,
+            [monitor("DP-1", modes or self.MODES, "4k@60"), self.VIRTUAL],
+            [
+                logical(0, 0, 1.0, 0, True, "DP-1"),
+                logical(3840, 0, 1.0, 0, False, "Meta-0"),
+            ],
+            {"layout-mode": 1},
+        )
+
+    def test_several_monitors_are_refused_before_anything_is_created(self):
+        monitors = [monitor(name, self.MODES, "4k@60") for name in ("DP-1", "DP-2")]
+        layouts = {
+            "side by side": [
+                logical(0, 0, 1.0, 0, True, "DP-1"),
+                logical(3840, 0, 1.0, 0, False, "DP-2"),
+            ],
+            "cloned": [logical(0, 0, 1.0, 0, True, "DP-1", "DP-2")],
+        }
+        for name, layout in layouts.items():
+            with self.subTest(name):
+                capture = self.backend((1, monitors, layout, {}))
+                with (
+                    patch("otter_sidecar.backends.gnome.SessionBus"),
+                    self.assertRaises(SetupRequired) as raised,
+                ):
+                    capture.prepare()
+                self.assertEqual(
+                    str(raised.exception),
+                    _(
+                        "Arrange multiple monitors in the system display settings, then share with Mirror."
+                    ),
+                )
+                self.assertEqual([method for method, _args in self.calls], ["GetCurrentState"])
+
+    def test_the_monitor_keeps_its_mode_scale_and_rotation(self):
+        # 3840x2160 turned 90 degrees at 150% is 1440x2560.
+        primary = (1.5, 1, True, [("DP-1", "4k@120", {})])
+        virtual = (1.0, 0, False, [("Meta-0", "v", {})])
+        for position, monitor_at, virtual_at in (
+            ("right", (0, 0), (1440, 0)),
+            ("below", (0, 0), (0, 2560)),
+            ("left", (1280, 0), (0, 0)),
+            ("above", (0, 800), (0, 0)),
+        ):
+            with self.subTest(position):
+                capture, applied = self.arrange(self.before(), self.after(), position)
+                self.assertEqual(applied, [(*monitor_at, *primary), (*virtual_at, *virtual)])
+                self.assertEqual(capture.applied, applied)
+                self.assertEqual(capture.restore, [(0, 0, *primary), (1440, 0, *virtual)])
+
+    def test_an_unchanged_monitor_is_restored_to_the_layout_mutter_made(self):
+        capture, _applied = self.arrange(self.before(1.0, 0, "4k@60"), self.after(), "left")
+        self.assertEqual(capture.restore, capture._layout(self.after()))
+
+    def test_a_mode_or_scale_no_longer_offered_is_not_requested(self):
+        gone = {"4k@60": self.MODES["4k@60"]}
+        unscaled = {**gone, "4k@120": (3840, 2160, [1.0])}
+        for modes in (gone, unscaled):
+            _capture, applied = self.arrange(self.before(), self.after(modes))
+            self.assertEqual(applied[0], (0, 0, 1.0, 0, True, [("DP-1", "4k@60", {})]))
+            self.assertEqual(applied[1][:2], (3840, 0))
 
 
 @unittest.skipUnless(
@@ -214,7 +346,6 @@ class GnomeTests(unittest.TestCase):
 
     def test_system_stop_requires_explicit_restart(self):
         from otter_sidecar.backends.gnome import GnomeBackend
-        from otter_sidecar.domain.errors import SetupRequired
 
         capture = GnomeBackend(
             Options(mode="mirror", input_enabled=False),

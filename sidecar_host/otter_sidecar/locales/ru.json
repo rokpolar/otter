@@ -1,6 +1,7 @@
 {
   "1920 long side": "1920 по длинной стороне",
   "2560 long side": "2560 по длинной стороне",
+  "ADB did not respond in time. Reconnect the cable or restart ADB.": "ADB не ответил вовремя. Переподключите кабель или перезапустите ADB.",
   "Accept Wi-Fi connections": "Принимать подключения по Wi-Fi",
   "Adds a virtual camera to this PC. Ubuntu asks for an administrator password.": "Добавляет виртуальную камеру на этот ПК. Ubuntu запросит пароль администратора.",
   "Allow": "Разрешить",
@@ -155,6 +156,7 @@
   "The tablet is below the PC": "Планшет расположен ниже ПК",
   "The tablet is to the left of the PC": "Планшет расположен слева от ПК",
   "The tablet is to the right of the PC": "Планшет расположен справа от ПК",
+  "The tablet isn't responding over USB yet. Unlock it or reconnect the cable.": "Планшет ещё не отвечает по USB. Разблокируйте его или переподключите кабель.",
   "The tablet microphone stopped. Another app on the tablet took it.": "Микрофон планшета остановился. Его заняло другое приложение на планшете.",
   "The tablet microphone stopped. {detail}": "Микрофон планшета остановился. {detail}",
   "The tablet mirrors this PC": "Планшет дублирует этот ПК",
@@ -180,6 +182,7 @@
   "USB cable": "USB-кабель",
   "USB cable (debugging)": "USB-кабель (отладка)",
   "USB pairing timed out. Reconnect the cable and try again.": "Время ожидания сопряжения по USB истекло. Переподключите кабель и повторите попытку.",
+  "Ubuntu blocked USB access to the tablet. Install android-sdk-platform-tools-common, then reconnect the cable.": "Ubuntu заблокировала USB-доступ к планшету. Установите android-sdk-platform-tools-common и переподключите кабель.",
   "Ubuntu display settings": "Параметры экрана Ubuntu",
   "Ubuntu refused the v4l2loopback module. Use the signed module from Ubuntu instead of a DKMS build. See the Ubuntu setup guide.": "Ubuntu отклонила модуль v4l2loopback. Используйте подписанный модуль от Ubuntu вместо сборки DKMS. См. руководство для Ubuntu.",
   "Unlock the tablet and allow USB debugging.": "Разблокируйте планшет и разрешите отладку по USB.",

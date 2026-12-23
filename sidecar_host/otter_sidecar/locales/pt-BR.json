@@ -1,6 +1,7 @@
 {
   "1920 long side": "1920 lado maior",
   "2560 long side": "2560 lado maior",
+  "ADB did not respond in time. Reconnect the cable or restart ADB.": "O ADB não respondeu a tempo. Reconecte o cabo ou reinicie o ADB.",
   "Accept Wi-Fi connections": "Aceitar conexões Wi-Fi",
   "Adds a virtual camera to this PC. Ubuntu asks for an administrator password.": "Adiciona uma câmera virtual a este PC. O Ubuntu solicitará uma senha de administrador.",
   "Allow": "Permitir",
@@ -155,6 +156,7 @@
   "The tablet is below the PC": "O tablet está abaixo do PC",
   "The tablet is to the left of the PC": "O tablet está à esquerda do PC",
   "The tablet is to the right of the PC": "O tablet está à direita do PC",
+  "The tablet isn't responding over USB yet. Unlock it or reconnect the cable.": "O tablet ainda não responde por USB. Desbloqueie-o ou reconecte o cabo.",
   "The tablet microphone stopped. Another app on the tablet took it.": "O microfone do tablet parou. Outro app no tablet assumiu o uso.",
   "The tablet microphone stopped. {detail}": "O microfone do tablet parou. {detail}",
   "The tablet mirrors this PC": "O tablet espelha este PC",
@@ -180,6 +182,7 @@
   "USB cable": "Cabo USB",
   "USB cable (debugging)": "Cabo USB (depuração)",
   "USB pairing timed out. Reconnect the cable and try again.": "Tempo esgotado no pareamento USB. Reconecte o cabo e tente novamente.",
+  "Ubuntu blocked USB access to the tablet. Install android-sdk-platform-tools-common, then reconnect the cable.": "O Ubuntu bloqueou o acesso USB ao tablet. Instale android-sdk-platform-tools-common e reconecte o cabo.",
   "Ubuntu display settings": "Configurações de tela do Ubuntu",
   "Ubuntu refused the v4l2loopback module. Use the signed module from Ubuntu instead of a DKMS build. See the Ubuntu setup guide.": "O Ubuntu recusou o módulo v4l2loopback. Use o módulo assinado do Ubuntu em vez de uma compilação DKMS. Veja o guia de configuração do Ubuntu.",
   "Unlock the tablet and allow USB debugging.": "Desbloqueie o tablet e permita a depuração USB.",

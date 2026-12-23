@@ -108,10 +108,33 @@ class AdbConnection(TransportConnection):
         self.port: int | None = None
         self.sock: socket.socket | None = None
 
+    def _run(self, *args: str, **options):
+        try:
+            return run_command([self.adb, *args], **options)
+        except subprocess.TimeoutExpired as error:
+            raise ConnectionError(
+                _("ADB did not respond in time. Reconnect the cable or restart ADB.")
+            ) from error
+
+    @staticmethod
+    def _waiting_hint(rows: list[list[str]]) -> str:
+        """What to do about the USB devices ADB lists but can't use yet."""
+        states = {row[1] for row in rows}
+        if "unauthorized" in states:
+            return _("Unlock the tablet and allow USB debugging.")
+        # "SERIAL no permissions (missing udev rules? …) usb:1-2", or "(no serial number)" first.
+        if any("no permissions" in " ".join(row) for row in rows):
+            return _(
+                "Ubuntu blocked USB access to the tablet. Install android-sdk-platform-tools-common, then reconnect the cable."
+            )
+        if states & {"offline", "authorizing", "connecting"}:
+            return _("The tablet isn't responding over USB yet. Unlock it or reconnect the cable.")
+        return _("Plug in a USB-C cable or create a code.")
+
     def connect(self, stop, emit) -> socket.socket:
         while not stop.is_set():
             rows = AdbDeviceSelector.parse_usb_rows(
-                run_command([self.adb, "devices", "-l"]).stdout,
+                self._run("devices", "-l").stdout,
                 self.requested,
             )
             devices = [row[0] for row in rows if row[1] == "device"]
@@ -122,12 +145,7 @@ class AdbConnection(TransportConnection):
                     )
                 )
             if not devices:
-                detail = (
-                    _("Unlock the tablet and allow USB debugging.")
-                    if any(row[1] == "unauthorized" for row in rows)
-                    else _("Plug in a USB-C cable or create a code.")
-                )
-                emit("waiting", detail)
+                emit("waiting", self._waiting_hint(rows))
                 stop.wait(1)
                 continue
 
@@ -159,24 +177,15 @@ class AdbConnection(TransportConnection):
         raise InterruptedError()
 
     def _query_receiver_owner(self, state: str) -> str | None:
-        listing = run_command(
-            [self.adb, "-s", self.serial, "shell", RECEIVER_QUERY],
-            check=False,
-        ).stdout
+        listing = self._run("-s", self.serial, "shell", RECEIVER_QUERY, check=False).stdout
         return ReceiverVerifier.owner(listing, state)
 
     def _setup_dynamic_forward(self) -> None:
-        listing = run_command(
-            [self.adb, "-s", self.serial, "forward", "--list"],
-            check=False,
-        ).stdout
+        listing = self._run("-s", self.serial, "forward", "--list", check=False).stdout
         for stale in ReceiverVerifier.stale_forwards(listing, self.serial):
-            run_command(
-                [self.adb, "-s", self.serial, "forward", "--remove", f"tcp:{stale}"],
-                check=False,
-            )
-        port_text = run_command(
-            [self.adb, "-s", self.serial, "forward", "tcp:0", f"tcp:{TABLET_PORT}"]
+            self._run("-s", self.serial, "forward", "--remove", f"tcp:{stale}", check=False)
+        port_text = self._run(
+            "-s", self.serial, "forward", "tcp:0", f"tcp:{TABLET_PORT}"
         ).stdout.strip()
         if not port_text.isdigit() or not 1 <= int(port_text) <= 65535:
             raise RuntimeError(_("Couldn't read the port ADB assigned."))
@@ -204,10 +213,7 @@ class AdbConnection(TransportConnection):
             self.sock = None
         if self.port:
             try:
-                run_command(
-                    [self.adb, "-s", self.serial, "forward", "--remove", f"tcp:{self.port}"],
-                    timeout=3,
-                )
+                self._run("-s", self.serial, "forward", "--remove", f"tcp:{self.port}", timeout=3)
             except (OSError, subprocess.SubprocessError):
                 pass
             self.port = None

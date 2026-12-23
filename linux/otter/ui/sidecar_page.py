@@ -3,6 +3,7 @@
 import threading
 import time
 
+import cairo
 from gi.repository import GLib, Gtk
 from otter_sidecar.i18n import _
 
@@ -14,6 +15,8 @@ from .desk import Desk
 from .settings_window import SettingsWindow
 from .theme import apply_theme
 from .widgets import Choice, SettingRow, button, label, line, name
+
+QR_SIDE, QR_MARGIN = 200, 8
 
 
 class PairingCode(Gtk.Box):
@@ -28,7 +31,9 @@ class PairingCode(Gtk.Box):
         words.append(self.digits)
         words.append(self.left)
         self.append(words)
-        self.qr = Gtk.DrawingArea(content_width=184, content_height=184, valign=Gtk.Align.CENTER)
+        self.qr = Gtk.DrawingArea(
+            content_width=QR_SIDE, content_height=QR_SIDE, valign=Gtk.Align.CENTER
+        )
         self.qr.add_css_class("otter-qr")
         self.qr.set_draw_func(self._draw)
         name(self.qr, _("Pairing QR code"))
@@ -54,11 +59,15 @@ class PairingCode(Gtk.Box):
         try:
             import qrcode
 
-            qr = qrcode.QRCode(border=0)
+            qr = qrcode.QRCode(error_correction=qrcode.constants.ERROR_CORRECT_L, border=0)
             qr.add_data(code)
             self.matrix = qr.get_matrix()
         except ImportError:
             pass
+        # A PC with many addresses makes a dense code: leave at least two pixels for each module.
+        side = max(QR_SIDE, 2 * len(self.matrix) + 2 * QR_MARGIN)
+        self.qr.set_content_width(side)
+        self.qr.set_content_height(side)
         self.qr.set_visible(bool(self.matrix))
         self.qr.queue_draw()
 
@@ -80,7 +89,11 @@ class PairingCode(Gtk.Box):
         if not self.matrix:
             return
         size = len(self.matrix)
-        scale = (min(width, height) - 16) // size
+        space = min(width, height) - 2 * QR_MARGIN
+        scale = space // size
+        if scale < 2:  # Uneven modules still scan better than a tiny picture.
+            scale = space / size
+        ctx.set_antialias(cairo.ANTIALIAS_NONE)
         ctx.translate((width - scale * size) // 2, (height - scale * size) // 2)
         ctx.set_source_rgb(0, 0, 0)
         for y, row in enumerate(self.matrix):
@@ -155,9 +168,7 @@ class SidecarPage(Gtk.Box):
         session = self.session
         self.create = button(_("Create code"), session.create_code, primary=True)
         self.copy_code = button(_("Copy"), self._copy_code)
-        self.lower = button(
-            _("Lower quality"), lambda: session.update(bitrate=4, fps=30), primary=True
-        )
+        self.lower = button(_("Lower quality"), session.lower_quality, primary=True)
         self.diagnostics = button(_("Copy diagnostics"), self._copy_diagnostics)
         self.diagnostics.set_tooltip_text(
             _(
@@ -167,7 +178,7 @@ class SidecarPage(Gtk.Box):
         self.actions = [
             (self.create, (Step.WAITING,)),
             (self.copy_code, (Step.PAIRING,)),
-            (button(_("Cancel"), lambda: session.send("cancel")), (Step.PAIRING,)),
+            (button(_("Cancel"), session.cancel_code), (Step.PAIRING,)),
             (button(_("Decline"), lambda: session.decide(False)), (Step.ASKING,)),
             (button(_("Allow"), lambda: session.decide(True), primary=True), (Step.ASKING,)),
             (button(_("Cancel"), session.pause), (Step.CONNECTING,)),
@@ -195,7 +206,7 @@ class SidecarPage(Gtk.Box):
         self.priority = Choice(
             _("Priority"),
             [(8, _("Fast writing")), (18, _("Balanced")), (30, _("Sharp picture"))],
-            lambda bitrate: self.session.update(bitrate=bitrate),
+            self.session.prioritize,
         )
         for text, control in ((_("Display"), self.mode), (_("Priority"), self.priority)):
             box.append(line())

@@ -1,5 +1,7 @@
 #!/bin/bash
 set -euo pipefail
+# The launcher keeps the python3 Meson finds: Ubuntu's own, never an active virtualenv's.
+export PATH="/usr/bin:/bin:$PATH"
 linux_dir="$(cd "$(dirname "$0")/.." && pwd)"
 output="${1:-$linux_dir/build}"
 work="$(mktemp -d)"

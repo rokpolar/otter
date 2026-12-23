@@ -1,7 +1,8 @@
+import subprocess
 import threading
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from otter_sidecar.domain.errors import SetupRequired
 from otter_sidecar.i18n import _
@@ -255,15 +256,46 @@ class AdbTests(unittest.TestCase):
 
     @patch("otter_sidecar.transport.adb.executable", return_value="adb-test")
     @patch("otter_sidecar.transport.adb.run_command")
-    def test_unauthorized_device_can_cancel_wait(self, run, _executable):
-        run.return_value = SimpleNamespace(
-            stdout="List of devices attached\nA unauthorized usb:1-1\n"
+    def test_waiting_says_why_the_tablet_is_not_usable(self, run, _executable):
+        unlock = _("Unlock the tablet and allow USB debugging.")
+        blocked = _(
+            "Ubuntu blocked USB access to the tablet. Install android-sdk-platform-tools-common, then reconnect the cable."
         )
-        stop, messages = threading.Event(), []
+        quiet = _("The tablet isn't responding over USB yet. Unlock it or reconnect the cable.")
+        denied = (
+            "no permissions (missing udev rules? user is in the plugdev group);"
+            " see [http://developer.android.com/tools/device.html] usb:1-1 transport_id:1"
+        )
+        for rows, expected in (
+            ("A unauthorized usb:1-1", unlock),
+            (f"A {denied}", blocked),
+            (f"(no serial number) {denied}", blocked),
+            ("A offline usb:1-1", quiet),
+            ("A authorizing usb:1-1", quiet),
+            ("A offline usb:1-1\nB unauthorized usb:1-2", unlock),
+            ("", _("Plug in a USB-C cable or create a code.")),
+        ):
+            with self.subTest(rows), patch("otter_sidecar.transport.adb.sys.platform", "linux"):
+                run.return_value = SimpleNamespace(stdout=f"List of devices attached\n{rows}\n")
+                stop, messages = threading.Event(), []
 
-        def emit(_state, message):
-            messages.append(message)
-            stop.set()
+                def emit(_state, message):
+                    messages.append(message)
+                    stop.set()
 
-        self.assertRaises(InterruptedError, AdbConnection().connect, stop, emit)
-        self.assertEqual(messages[0], _("Unlock the tablet and allow USB debugging."))
+                self.assertRaises(InterruptedError, AdbConnection().connect, stop, emit)
+                self.assertEqual(messages, [expected])
+
+    @patch("otter_sidecar.transport.adb.executable", return_value="adb-test")
+    @patch("otter_sidecar.transport.adb.run_command")
+    def test_a_silent_adb_reads_as_a_sentence(self, run, _executable):
+        run.side_effect = subprocess.TimeoutExpired(["adb-test", "devices"], 8)
+        connection = AdbConnection("A")
+        message = _("ADB did not respond in time. Reconnect the cable or restart ADB.")
+        for action in (lambda: connection.connect(threading.Event(), Mock()), connection.verify):
+            with self.assertRaises(ConnectionError) as raised:
+                action()
+            self.assertEqual(str(raised.exception), message)
+        connection.port = 40511
+        connection.close()  # Cleanup never fails on it.
+        self.assertIsNone(connection.port)

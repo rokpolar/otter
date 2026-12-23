@@ -80,8 +80,10 @@ class Choice(Gtk.Box):
             self.append(widget)
 
     def select(self, value) -> None:
+        """None leaves every option unpicked."""
         self.updating = True
-        self.buttons[value].set_active(True)
+        for option, widget in self.buttons.items():
+            widget.set_active(option == value)
         self.updating = False
 
     def _toggled(self, widget: Gtk.ToggleButton, value) -> None:

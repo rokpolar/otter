@@ -1,6 +1,7 @@
 {
   "1920 long side": "長邊 1920",
   "2560 long side": "長邊 2560",
+  "ADB did not respond in time. Reconnect the cable or restart ADB.": "ADB 未及時回應。請重新連接傳輸線或重新啟動 ADB。",
   "Accept Wi-Fi connections": "接受 Wi-Fi 連線",
   "Adds a virtual camera to this PC. Ubuntu asks for an administrator password.": "在此電腦新增虛擬攝影機。Ubuntu 會要求輸入管理員密碼。",
   "Allow": "允許",
@@ -155,6 +156,7 @@
   "The tablet is below the PC": "平板電腦位於電腦下方",
   "The tablet is to the left of the PC": "平板電腦位於電腦左側",
   "The tablet is to the right of the PC": "平板電腦位於電腦右側",
+  "The tablet isn't responding over USB yet. Unlock it or reconnect the cable.": "平板尚未透過 USB 回應。請解鎖平板或重新連接傳輸線。",
   "The tablet microphone stopped. Another app on the tablet took it.": "平板電腦麥克風已停止，另一個應用程式已接管麥克風。",
   "The tablet microphone stopped. {detail}": "平板電腦麥克風已停止。{detail}",
   "The tablet mirrors this PC": "平板電腦正在鏡像此電腦畫面",
@@ -180,6 +182,7 @@
   "USB cable": "USB 連接線",
   "USB cable (debugging)": "USB 連接線（偵錯）",
   "USB pairing timed out. Reconnect the cable and try again.": "USB 配對逾時。請重新接上連接線後再試一次。",
+  "Ubuntu blocked USB access to the tablet. Install android-sdk-platform-tools-common, then reconnect the cable.": "Ubuntu 已封鎖對平板的 USB 存取。請安裝 android-sdk-platform-tools-common，然後重新連接傳輸線。",
   "Ubuntu display settings": "Ubuntu 顯示設定",
   "Ubuntu refused the v4l2loopback module. Use the signed module from Ubuntu instead of a DKMS build. See the Ubuntu setup guide.": "Ubuntu 拒絕載入 v4l2loopback 模組。請使用 Ubuntu 官方簽署的模組而非 DKMS 建置版本。請參閱 Ubuntu 設定指南。",
   "Unlock the tablet and allow USB debugging.": "請解鎖平板電腦並允許 USB 偵錯。",

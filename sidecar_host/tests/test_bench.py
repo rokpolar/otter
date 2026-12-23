@@ -1,11 +1,17 @@
 import importlib.util
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts/bench/tablet.py"
 spec = importlib.util.spec_from_file_location("tablet_bench", SCRIPT)
 bench = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bench)
+
+CAMERA_SCRIPT = SCRIPT.with_name("check_ubuntu_camera.py")
+camera_spec = importlib.util.spec_from_file_location("ubuntu_camera_bench", CAMERA_SCRIPT)
+camera_bench = importlib.util.module_from_spec(camera_spec)
+camera_spec.loader.exec_module(camera_bench)
 
 # `adb logcat -v epoch` as Android 16 prints it.
 LOGCAT = """\
@@ -18,6 +24,27 @@ LOGCAT = """\
  1764590011.400  1234  1234 I Otter.Decoder: Frame intervals: n=599 median=16.7ms p95=17.1ms max=48.0ms over50ms=0
  1764590021.400  1234  1234 I Otter.Decoder: Frame intervals: n=598 median=16.6ms p95=18.0ms max=66.2ms over50ms=2 latency median=12.5ms p95=20.1ms max=31.0ms
 """
+
+
+class UbuntuCameraTests(unittest.TestCase):
+    def signer(self, path, signer):
+        answers = {"filename": f"/lib/modules/7.0.0-1-generic/{path}/v4l2loopback.ko.zst"}
+        answers["signer"] = signer
+        with patch.object(camera_bench, "ask", lambda *command: answers.get(command[-2], "")):
+            return dict(camera_bench.environment(None, None))["Module signer"]
+
+    def test_only_a_module_built_on_this_pc_is_reported_as_dkms(self):
+        canonical = "Canonical Ltd. Kernel Module Signing"
+        for path, signer in (
+            ("ubuntu/dkms/v4l2loopback", canonical),
+            ("kernel/v4l2loopback", canonical),
+            ("updates/dkms", canonical),
+        ):
+            self.assertEqual(self.signer(path, signer), canonical, path)
+        self.assertEqual(self.signer("ubuntu/dkms/v4l2loopback", ""), "no signature found")
+        for path in ("updates/dkms", "updates", "extra/dkms"):
+            for signer in ("", "my-pc Secure Boot Module Signature key"):
+                self.assertIn("built on this PC (DKMS)", self.signer(path, signer), path)
 
 
 class BenchTests(unittest.TestCase):

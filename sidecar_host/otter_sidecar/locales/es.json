@@ -1,6 +1,7 @@
 {
   "1920 long side": "1920 lado largo",
   "2560 long side": "2560 lado largo",
+  "ADB did not respond in time. Reconnect the cable or restart ADB.": "ADB no respondió a tiempo. Vuelve a conectar el cable o reinicia ADB.",
   "Accept Wi-Fi connections": "Aceptar conexiones Wi-Fi",
   "Adds a virtual camera to this PC. Ubuntu asks for an administrator password.": "Añade una cámara virtual a este PC. Ubuntu pedirá una contraseña de administrador.",
   "Allow": "Permitir",
@@ -155,6 +156,7 @@
   "The tablet is below the PC": "La tablet está debajo del PC",
   "The tablet is to the left of the PC": "La tablet está a la izquierda del PC",
   "The tablet is to the right of the PC": "La tablet está a la derecha del PC",
+  "The tablet isn't responding over USB yet. Unlock it or reconnect the cable.": "La tableta aún no responde por USB. Desbloquéala o vuelve a conectar el cable.",
   "The tablet microphone stopped. Another app on the tablet took it.": "El micrófono de la tablet se detuvo. Otra app de la tablet lo está usando.",
   "The tablet microphone stopped. {detail}": "El micrófono de la tablet se detuvo. {detail}",
   "The tablet mirrors this PC": "La tablet duplica este PC",
@@ -180,6 +182,7 @@
   "USB cable": "Cable USB",
   "USB cable (debugging)": "Cable USB (depuración)",
   "USB pairing timed out. Reconnect the cable and try again.": "Se agotó el tiempo del emparejamiento por USB. Vuelve a conectar el cable e inténtalo de nuevo.",
+  "Ubuntu blocked USB access to the tablet. Install android-sdk-platform-tools-common, then reconnect the cable.": "Ubuntu bloqueó el acceso USB a la tableta. Instala android-sdk-platform-tools-common y vuelve a conectar el cable.",
   "Ubuntu display settings": "Ajustes de pantalla de Ubuntu",
   "Ubuntu refused the v4l2loopback module. Use the signed module from Ubuntu instead of a DKMS build. See the Ubuntu setup guide.": "Ubuntu rechazó el módulo v4l2loopback. Usa el módulo firmado de Ubuntu en lugar de una compilación DKMS. Consulta la guía de configuración de Ubuntu.",
   "Unlock the tablet and allow USB debugging.": "Desbloquea la tablet y permite la depuración por USB.",

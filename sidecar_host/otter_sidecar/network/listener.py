@@ -43,6 +43,9 @@ def bind_all(nics, port):
                 sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
             if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+            else:
+                # A connection this host closed holds the port in TIME_WAIT for a minute.
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             address = (nic.address, port)
             if v6 and nic.ip.is_link_local:
                 address += (0, nic.scope or socket.if_nametoindex(nic.name))
