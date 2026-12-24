@@ -35,7 +35,8 @@ class Health:
                 if kind == c.PONG and body[:12] in self.pending:
                     self.pending.remove(body[:12])
                     self.reply = now
-                    self.rtt = round((now - int.from_bytes(body[4:12], "little") / 1e6) * 1000, 1)
+                    sent = int.from_bytes(body[4:12], "little") / 1e6
+                    self.rtt = round(max(0, now - sent) * 1000, 1)
                     self.slow |= self.rtt > 200
 
     def tick(self, now):
@@ -84,13 +85,13 @@ class SerializedOutput:
 
 
 class WifiWriter:
-    """Only the producer edits reference state. Never evict an already admitted packet."""
+    """Only the producer edits reference state. A fresh IDR can replace queued dependencies."""
 
     def __init__(self, output, health, stop, fail):
         self.output, self.health, self.stop, self.fail = output, health, stop, fail
         self.cv = threading.Condition()
         self.controls = deque()
-        self.pending = None
+        self.pending = deque()
         self.parameters = {}
         self.resync = True
         self.thread = threading.Thread(target=self._run, daemon=True)
@@ -118,9 +119,15 @@ class WifiWriter:
                 if k in self.parameters and not any(n[0] & 31 == k for n in nals)
             ] + list(nals)
         with self.cv:
+            oversized = sum(len(n) + 4 for n in nals) > MAX_PACKET - 12
+            if force is None and idr and not oversized and self.pending:
+                with self.health.lock:
+                    self.health.drops += len(self.pending)
+                self.pending.clear()
+                self.resync = True
             if (
-                self.pending
-                or sum(len(n) + 4 for n in nals) > MAX_PACKET - 12
+                len(self.pending) >= (6 if force is None else 1)
+                or oversized
                 or (self.resync and not idr)
             ):
                 with self.health.lock:
@@ -128,7 +135,7 @@ class WifiWriter:
                 request_key = not self.resync or idr
                 self.resync = True
             else:
-                self.pending = (sender, nals, time.monotonic(), self.resync)
+                self.pending.append((sender, nals, time.perf_counter(), self.resync))
                 self.resync = False
                 self.cv.notify()
                 return
@@ -143,8 +150,7 @@ class WifiWriter:
                     if self.controls:
                         data = self.controls.popleft()
                     elif self.pending:
-                        sender, nals, at, reset = self.pending
-                        self.pending = None
+                        sender, nals, at, reset = self.pending.popleft()
                         data = None
                     else:
                         self.cv.wait(0.1)
@@ -152,14 +158,14 @@ class WifiWriter:
                 if data:
                     self.output.sendall(data)
                     continue
-                start = time.monotonic()
+                start = time.perf_counter()
                 if reset:
                     sender.sent_sets = None
                 sender.send(nals)
                 with self.health.lock:
                     self.health.queue_ms = max(self.health.queue_ms, (start - at) * 1000)
                     self.health.write_ms = max(
-                        self.health.write_ms, (time.monotonic() - start) * 1000
+                        self.health.write_ms, (time.perf_counter() - start) * 1000
                     )
         except Exception as exc:
             self.fail(exc)

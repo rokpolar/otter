@@ -1,10 +1,11 @@
 """ADB USB device discovery, receiver UID verification, and dynamic TCP forwarding."""
 
+import select
 import socket
 import subprocess
 import sys
+import time
 
-from ..domain.errors import SetupRequired
 from ..domain.ports import TransportConnection
 from ..i18n import _
 from ..process import executable, run_command
@@ -12,7 +13,7 @@ from ..process import executable, run_command
 PACKAGE = "com.rokpolar.otter"
 TABLET_PORT = 27183
 # One shell call: Otter's Linux uids, then every TCP socket with the uid that owns it.
-RECEIVER_QUERY = f"pm list packages -U {PACKAGE}; cat /proc/net/tcp /proc/net/tcp6"
+RECEIVER_QUERY = f"pm list packages -U {PACKAGE} && cat /proc/net/tcp /proc/net/tcp6"
 LISTEN, ESTABLISHED = "0A", "01"
 
 
@@ -71,6 +72,34 @@ class ReceiverVerifier:
         return "otter" if socket_uids <= otter_uids else "other"
 
     @staticmethod
+    def query_status(result, state):
+        """Only a successful package query and readable TCP table can indicate absence."""
+        if getattr(result, "returncode", 0):
+            return "failed"
+        header = installed = False
+        for line in result.stdout.splitlines():
+            row = line.split()
+            if not row:
+                continue
+            if row[0].startswith("package:"):
+                if row[0] == f"package:{PACKAGE}":
+                    installed = True
+                    if not any(
+                        field.startswith("uid:") and all(x.isdigit() for x in field[4:].split(","))
+                        for field in row
+                    ):
+                        return "failed"
+            elif row[:2] == ["sl", "local_address"] and "uid" in row:
+                header = True
+            elif not header or len(row) < 8 or not row[0].removesuffix(":").isdigit():
+                return "failed"
+        if not header:
+            return "failed"
+        if not installed:
+            return "missing"
+        return ReceiverVerifier.owner(result.stdout, state)
+
+    @staticmethod
     def stale_forwards(listing: str, serial: str) -> list[int]:
         """Computer ports still forwarded to this tablet's Otter port (`adb forward --list`)."""
         ports: list[int] = []
@@ -96,6 +125,32 @@ def stale_forwards(listing: str, serial: str) -> list[int]:
     return ReceiverVerifier.stale_forwards(listing, serial)
 
 
+class UsbStream:
+    """Keep the short read timeout, but allow a large frame to make steady progress."""
+
+    def __init__(self, sock):
+        self.sock = sock
+
+    def recv(self, size):
+        return self.sock.recv(size)
+
+    def sendall(self, data):
+        remaining = memoryview(data)
+        deadline = time.perf_counter() + 2
+        while remaining:
+            timeout = deadline - time.perf_counter()
+            if timeout <= 0 or not select.select([], [self.sock], [], timeout)[1]:
+                raise TimeoutError(_("The tablet took too long to respond."))
+            try:
+                count = self.sock.send(remaining)
+            except (BlockingIOError, socket.timeout):
+                continue
+            if not count:
+                raise ConnectionError(_("The tablet connection closed."))
+            remaining = remaining[count:]
+            deadline = time.perf_counter() + 2
+
+
 class AdbConnection(TransportConnection):
     """Establishes and owns a verified ADB loopback port forward to one USB tablet."""
 
@@ -115,6 +170,16 @@ class AdbConnection(TransportConnection):
             raise ConnectionError(
                 _("ADB did not respond in time. Reconnect the cable or restart ADB.")
             ) from error
+        except subprocess.CalledProcessError as error:
+            # The reason goes to stderr, which the Windows app adds to its diagnostics, without the
+            # tablet's serial. The window gets a sentence instead of a command line.
+            reason = (error.stderr or "").strip()
+            if self.serial:
+                reason = reason.replace(self.serial, "(tablet)")
+            print(f"adb failed ({error.returncode}): {reason}", file=sys.stderr)
+            raise ConnectionError(
+                _("ADB command failed. Reconnect the cable or restart ADB.")
+            ) from error
 
     @staticmethod
     def _waiting_hint(rows: list[list[str]]) -> str:
@@ -131,30 +196,36 @@ class AdbConnection(TransportConnection):
             return _("The tablet isn't responding over USB yet. Unlock it or reconnect the cable.")
         return _("Plug in a USB-C cable or create a code.")
 
-    def connect(self, stop, emit) -> socket.socket:
+    def connect(self, stop, emit) -> UsbStream:
         while not stop.is_set():
             rows = AdbDeviceSelector.parse_usb_rows(
                 self._run("devices", "-l").stdout,
                 self.requested,
             )
             devices = [row[0] for row in rows if row[1] == "device"]
-            if len(devices) > 1:
-                raise SetupRequired(
+            if len(devices) > 1 and self.serial not in devices:
+                emit(
+                    "waiting",
                     _(
                         "More than one Android device is connected. Connect only the tablet you want to use."
-                    )
+                    ),
                 )
+                stop.wait(1)
+                continue
             if not devices:
                 emit("waiting", self._waiting_hint(rows))
                 stop.wait(1)
                 continue
 
-            self.serial = devices[0]
+            if self.serial not in devices:
+                self.serial = devices[0]
             owner = self._query_receiver_owner(LISTEN)
             if owner != "otter":
                 emit(
                     "waiting",
-                    _("Open Otter on the tablet.")
+                    _("Install Otter on the tablet.")
+                    if owner == "missing"
+                    else _("Open Otter on the tablet.")
                     if owner is None
                     else _(
                         "Another app on the tablet is using Otter's connection. Close it, then open Otter."
@@ -169,7 +240,7 @@ class AdbConnection(TransportConnection):
                 self.sock = socket.create_connection(("127.0.0.1", self.port), timeout=2)
                 self.sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
                 self.sock.settimeout(0.5)
-                return self.sock
+                return UsbStream(self.sock)
             except OSError:
                 self.close()
                 emit("waiting", _("Open Otter on the tablet."))
@@ -177,8 +248,11 @@ class AdbConnection(TransportConnection):
         raise InterruptedError()
 
     def _query_receiver_owner(self, state: str) -> str | None:
-        listing = self._run("-s", self.serial, "shell", RECEIVER_QUERY, check=False).stdout
-        return ReceiverVerifier.owner(listing, state)
+        result = self._run("-s", self.serial, "shell", RECEIVER_QUERY, check=False)
+        status = ReceiverVerifier.query_status(result, state)
+        if status == "failed":
+            raise ConnectionError(_("ADB command failed. Reconnect the cable or restart ADB."))
+        return status
 
     def _setup_dynamic_forward(self) -> None:
         listing = self._run("-s", self.serial, "forward", "--list", check=False).stdout
@@ -192,7 +266,12 @@ class AdbConnection(TransportConnection):
         self.port = int(port_text)
 
     def verify(self) -> None:
-        if self._query_receiver_owner(ESTABLISHED) != "otter":
+        status = self._query_receiver_owner(ESTABLISHED)
+        if status == "missing":
+            raise RuntimeError(_("Install Otter on the tablet."))
+        if status is None:
+            raise RuntimeError(_("Open Otter on the tablet."))
+        if status != "otter":
             raise RuntimeError(
                 _(
                     "Another app on the tablet is using Otter's connection. Close it, then open Otter."
@@ -213,7 +292,15 @@ class AdbConnection(TransportConnection):
             self.sock = None
         if self.port:
             try:
-                self._run("-s", self.serial, "forward", "--remove", f"tcp:{self.port}", timeout=3)
+                self._run(
+                    "-s",
+                    self.serial,
+                    "forward",
+                    "--remove",
+                    f"tcp:{self.port}",
+                    timeout=3,
+                    check=False,
+                )
             except (OSError, subprocess.SubprocessError):
                 pass
             self.port = None

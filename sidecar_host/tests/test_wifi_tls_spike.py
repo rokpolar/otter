@@ -16,12 +16,24 @@ import tempfile
 import threading
 import time
 import unittest
+from pathlib import Path
 
 from otter_sidecar.network import contract as c
 from otter_sidecar.network.adapter import SocketStream
 from otter_sidecar.protocol import read_exact
 
-OPENSSL = shutil.which("openssl")
+
+def find_openssl() -> str | None:
+    """Git for Windows brings openssl but leaves it off PATH, which would skip every TLS test."""
+    if os.name == "nt" and not shutil.which("openssl") and (git := shutil.which("git")):
+        for folder in Path(git).resolve().parents:
+            if (folder / "usr/bin/openssl.exe").is_file():
+                os.environ["PATH"] += os.pathsep + str(folder / "usr/bin")
+                break
+    return shutil.which("openssl")
+
+
+OPENSSL = find_openssl()
 HELLO = struct.pack("<IBHIIIHH", 19, 0x01, 1, 1920, 1200, 320, 30, 18)
 
 

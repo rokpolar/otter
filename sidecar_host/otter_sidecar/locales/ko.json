@@ -1,6 +1,7 @@
 {
   "1920 long side": "긴 쪽 1920",
   "2560 long side": "긴 쪽 2560",
+  "ADB command failed. Reconnect the cable or restart ADB.": "ADB 명령이 실패했습니다. 케이블을 다시 연결하거나 ADB를 다시 시작하십시오.",
   "ADB did not respond in time. Reconnect the cable or restart ADB.": "ADB가 제때 응답하지 않았습니다. 케이블을 다시 연결하거나 ADB를 다시 시작하십시오.",
   "Accept Wi-Fi connections": "Wi-Fi로 연결 받기",
   "Adds a virtual camera to this PC. Ubuntu asks for an administrator password.": "이 PC에 가상 카메라를 추가합니다. Ubuntu가 관리자 암호를 묻습니다.",
@@ -76,6 +77,7 @@
   "GStreamer plugins are required: {plugins}": "GStreamer 플러그인이 필요합니다: {plugins}",
   "In Windows display settings, set the virtual monitor to “Extend these displays”.": "Windows 디스플레이 설정에서 가상 모니터를 ‘바탕 화면 확장’으로 활성화하십시오.",
   "Input and help": "입력과 도움",
+  "Install Otter on the tablet.": "태블릿에 Otter를 설치하십시오.",
   "Install Otter from the .deb to prepare the camera here.": "여기서 카메라를 준비하려면 .deb로 Otter를 설치하십시오.",
   "Install the pkexec package, then try again.": "pkexec 패키지를 설치하고 다시 시도하십시오.",
   "Invalid video packet size.": "올바르지 않은 영상 패킷 크기입니다.",
@@ -168,6 +170,7 @@
   "The virtual display driver doesn't offer the selected resolution. Add the mode to the driver or pick another resolution in Settings.": "가상 디스플레이 드라이버에 선택한 해상도가 없습니다. 드라이버에 모드를 추가하거나 설정에서 다른 해상도를 고르십시오.",
   "The virtual microphone stopped because PipeWire isn't responding.": "PipeWire가 응답하지 않아 가상 마이크가 멈췄습니다.",
   "The virtual microphone stopped working.": "가상 마이크가 멈췄습니다.",
+  "The virtual monitor is the main display right now. Turn on your monitor, or make another display the main one in Windows display settings.": "지금은 가상 모니터가 주 모니터입니다. 원래 모니터를 켜거나 Windows 디스플레이 설정에서 다른 화면을 주 모니터로 지정하십시오.",
   "This PC's address": "이 PC의 주소",
   "This kernel has no v4l2loopback module. Install the linux-modules-v4l2loopback-generic package for your kernel and restart. See the Ubuntu setup guide.": "이 커널에 v4l2loopback 모듈이 없습니다. 커널에 맞는 linux-modules-v4l2loopback-generic 패키지를 설치하고 다시 시작하십시오. Ubuntu 설치 안내를 확인하십시오.",
   "This tablet app's protocol version isn't supported.": "태블릿 앱의 프로토콜 버전을 지원하지 않습니다.",

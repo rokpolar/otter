@@ -1,6 +1,7 @@
 {
   "1920 long side": "1920 по длинной стороне",
   "2560 long side": "2560 по длинной стороне",
+  "ADB command failed. Reconnect the cable or restart ADB.": "Ошибка команды ADB. Подключите кабель заново или перезапустите ADB.",
   "ADB did not respond in time. Reconnect the cable or restart ADB.": "ADB не ответил вовремя. Переподключите кабель или перезапустите ADB.",
   "Accept Wi-Fi connections": "Принимать подключения по Wi-Fi",
   "Adds a virtual camera to this PC. Ubuntu asks for an administrator password.": "Добавляет виртуальную камеру на этот ПК. Ubuntu запросит пароль администратора.",
@@ -76,6 +77,7 @@
   "GStreamer plugins are required: {plugins}": "Требуются плагины GStreamer: {plugins}",
   "In Windows display settings, set the virtual monitor to “Extend these displays”.": "В параметрах экрана Windows установите для виртуального монитора «Расширить эти экраны».",
   "Input and help": "Ввод и справка",
+  "Install Otter on the tablet.": "Установите Otter на планшет.",
   "Install Otter from the .deb to prepare the camera here.": "Установите Otter из пакета .deb, чтобы подготовить камеру здесь.",
   "Install the pkexec package, then try again.": "Установите пакет pkexec и повторите попытку.",
   "Invalid video packet size.": "Недопустимый размер видеопакета.",
@@ -168,6 +170,7 @@
   "The virtual display driver doesn't offer the selected resolution. Add the mode to the driver or pick another resolution in Settings.": "Драйвер виртуального экрана не поддерживает выбранное разрешение. Добавьте режим в драйвер или выберите другое разрешение в Настройках.",
   "The virtual microphone stopped because PipeWire isn't responding.": "Виртуальный микрофон остановлен, так как PipeWire не отвечает.",
   "The virtual microphone stopped working.": "Виртуальный микрофон перестал работать.",
+  "The virtual monitor is the main display right now. Turn on your monitor, or make another display the main one in Windows display settings.": "Сейчас виртуальный монитор является основным экраном. Включите свой монитор или выберите другой основной экран в параметрах экрана Windows.",
   "This PC's address": "Адрес этого ПК",
   "This kernel has no v4l2loopback module. Install the linux-modules-v4l2loopback-generic package for your kernel and restart. See the Ubuntu setup guide.": "В этом ядре нет модуля v4l2loopback. Установите пакет linux-modules-v4l2loopback-generic для вашего ядра и перезагрузите систему. См. руководство для Ubuntu.",
   "This tablet app's protocol version isn't supported.": "Версия протокола этого приложения на планшете не поддерживается.",

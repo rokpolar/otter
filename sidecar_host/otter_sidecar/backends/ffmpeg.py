@@ -4,6 +4,7 @@ import subprocess
 import threading
 from collections.abc import Iterator
 
+from ..domain.errors import SetupRequired
 from ..domain.model import Rect, Video
 from ..i18n import _
 from ..protocol.h264 import AnnexB
@@ -12,7 +13,8 @@ from ..protocol.h264 import AnnexB
 class FfmpegCapture:
     """Captures a Windows desktop rectangle with gdigrab and encodes low-latency Annex-B H.264."""
 
-    def __init__(self, ffmpeg: str, video: Video, rect: Rect, stop: threading.Event):
+    def __init__(self, ffmpeg: str, video: Video, rect: Rect, stop: threading.Event, *, wifi=False):
+        self.interval = 1 if wifi else 2
         self.ffmpeg = ffmpeg
         self.video = video
         self.rect = rect
@@ -45,7 +47,11 @@ class FfmpegCapture:
             "desktop",
             "-an",
             "-vf",
-            f"scale={v.width}:{v.height},format=yuv420p",
+            f"scale={v.width}:{v.height}:out_color_matrix=bt709:out_range=tv,"
+            "format=yuv420p,setparams=range=tv:color_primaries=bt709:"
+            "color_trc=bt709:colorspace=bt709",
+            "-fps_mode",
+            "passthrough",
             "-c:v",
             "libx264",
             "-preset",
@@ -54,6 +60,14 @@ class FfmpegCapture:
             "zerolatency",
             "-b:v",
             f"{v.bitrate}M",
+            "-maxrate",
+            f"{v.bitrate}M",
+            "-bufsize",
+            f"{v.bitrate * 600}k",
+            "-force_key_frames",
+            f"expr:gte(t,n_forced*{self.interval})",
+            "-forced-idr",
+            "1",
             "-g",
             str(v.fps * 4),
             "-bf",
@@ -70,15 +84,32 @@ class FfmpegCapture:
     def frames(self) -> Iterator[list[bytes]]:
         self.process = subprocess.Popen(
             self._build_args(),
+            stdin=subprocess.DEVNULL,  # The host's stdin carries the app's commands.
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
-            creationflags=subprocess.CREATE_NO_WINDOW,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
 
+        permanent = False
+        received = False
+
         def collect_stderr() -> None:
+            nonlocal permanent
             assert self.process is not None and self.process.stderr is not None
             for line in iter(self.process.stderr.readline, b""):
-                self.stderr_tail.append(line.decode(errors="replace").strip())
+                message = line.decode(errors="replace").strip()
+                permanent |= any(
+                    marker in message.lower()
+                    for marker in (
+                        "unknown encoder",
+                        "unknown input format",
+                        "unrecognized option",
+                        "option not found",
+                        "no such filter",
+                        "encoder not found",
+                    )
+                )
+                self.stderr_tail.append(message)
                 self.stderr_tail[:] = self.stderr_tail[-8:]
 
         reader = threading.Thread(target=collect_stderr, daemon=True)
@@ -91,9 +122,12 @@ class FfmpegCapture:
                 if not chunk:
                     break
                 for unit in parser.feed(chunk):
+                    received = True
                     yield unit
             if not self.stop.is_set():
-                raise RuntimeError(
+                reader.join(timeout=1)
+                error = SetupRequired if permanent and not received else RuntimeError
+                raise error(
                     _("Screen capture ended. {detail}").format(
                         detail=" ".join(self.stderr_tail)[-1200:]
                     )

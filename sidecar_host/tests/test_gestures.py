@@ -35,12 +35,13 @@ class WindowsGestureTests(unittest.TestCase):
 
         class User32:
             def GetSystemMetrics(self, index):
-                return {76: 0, 77: 0, 78: 2000, 79: 1000}[index]
+                return {23: 0, 76: 0, 77: 0, 78: 2000, 79: 1000}[index]
 
             def SendInput(self, count, pointer, size):
-                event = C.cast(pointer, C.POINTER(INPUT)).contents
-                sent.append((event.mouse.flags, C.c_int32(event.mouse.data).value))
-                return 1
+                for index in range(count):
+                    event = C.cast(pointer, C.POINTER(INPUT))[index]
+                    sent.append((event.mouse.flags, C.c_int32(event.mouse.data).value))
+                return count
 
         self.backend = WindowsBackend.__new__(WindowsBackend)
         self.backend.user, self.backend.rect = User32(), Rect(0, 0, 1000, 500)

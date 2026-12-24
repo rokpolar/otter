@@ -1,10 +1,10 @@
+import io
 import subprocess
 import threading
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-from otter_sidecar.domain.errors import SetupRequired
 from otter_sidecar.i18n import _
 from otter_sidecar.transport.adb import ESTABLISHED, AdbConnection, is_usb, receiver
 
@@ -241,17 +241,24 @@ class AdbTests(unittest.TestCase):
             run.call_args_list[-1].args[0],
             ["adb-test", "-s", "USB123", "forward", "--remove", "tcp:40511"],
         )
+        self.assertIs(run.call_args.kwargs["check"], False)
         connect.assert_called_once_with(("127.0.0.1", 40511), timeout=2)
 
     @patch("otter_sidecar.transport.adb.executable", return_value="adb-test")
     @patch("otter_sidecar.transport.adb.run_command")
-    def test_multiple_tablets_require_explicit_selection(self, run, _executable):
+    def test_multiple_tablets_wait_for_selection(self, run, _executable):
         run.return_value = SimpleNamespace(
             stdout="List of devices attached\nA device usb:1-1\nB device usb:1-2\n"
         )
-        self.assertRaises(
-            SetupRequired, AdbConnection().connect, threading.Event(), lambda *_args: None
-        )
+        stop = threading.Event()
+        events = []
+
+        def emit(state, detail):
+            events.append(state)
+            stop.set()
+
+        self.assertRaises(InterruptedError, AdbConnection().connect, stop, emit)
+        self.assertEqual(events, ["waiting"])
         self.assertEqual(run.call_count, 1)
 
     @patch("otter_sidecar.transport.adb.executable", return_value="adb-test")
@@ -299,3 +306,21 @@ class AdbTests(unittest.TestCase):
         connection.port = 40511
         connection.close()  # Cleanup never fails on it.
         self.assertIsNone(connection.port)
+
+    @patch("otter_sidecar.transport.adb.executable", return_value="adb-test")
+    @patch("otter_sidecar.transport.adb.run_command")
+    def test_a_failing_adb_reads_as_a_sentence_and_keeps_the_serial_out(self, run, _executable):
+        # The cable can come out between listing the tablet and forwarding its port.
+        run.side_effect = subprocess.CalledProcessError(
+            1, ["adb-test", "devices"], stderr="adb.exe: device 'SERIAL7' not found\n"
+        )
+        with (
+            patch("sys.stderr", io.StringIO()) as log,
+            self.assertRaises(ConnectionError) as raised,
+        ):
+            AdbConnection("SERIAL7").connect(threading.Event(), Mock())
+        self.assertEqual(
+            str(raised.exception),
+            _("ADB command failed. Reconnect the cable or restart ADB."),
+        )
+        self.assertEqual(log.getvalue(), "adb failed (1): adb.exe: device '(tablet)' not found\n")

@@ -103,7 +103,18 @@ def interfaces():
                 )
             )
             or any(
-                v in desc for v in ("vpn", "virtualbox", "hyper-v", "vmware", "wireguard", "wintun")
+                v in desc
+                for v in (
+                    "vpn",
+                    "virtualbox",
+                    "hyper-v",
+                    "vmware",
+                    "wireguard",
+                    "wintun",
+                    "tap-",
+                    "zerotier",
+                    "nordlynx",
+                )
             )
         )
         nic = Interface(name, row["address"], row["prefix"], excluded, row.get("scope", 0))
@@ -140,7 +151,8 @@ class Discovery:
         self.port = self.udp.getsockname()[1]
         self.thread = threading.Thread(target=self._run, daemon=True)
         self.thread.start()
-        threading.Thread(target=self._mdns, daemon=True).start()
+        self.mdns = threading.Thread(target=self._mdns, daemon=True)
+        self.mdns.start()
 
     def _mdns(self):
         addresses = [n.address for n in self.nics if n.ip.version == 4]
@@ -228,3 +240,4 @@ class Discovery:
     def close(self):
         self.stop.set()
         self.thread.join(1)
+        self.mdns.join(2)

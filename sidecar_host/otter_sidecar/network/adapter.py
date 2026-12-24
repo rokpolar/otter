@@ -91,6 +91,9 @@ class SocketStream:
         with self._cond:
             return self._queued
 
+    def local_address(self):
+        return self._sock.getsockname()[0].split("%")[0]
+
     def settimeout(self, value: float | None) -> None:
         self._timeout = value
 

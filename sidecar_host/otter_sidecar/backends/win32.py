@@ -1,6 +1,7 @@
 """Windows ABI declarations and named flags used by display and pointer I/O."""
 
 import ctypes as C
+import sys
 from ctypes import wintypes as W
 
 ENUM_CURRENT_SETTINGS = 0xFFFFFFFF
@@ -10,6 +11,8 @@ DISPLAY_PRIMARY = 4
 DISPLAY_MIRROR = 8
 DM_DISPLAY_GEOMETRY = 0x20 | 0x80000 | 0x100000
 CDS_TEST = 2
+EDD_GET_DEVICE_INTERFACE_NAME = 1
+SM_SWAPBUTTON = 23
 
 INPUT_MOUSE = 0
 MOUSE_MOVE = 1
@@ -106,7 +109,13 @@ def load_user32():
     user.ChangeDisplaySettingsExW.restype = W.LONG
     user.SendInput.argtypes = [W.UINT, C.POINTER(INPUT), C.c_int]
     try:
-        user.SetProcessDpiAwarenessContext(C.c_void_p(-4))
+        C.set_last_error(0)
+        if not user.SetProcessDpiAwarenessContext(C.c_void_p(-4)):
+            error = C.get_last_error()
+            if error != 5:  # ERROR_ACCESS_DENIED when already set by manifest or host.
+                print(
+                    f"SetProcessDpiAwarenessContext failed, GetLastError={error}", file=sys.stderr
+                )
     except AttributeError:
         pass
     return user

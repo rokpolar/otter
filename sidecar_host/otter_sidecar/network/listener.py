@@ -4,10 +4,11 @@ import hmac
 import secrets
 import select
 import socket
+import sys
 import threading
 import time
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ..protocol.packets import read_exact
 from . import contract as c
@@ -32,32 +33,43 @@ def send(stream, kind, **fields):
     stream.drain()
 
 
+def routable(nics):
+    # Invitations cannot carry the receiving device's IPv6 zone.
+    return [n for n in nics if not (n.ip.version == 6 and n.ip.is_link_local)]
+
+
 def bind_all(nics, port):
     sockets = {}
-    try:
-        for nic in nics:
+    failure = OSError("No available interface")
+    for nic in nics:
+        sock = None
+        try:
             v6 = nic.ip.version == 6
             sock = socket.socket(socket.AF_INET6 if v6 else socket.AF_INET, socket.SOCK_STREAM)
-            sockets[sock] = nic
             if v6:
                 sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
             if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
             else:
-                # A connection this host closed holds the port in TIME_WAIT for a minute.
                 sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
             address = (nic.address, port)
             if v6 and nic.ip.is_link_local:
                 address += (0, nic.scope or socket.if_nametoindex(nic.name))
             sock.bind(address)
-            port = sock.getsockname()[1]
             sock.listen(8)
             sock.setblocking(False)
-        return sockets, port
-    except OSError:
+            port = sock.getsockname()[1]
+            sockets[sock] = nic
+        except OSError as error:
+            failure = error
+            if sock is not None:
+                sock.close()
+            print(f"Wi-Fi bind failed: {type(error).__name__} ({error.errno})", file=sys.stderr)
+    if not routable(sockets.values()):
         for sock in sockets:
             sock.close()
-        raise
+        raise failure
+    return sockets, port
 
 
 class WifiListener:
@@ -71,6 +83,9 @@ class WifiListener:
         self.offer = None
         self.pending = {}
         self.failures = deque(maxlen=1024)
+        self.saving = set()
+        self.pairing_replies = set()
+        self._polling = None
         self.slot = None
         self.waiter = None
         if not nics:
@@ -80,10 +95,38 @@ class WifiListener:
         except OSError:
             if not port:
                 raise
-            self.sockets, self.port = bind_all(nics, 0)
-        self.endpoints = tuple(c.Endpoint(n.address, self.port) for n in nics)[:8]
+            if port == c.PREFERRED_TCP_PORT:
+                time.sleep(1.25)
+                try:
+                    self.sockets, self.port = bind_all(nics, port)
+                except OSError:
+                    self.sockets, self.port = bind_all(nics, 0)
+            else:
+                self.sockets, self.port = bind_all(nics, 0)
+        self.endpoints = self._endpoints()
         self.thread = threading.Thread(target=self._accept, daemon=True)
         self.thread.start()
+
+    def _endpoints(self):
+        return tuple(c.Endpoint(n.address, self.port) for n in routable(self.sockets.values()))[
+            : c.MAX_ENDPOINTS
+        ]
+
+    def retain_interfaces(self, served):
+        """Retire listening sockets without touching the authenticated stream."""
+        with self.cv:
+            previous = self.sockets
+            self.sockets = {sock: nic for sock, nic in previous.items() if nic in served}
+            self.endpoints = self._endpoints()
+            if self.offer:
+                if self.endpoints:
+                    self.offer.invitation = replace(self.offer.invitation, endpoints=self.endpoints)
+                else:
+                    self.cancel()
+            # Winsock must not close a handle while another thread selects on it.
+            self.cv.wait_for(lambda: self._polling is not previous)
+            for sock in previous.keys() - self.sockets.keys():
+                sock.close()
 
     def _current(self):
         if self.offer and self.clock() >= self.offer.invitation.expires:
@@ -95,6 +138,8 @@ class WifiListener:
     def invite(self):
         with self.cv:
             self.cancel()
+            if not self.endpoints:
+                raise OSError("No routable invitation endpoint")
             self.offer = Reservation(
                 c.Invitation(
                     secrets.token_bytes(16),
@@ -113,6 +158,20 @@ class WifiListener:
                 self.offer.decision = "rejected"
                 self.offer = None
                 self.cv.notify_all()
+
+    def pairing_active(self):
+        with self.cv:
+            return self._current() is not None or bool(self.saving) or bool(self.pairing_replies)
+
+    def pairing_reply_addresses(self):
+        with self.cv:
+            addresses = set()
+            for stream in self.pairing_replies:
+                try:
+                    addresses.add(stream.local_address())
+                except OSError:
+                    pass
+            return addresses
 
     def status(self):
         with self.cv:
@@ -133,13 +192,54 @@ class WifiListener:
             if not offer or not offer.request or c.b64encode(offer.invitation.id) != approval:
                 return
             req = offer.request
-            if approve:
-                self.store.put(req["peer_id"], c.b64decode(req["secret"], 32), req["label"])
-                offer.decision = "ok"
-                self.offer = None
-                self.cv.notify_all()
-            else:
+            if not approve:
                 self.cancel()
+                return
+            peer = req["peer_id"]
+            if peer in self.saving:
+                return
+            self.saving.add(peer)
+        try:
+            try:
+                self.store.put(peer, c.b64decode(req["secret"], 32), req["label"], pending=True)
+            except Exception:
+                with self.cv:
+                    if self.offer is offer:
+                        self.offer = None
+                    offer.decision = "rejected"
+                    self.cv.notify_all()
+                raise
+            with self.cv:
+                commit = self._current() is offer and not self.stop.is_set()
+                if commit:
+                    # Consume the approval atomically. Keep slow vault I/O outside cv.
+                    self.offer = None
+            if not commit:
+                self.store.discard_pending(peer)
+                return
+            try:
+                self.store.confirm(peer)
+            except Exception:
+                with self.cv:
+                    offer.decision = "rejected"
+                    self.cv.notify_all()
+                self.store.discard_pending(peer)
+                raise
+            with self.cv:
+                self.saving.discard(peer)
+                offer.decision = "ok"
+                self.cv.notify_all()
+        finally:
+            with self.cv:
+                self.saving.discard(peer)
+
+    def active_address(self):
+        with self.cv:
+            if self.slot:
+                try:
+                    return self.slot[1].local_address()
+                except OSError:
+                    return None
 
     def disconnect(self, peer=None):
         with self.cv:
@@ -151,8 +251,10 @@ class WifiListener:
 
     def revoke(self, peer):
         with self.cv:
-            self.store.revoke(peer)
-            self.disconnect(peer)
+            if self.offer and self.offer.request and self.offer.request["peer_id"] == peer:
+                self.cancel()
+        self.store.revoke(peer)
+        self.disconnect(peer)
 
     def close(self):
         with self.cv:
@@ -167,14 +269,26 @@ class WifiListener:
     def _accept(self):
         try:
             while not self.stop.is_set():
-                for sock in select.select(list(self.sockets), [], [], 0.2)[0]:
+                with self.cv:
+                    if not self.sockets:
+                        self.cv.wait(0.2)
+                        continue
+                    self._polling = self.sockets
+                try:
+                    ready = select.select(list(self._polling), [], [], 0.2)[0]
+                finally:
+                    with self.cv:
+                        self._polling = None
+                        self.cv.notify_all()
+                for sock in ready:
                     try:
-                        raw, addr = sock.accept()
-                        ip = addr[0]
                         with self.cv:
+                            if sock not in self.sockets or self.stop.is_set():
+                                continue
+                            raw, addr = sock.accept()
+                            ip = addr[0]
                             if (
-                                self.stop.is_set()
-                                or not self.sockets[sock].allows(ip)
+                                not self.sockets[sock].allows(ip)
                                 or len(self.pending) >= 8
                                 or sum(a == ip for a, p in self.pending.values()) >= 2
                             ):
@@ -285,7 +399,11 @@ class WifiListener:
                 raise Refused("rate_limited")
         request = self._receive(stream, {"pin_pair_start", "pair_request", "connect_request"})
         if request["type"] in ("pin_pair_start", "pair_request"):
+            with self.cv:
+                self.pairing_replies.add(stream)
             self._pair(stream, request)
+            with self.cv:
+                self.pairing_replies.discard(stream)
             request = self._receive(stream, {"connect_request"})
         peer = request["peer_id"]
         with self.cv:
@@ -293,7 +411,7 @@ class WifiListener:
             if sum(p == peer and time.monotonic() - at < 60 for a, p, at in self.failures) >= 5:
                 raise Refused("rate_limited")
             secret = self.store.secret(peer)
-            if not secret:
+            if peer in self.saving or not secret:
                 raise Refused("revoked")
         session, nonce = secrets.token_bytes(16), secrets.token_bytes(32)
         send(stream, "challenge", session_id=c.b64encode(session), nonce=c.b64encode(nonce))
@@ -362,6 +480,8 @@ class WifiListener:
             pass
         finally:
             with self.cv:
+                # Refusals send their error here in _serve, after _pair has unwound.
+                self.pairing_replies.discard(stream)
                 self.pending.pop(stream, None)
             if not handed:
                 stream.close()

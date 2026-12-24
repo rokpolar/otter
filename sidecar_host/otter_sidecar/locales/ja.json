@@ -1,6 +1,7 @@
 {
   "1920 long side": "長辺 1920",
   "2560 long side": "長辺 2560",
+  "ADB command failed. Reconnect the cable or restart ADB.": "ADB コマンドに失敗しました。ケーブルを接続し直すか、ADB を再起動してください。",
   "ADB did not respond in time. Reconnect the cable or restart ADB.": "ADB が時間内に応答しませんでした。ケーブルを接続し直すか、ADB を再起動してください。",
   "Accept Wi-Fi connections": "Wi-Fi 接続を受け入れる",
   "Adds a virtual camera to this PC. Ubuntu asks for an administrator password.": "この PC に仮想カメラを追加します。Ubuntu が管理者パスワードを求めます。",
@@ -76,6 +77,7 @@
   "GStreamer plugins are required: {plugins}": "GStreamer プラグインが必要です: {plugins}",
   "In Windows display settings, set the virtual monitor to “Extend these displays”.": "Windows のディスプレイ設定で仮想モニターを「表示画面を拡張する」に設定してください。",
   "Input and help": "入力とヘルプ",
+  "Install Otter on the tablet.": "タブレットに Otter をインストールしてください。",
   "Install Otter from the .deb to prepare the camera here.": "ここでカメラを準備するには、.deb パッケージから Otter をインストールしてください。",
   "Install the pkexec package, then try again.": "pkexec パッケージをインストールしてから再試行してください。",
   "Invalid video packet size.": "映像パケットのサイズが無効です。",
@@ -168,6 +170,7 @@
   "The virtual display driver doesn't offer the selected resolution. Add the mode to the driver or pick another resolution in Settings.": "仮想ディスプレイドライバーに選択した解像度がありません。ドライバーにモードを追加するか、設定で別の解像度を選んでください。",
   "The virtual microphone stopped because PipeWire isn't responding.": "PipeWire が応答しないため仮想マイクが停止しました。",
   "The virtual microphone stopped working.": "仮想マイクが停止しました。",
+  "The virtual monitor is the main display right now. Turn on your monitor, or make another display the main one in Windows display settings.": "現在、仮想モニターがメイン ディスプレイになっています。お使いのモニターの電源を入れるか、Windows のディスプレイ設定で別の画面をメイン ディスプレイにしてください。",
   "This PC's address": "この PC のアドレス",
   "This kernel has no v4l2loopback module. Install the linux-modules-v4l2loopback-generic package for your kernel and restart. See the Ubuntu setup guide.": "このカーネルには v4l2loopback モジュールがありません。カーネルに合う linux-modules-v4l2loopback-generic パッケージをインストールして再起動してください。Ubuntu セットアップガイドを確認してください。",
   "This tablet app's protocol version isn't supported.": "このタブレットアプリのプロトコルバージョンは非対応です。",
