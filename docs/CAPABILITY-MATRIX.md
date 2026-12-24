@@ -10,7 +10,7 @@
 | 기능 | macOS 14+ | Windows 10/11 | Ubuntu GNOME Wayland | Ubuntu X11 |
 | --- | --- | --- | --- | --- |
 | 미러링 | ✅ ScreenCaptureKit | ✅ FFmpeg gdigrab | ✅ Mutter ScreenCast | ✅ ximagesrc |
-| 화면 확장(가상 디스플레이) | 🟡 비공개 CGVirtualDisplay API(만들지 못하면 미러링으로 표시) | 🟡 사용자가 설치한 서명된 IDD 드라이버 필요(Virtual Display Driver 26.12.3로 실기 확인) | ✅ RecordVirtual | 🟡 미리 구성한 VIRTUAL/DUMMY 출력 필요 |
+| 화면 확장(가상 디스플레이) | 🟡 비공개 CGVirtualDisplay API(만들지 못하면 미러링으로 표시) | 🟡 서명된 IDD 드라이버 필요. 설치 파일에 Virtual Display Driver 26.12.3 포함(실기 확인), 연결할 때만 켬 | ✅ RecordVirtual | 🟡 미리 구성한 VIRTUAL/DUMMY 출력 필요 |
 | 배치(좌/우/위/아래) | ✅ 드래그 배치도 | ✅ | 🟡 단순 배치만 | 🟡 |
 | Wi-Fi (TLS 1.3, QR·6자리 코드·USB 등록, 탐색, 재연결, 혼잡 안내) | ✅ | ✅ WPF·DPAPI | ✅ GTK 4·Secret Service | ✅ GTK 4·Secret Service |
 | USB: ADB | ✅ (이번에 단일 기기 선택·`-s` 적용) | ✅ | ✅ | ✅ |

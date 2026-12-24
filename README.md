@@ -47,9 +47,9 @@ Otter는 태블릿을 컴퓨터의 화면, 입력 장치, 웹캠으로 쓰는 �
 
 ## 사용 방법
 
-macOS DMG, Windows x64 ZIP, Ubuntu `.deb`, Android APK는 [GitHub Releases](https://github.com/rokpolar/otter/releases)에서 받습니다.
-Windows ZIP은 코드 서명이 없습니다. SmartScreen 경고가 뜨면 **추가 정보 → 실행**을 누르고, Smart App Control이 켜진 Windows 11은 지원하지 않습니다.
-Windows에서는 Python·adb·FFmpeg를 따로 설치해야 합니다([Windows 호스트 안내](docs/SIDECAR-HOSTS.md#windows-1011)).
+macOS DMG, Windows x64 설치 파일, Ubuntu `.deb`, Android APK는 [GitHub Releases](https://github.com/rokpolar/otter/releases)에서 받습니다.
+Windows 설치 파일은 코드 서명이 없습니다. SmartScreen 경고가 뜨면 **추가 정보 → 실행**을 누르고, Smart App Control이 켜진 Windows 11은 지원하지 않습니다.
+Windows에서는 `Otter-<버전>-windows-x64-setup.exe`를 실행하면 .NET·Python·adb·FFmpeg와 화면 확장용 가상 디스플레이 드라이버까지 함께 설치됩니다. 드라이버를 설치할 때만 관리자 승인을 한 번 묻습니다([Windows 호스트 안내](docs/SIDECAR-HOSTS.md#windows-1011)).
 Ubuntu에서는 내려받은 `.deb` 파일을 `sudo apt install ./otter_1.1.0_all.deb`처럼 설치합니다. 파일 이름은 내려받은 패키지에 맞춰 바꿉니다. USB 실기 연결은 Ubuntu 26.04 GNOME Wayland에서 확인했습니다.
 
 **소스에서 빌드하기**
@@ -78,6 +78,8 @@ meson setup linux/build linux && meson install -C linux/build   # 이후 앱 목
 ```powershell
 # Windows 10/11 (.NET 8 SDK, Python 3.10+, adb, FFmpeg 필요)
 dotnet build windows/Otter.sln -c Release
+# 설치 파일 만들기: build/installer/Otter-<버전>-windows-x64-setup.exe
+powershell -ExecutionPolicy Bypass -File windows/installer/build.ps1
 ```
 
 **3. 연결**
@@ -91,7 +93,7 @@ dotnet build windows/Otter.sln -c Release
 
 - Mac은 DMG를 열어 Otter를 응용 프로그램 폴더로 끌어 놓습니다. DMG는 공증하지 않았으니 처음 한 번 시스템 설정 › 개인정보 보호 및 보안에서 **그래도 열기**를 누르세요.
 - Samsung 기기는 **자동 차단**을 끄지 않으면 앱 설치와 ADB가 막힙니다.
-- Windows 확장 모드는 서명된 가상 디스플레이(IDD) 드라이버가 따로 필요합니다.
+- Windows 확장 모드는 가상 디스플레이(IDD) 드라이버를 씁니다. 설치 파일에 들어 있고, 소스에서 빌드하면 따로 설치합니다.
 - Ubuntu GNOME에서 화면 공유 중 화면을 잠그면 세션이 끝날 수 있습니다. 화면을 잠그기 전에 공유를 멈추세요.
 - Ubuntu GNOME에서 기본 모니터 배율이 150%일 때 확장하면 공유 중에 100%로 바뀝니다. 공유를 끝내면 150%로 돌아옵니다.
 - 호스트별 설치와 문제 해결은 [플랫폼별 호스트 안내](docs/SIDECAR-HOSTS.md), 배포 절차는 [릴리스 체크리스트](docs/RELEASE-CHECKLIST.md)를 참고하세요.
