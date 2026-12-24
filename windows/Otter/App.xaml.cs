@@ -11,29 +11,39 @@ public partial class App : Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
-        if (e.Args is ["--wifi-vault", var action])
-        {
-            Shutdown(Otter.Sidecar.Services.WifiVault.Run(action));
-            return;
-        }
         base.OnStartup(e);
-        if (!_instance.Acquire())
+        // A closing instance keeps the mutex until the host has restored the display.
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        while (!_instance.Acquire())
         {
-            try { await DesktopInstance.SendAsync("open"); }
-            catch (Exception error) when (error is IOException or OperationCanceledException or UnauthorizedAccessException)
+            if (deadline.IsCancellationRequested)
             {
                 MessageBox.Show(Strings.Get("Str.CannotOpenRunningWindow"), "Otter");
+                Shutdown();
+                return;
             }
-            Shutdown();
-            return;
+            try
+            {
+                if (await DesktopInstance.RequestOpenAsync())
+                {
+                    Shutdown();
+                    return;
+                }
+            }
+            catch (Exception error) when (error is IOException or OperationCanceledException or UnauthorizedAccessException) { }
+            await Task.Delay(150);
         }
         AppTheme.Apply();
         var window = new MainWindow();
-        _instance.Listen(_ => Dispatcher.BeginInvoke(new Action(() =>
+        _instance.Listen(() => Dispatcher.InvokeAsync(() =>
         {
-            if (window.WindowState == WindowState.Minimized) window.WindowState = WindowState.Normal;
+            if (!window.IsEnabled || !window.IsVisible)
+                return false;
+            if (window.WindowState == WindowState.Minimized)
+                window.WindowState = WindowState.Normal;
             window.Activate();
-        })));
+            return true;
+        }).Task);
         window.Show();
     }
 

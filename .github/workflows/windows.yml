@@ -22,6 +22,7 @@ jobs:
         with:
           python-version: '3.11'
       - run: dotnet build windows/Otter.sln -c Release
+      - run: dotnet test windows/Otter.sln -c Release --no-build
       - name: Shared Android protocol and session tests
         run: |
           $env:PYTHONPATH = "sidecar_host"

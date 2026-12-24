@@ -28,10 +28,10 @@ class VideoSender:
         self.pps: bytes | None = None
         self.sent_sets: tuple[bytes, bytes] | None = None
         self.frames_sent = 0
-        self.last_report = time.monotonic()
+        self.last_report = time.perf_counter()
 
     def send(self, nals: list[bytes]) -> None:
-        pts = int((time.monotonic() - self.started) * 1_000_000)
+        pts = max(0, int((time.perf_counter() - self.started) * 1_000_000))
         frame = FramePacket(nals, pts)
         self.sps = frame.sps or self.sps
         self.pps = frame.pps or self.pps
@@ -44,7 +44,7 @@ class VideoSender:
 
         self.sock.sendall(frame.to_wire())
         self.frames_sent += 1
-        self._report(time.monotonic())
+        self._report(time.perf_counter())
 
     def _send_config(self, sps: bytes, pps: bytes) -> None:
         if self.sent_sets == (sps, pps):
@@ -68,7 +68,7 @@ class VideoSender:
             fps=video.fps,
             bitrate=video.bitrate,
             measuredFps=round(self.frames_sent / max(0.001, now - self.last_report)),
-            elapsed=round(now - self.started, 3),
+            elapsed=round(max(0, now - self.started), 3),
         )
         self.last_report = now
         self.frames_sent = 0

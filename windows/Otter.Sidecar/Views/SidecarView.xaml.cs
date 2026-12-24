@@ -88,7 +88,9 @@ public partial class SidecarView : UserControl, IAsyncDisposable
 
         _refreshing = true;
         (options.Mode == "mirror" ? ModeMirror : ModeExtend).IsChecked = true;
-        (_session.Priority switch { 8 => PriorityPen, 30 => PrioritySharp, _ => PriorityBalance }).IsChecked = true;
+        PriorityPen.IsChecked = _session.Priority == 8;
+        PriorityBalance.IsChecked = _session.Priority == 18;
+        PrioritySharp.IsChecked = _session.Priority == 30;
         _refreshing = false;
     }
 
@@ -114,7 +116,7 @@ public partial class SidecarView : UserControl, IAsyncDisposable
             return;
         _code = code;
         PairPin.Text = wifi?.PinCode.Insert(3, " ") ?? "";
-        Qr.Source = wifi != null ? Picture(code) : null;
+        Qr.Source = wifi != null ? Picture(code, PixelScale()) : null;
     }
 
     private void ShowTimeLeft()
@@ -124,16 +126,27 @@ public partial class SidecarView : UserControl, IAsyncDisposable
             ? Strings.Format("Str.MinutesLeft", left / 60, left % 60) : Strings.Format("Str.SecondsLeft", left);
     }
 
-    private static BitmapSource Picture(string text)
+    private double PixelScale() => VisualTreeHelper.GetDpi(this).DpiScaleX * LayoutTransform.Value.M11;
+
+    protected override void OnDpiChanged(DpiScale oldDpi, DpiScale newDpi)
+    {
+        base.OnDpiChanged(oldDpi, newDpi);
+        if (_code.Length > 0)
+            Qr.Source = Picture(_code, newDpi.DpiScaleX * LayoutTransform.Value.M11);
+    }
+
+    internal static BitmapSource Picture(string text, double scale)
     {
         using var generator = new QRCodeGenerator();
-        using var qr = generator.CreateQrCode(text, QRCodeGenerator.ECCLevel.M);
-        int size = qr.ModuleMatrix.Count;
+        using var qr = generator.CreateQrCode(text, QRCodeGenerator.ECCLevel.L);
+        var modules = qr.ModuleMatrix.Count;
+        var pitch = Math.Max(2, (int)Math.Ceiling(200 * scale / modules));
+        var size = modules * pitch;
         var pixels = new byte[size * size];
         for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
-                pixels[y * size + x] = qr.ModuleMatrix[y][x] ? (byte)0 : (byte)255;
-        return BitmapSource.Create(size, size, 96, 96, PixelFormats.Gray8, null, pixels, size);
+                pixels[y * size + x] = qr.ModuleMatrix[y / pitch][x / pitch] ? (byte)0 : (byte)255;
+        return BitmapSource.Create(size, size, 96 * scale, 96 * scale, PixelFormats.Gray8, null, pixels, size);
     }
 
     private void CreateCodeClicked(object sender, RoutedEventArgs e) => _session.CreateCode();
@@ -141,10 +154,10 @@ public partial class SidecarView : UserControl, IAsyncDisposable
     private void AllowClicked(object sender, RoutedEventArgs e) => _session.Decide(true);
     private void DeclineClicked(object sender, RoutedEventArgs e) => _session.Decide(false);
     private void PauseClicked(object sender, RoutedEventArgs e) => _session.Pause();
-    private void ResumeClicked(object sender, RoutedEventArgs e) => _session.Start();
+    private void ResumeClicked(object sender, RoutedEventArgs e) => _session.Retry();
 
     private void LowerQualityClicked(object sender, RoutedEventArgs e) =>
-        _session.Update(_session.Options with { Bitrate = 4, Fps = 30 });
+        _session.LowerQuality();
 
     private void CopyCodeClicked(object sender, RoutedEventArgs e)
     {
@@ -167,7 +180,7 @@ public partial class SidecarView : UserControl, IAsyncDisposable
     private void PriorityChosen(object sender, RoutedEventArgs e)
     {
         if (!_refreshing)
-            _session.Update(_session.Options with { Bitrate = int.Parse((string)((RadioButton)sender).Tag) });
+            _session.Prioritize(int.Parse((string)((RadioButton)sender).Tag));
     }
 
     private void OpenSettings(object sender, RoutedEventArgs e)
@@ -178,6 +191,8 @@ public partial class SidecarView : UserControl, IAsyncDisposable
             _settings.Closed += (_, _) => _settings = null;
             _settings.Show();
         }
+        if (_settings.WindowState == WindowState.Minimized)
+            _settings.WindowState = WindowState.Normal;
         _settings.Activate();
     }
 }

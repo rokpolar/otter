@@ -51,7 +51,7 @@ internal static class PythonRuntimeLocator
             }
             catch (TimeoutException)
             {
-                probe.Kill(true);
+                HostBridge.Kill(probe);
                 return false;
             }
             return probe.ExitCode == 0;
@@ -71,6 +71,8 @@ internal static class PythonRuntimeLocator
             RedirectStandardInput = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            // Without this the pipe uses the console code page, cp949 on a Korean Windows. No BOM: it would spoil the first command.
+            StandardInputEncoding = new UTF8Encoding(false),
             StandardOutputEncoding = Encoding.UTF8,
             StandardErrorEncoding = Encoding.UTF8,
         };

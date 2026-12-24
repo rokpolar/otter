@@ -3,7 +3,6 @@
 import io
 import json
 import secrets
-import shutil
 import socket
 import sys
 import threading
@@ -15,6 +14,7 @@ from otter_sidecar.application.streaming import VideoSender
 from otter_sidecar.cli import NdjsonHostBridge
 from otter_sidecar.domain.model import Video
 from otter_sidecar.network import contract as c
+from otter_sidecar.network import listener as listener_module
 from otter_sidecar.network.adapter import SocketStream, WriteStalled
 from otter_sidecar.network.discovery import Discovery, Interface
 from otter_sidecar.network.identity import HostIdentity
@@ -24,7 +24,7 @@ from otter_sidecar.network.stores import MemoryVault, PeerStore, SecretVault, pl
 from otter_sidecar.network.stream import Health, SerializedOutput, WifiWriter
 from otter_sidecar.protocol.packets import packet, read_exact, read_packet
 from otter_sidecar.transport.wifi import WifiConnection
-from test_wifi_tls_spike import HELLO, client_context, receive, send
+from test_wifi_tls_spike import HELLO, OPENSSL, client_context, receive, send
 
 LO = Interface("lo", "127.0.0.1", 8)
 
@@ -37,7 +37,7 @@ def wait(check, seconds=4):
         time.sleep(0.01)
 
 
-@unittest.skipUnless(shutil.which("openssl"), "needs openssl")
+@unittest.skipUnless(OPENSSL, "needs openssl")
 class ListenerTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -124,6 +124,165 @@ class ListenerTests(unittest.TestCase):
         for sock in (first, retry):
             self.assertEqual(self.recv(sock)["type"], "pair_accepted")
 
+    def test_partial_refresh_waits_for_pairing_reply(self):
+        failed = Interface("missing", "10.0.0.1", 24)
+        service = WifiService(Mock(), lambda: [LO, failed], self.store)
+        service.identity = self.identity
+        service.listener = self.host
+        service.desired = [LO, failed]
+        service.bound = [LO]
+        service.retry_at = 0
+        self.addCleanup(service._unbind)
+        original = listener_module.send
+        for approve in (False, True):
+            with self.subTest(approve=approve):
+                req = self.request()
+                sock = self.tablet()
+                self.pair(sock, req)
+                blocked, resume = threading.Event(), threading.Event()
+
+                def pause_reply(stream, kind, **fields):
+                    if kind == "pair_accepted" or fields.get("code") == "rejected":
+                        blocked.set()
+                        resume.wait(5)
+                    original(stream, kind, **fields)
+
+                with patch.object(listener_module, "send", pause_reply):
+                    try:
+                        self.host.decide(req["invitation_id"], approve)
+                        self.assertTrue(blocked.wait(2))
+                        self.assertIsNone(self.host.offer)
+                        self.assertFalse(self.host.saving)
+                        if approve:
+                            self.assertEqual(self.store.secret(self.peer), self.secret)
+                        service._refresh()
+                        self.assertIs(service.listener, self.host)
+                        self.assertTrue(self.host.pairing_active())
+                    finally:
+                        resume.set()
+                    reply = self.recv(sock)
+                    if approve:
+                        self.assertEqual(reply["type"], "pair_accepted")
+                    else:
+                        self.assertEqual(reply["code"], "rejected")
+                    wait(lambda: not self.host.pairing_active())
+                sock.close()
+                wait(lambda: not self.host.pending)
+
+    @patch("otter_sidecar.network.service.Discovery")
+    def test_secondary_address_loss_preserves_pairing_reply(self, discovery):
+        other = Interface("lo2", "127.0.0.2", 8)
+        original = listener_module.send
+        for approve in (False, True):
+            with self.subTest(approve=approve):
+                store = PeerStore(MemoryVault())
+                nics = [LO, other]
+                service = WifiService(Mock(), lambda: list(nics), store)
+                service.identity = self.identity
+                service.port = 0
+                service.handle("sharing", True)
+                self.addCleanup(service._unbind)
+                self.host = service.listener
+                removed = next(s for s, n in self.host.sockets.items() if n == other)
+                req = self.request()
+                sock = self.tablet()
+                self.pair(sock, req)
+                blocked, resume = threading.Event(), threading.Event()
+
+                def pause_reply(stream, kind, **fields):
+                    if kind == "pair_accepted" or fields.get("code") == "rejected":
+                        blocked.set()
+                        resume.wait(5)
+                    original(stream, kind, **fields)
+
+                with patch.object(listener_module, "send", pause_reply):
+                    try:
+                        self.host.decide(req["invitation_id"], approve)
+                        self.assertTrue(blocked.wait(2))
+                        nics.remove(other)
+                        service._refresh()
+                        self.assertIs(service.listener, self.host)
+                        self.assertEqual(removed.fileno(), -1)
+                        self.assertEqual(service.bound, [LO])
+                        self.assertEqual(service.desired, [LO])
+                    finally:
+                        resume.set()
+                    reply = self.recv(sock)
+                    if approve:
+                        self.assertEqual(reply["type"], "pair_accepted")
+                    else:
+                        self.assertEqual(reply["code"], "rejected")
+                    wait(lambda: not self.host.pairing_active())
+                sock.close()
+                wait(lambda: not self.host.pending)
+                service._unbind()
+
+    @patch("otter_sidecar.network.service.Discovery")
+    def test_discovery_restart_clears_previous_warning(self, discovery):
+        other = Interface("lo2", "127.0.0.2", 8)
+        discovery.side_effect = [OSError("udp busy"), Mock()]
+        with patch("sys.stderr", io.StringIO()):
+            service, nics, conn, sock = self._dual_address_session(other)
+        self.assertIn("27185", service.problem)
+        nics.remove(other)
+        service._refresh()
+        self.assertEqual(service.problem, "")
+        self.assertIs(service.listener, self.host)
+
+    def _dual_address_session(self, other):
+        nics = [LO, other]
+        service = WifiService(Mock(), lambda: list(nics), self.store)
+        service.identity = self.identity
+        service.port = 0
+        self.addCleanup(service._unbind)
+        service.handle("sharing", True)
+        self.host = service.listener
+        self.assertEqual(service.bound, nics)
+        self.store.put(self.peer, self.secret, "Tab")
+        conn = self.waiter()
+        sock = self.tablet()
+        self.assertEqual(self.auth(sock)["type"], "session_ready")
+        wait(lambda: conn.stream is not None)
+        self.assertEqual(self.host.active_address(), LO.address)
+        return service, nics, conn, sock
+
+    @patch("otter_sidecar.network.service.Discovery")
+    def test_secondary_address_loss_preserves_authenticated_session(self, discovery):
+        other = Interface("lo2", "127.0.0.2", 8)
+        service, nics, conn, sock = self._dual_address_session(other)
+        removed = next(s for s, n in self.host.sockets.items() if n == other)
+        nics.remove(other)
+        service._refresh()
+        self.assertIs(service.listener, self.host)
+        self.assertEqual(removed.fileno(), -1)
+        self.assertEqual(list(self.host.sockets.values()), [LO])
+        self.assertEqual(service.bound, [LO])
+        self.assertEqual(self.host.endpoints, (c.Endpoint(LO.address, self.host.port),))
+        discovery.return_value.close.assert_called_once()
+        self.assertEqual(discovery.call_args.args[0], [LO])
+        sock.sendall(HELLO)
+        self.assertEqual(
+            read_exact(conn.stream, len(HELLO), self.stop, time.monotonic() + 2), HELLO
+        )
+        self.assertTrue(self.host.thread.is_alive())
+        self.assertEqual(self.auth(self.tablet())["code"], "busy")
+
+    @patch("otter_sidecar.network.service.Discovery")
+    def test_active_address_loss_ends_session_and_rebinds(self, discovery):
+        other = Interface("lo2", "127.0.0.2", 8)
+        service, nics, conn, sock = self._dual_address_session(other)
+        nics.remove(LO)
+        service._refresh()
+        self.assertIsNot(service.listener, self.host)
+        self.assertTrue(self.host.stop.is_set())
+        self.assertEqual(sock.recv(1), b"")
+        self.assertEqual(service.bound, [other])
+        self.assertEqual(
+            service.listener.endpoints, (c.Endpoint(other.address, service.listener.port),)
+        )
+        with socket.create_connection((other.address, service.listener.port), timeout=2):
+            pass
+
     def test_failed_commit_never_accepts(self):
         req = self.request()
         sock = self.tablet()
@@ -132,7 +291,7 @@ class ListenerTests(unittest.TestCase):
         with self.assertRaises(OSError):
             self.host.decide(req["invitation_id"], True)
         self.assertIsNone(self.store.secret(self.peer))
-        self.host.cancel()
+        self.assertIsNone(self.host.offer)
         self.assertEqual(self.recv(sock)["code"], "rejected")
 
     def test_decline_expiry_and_cancel(self):
@@ -253,12 +412,17 @@ class ListenerTests(unittest.TestCase):
         nics = [LO]
         service = WifiService(Mock(), lambda: list(nics), self.store)
         service.port = self.host.port
-        with patch("otter_sidecar.network.service.Discovery"):
+        # The preferred port is deliberately occupied. Check the diagnostic as well as fallback.
+        with (
+            patch("otter_sidecar.network.service.Discovery"),
+            patch("sys.stderr", new_callable=io.StringIO) as errors,
+        ):
             try:
                 service.command("sharing", True)
                 wait(lambda: service.listener)
                 listener = service.listener
                 self.assertNotEqual(listener.port, self.host.port)
+                self.assertIn("Wi-Fi bind failed:", errors.getvalue())
                 service.command("invite")
                 wait(lambda: listener.status()["invitation"])
                 nics.clear()
@@ -295,7 +459,7 @@ class ListenerTests(unittest.TestCase):
 
                 def refresh(*current):
                     nics[:] = current
-                    clock.monotonic.return_value += 6
+                    clock.monotonic.return_value += 16
                     wait(lambda: service.nics == list(current))
 
                 try:
@@ -496,6 +660,42 @@ def secret_service(locked=False, unlocks=True, entry=None):
 
 
 class SecretVaultTests(unittest.TestCase):
+    def test_enabled_status_leaves_quarantined_peers_untouched(self):
+        api = secret_service(entry={"peers": {"a": {"label": "Tab", "pending": True}}})
+        store = self.open(api)
+        service = WifiService(Mock(), lambda: [], store)
+        service.enabled = True
+        for locked in (False, True):
+            api.Collection.for_alias_sync.return_value.get_locked.return_value = locked
+            service.handle("status")
+            service.publish()
+            self.assertEqual(service.last["peers"], [])
+            self.assertEqual(store.quarantine, {"a"})
+            api.Service.get_sync.return_value.unlock_sync.assert_not_called()
+            api.password_store_sync.assert_not_called()
+
+    def test_status_never_unlocks_or_writes(self):
+        for locked, existing in ((True, False), (False, False), (False, True)):
+            api = secret_service(locked=locked, unlocks=False)
+            collection = api.Collection.for_alias_sync.return_value
+            item = Mock()
+            item.get_secret.return_value.get_text.return_value = json.dumps(self.ENTRY)
+            collection.search_sync.return_value = [item] if existing else []
+            modules = {"gi": Mock(), "gi.repository": Mock(Secret=api)}
+            service = WifiService(Mock(), lambda: [])
+            with patch.dict(sys.modules, modules), patch.object(sys, "platform", "linux"):
+                service.handle("status")
+                service.publish()
+                self.assertIsNone(service.store)
+                self.assertEqual(
+                    service.last["peers"], [{"id": "a", "label": "Tab"}] if existing else []
+                )
+                api.Service.get_sync.return_value.unlock_sync.assert_not_called()
+                api.password_lookup_sync.assert_not_called()
+                api.password_store_sync.assert_not_called()
+                if locked:
+                    collection.search_sync.assert_not_called()
+
     ENTRY = {"peers": {"a": {"label": "Tab", "secret": c.b64encode(bytes(32))}}}
 
     def open(self, api):

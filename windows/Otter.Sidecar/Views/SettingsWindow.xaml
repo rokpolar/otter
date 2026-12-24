@@ -75,7 +75,7 @@
                     </ComboBox>
                 </views:SettingRow>
                 <views:SettingRow Label="{DynamicResource Str.SetupGuide}">
-                    <Button Content="{DynamicResource Str.Open}" Click="OpenGuide" AutomationProperties.Name="{DynamicResource Str.SetupGuide}"/>
+                    <Button Content="{DynamicResource Str.Open}" Click="OpenGuide" ToolTip="GitHub · SIDECAR-HOSTS.md" AutomationProperties.Name="{DynamicResource Str.SetupGuide}"/>
                 </views:SettingRow>
                 <views:SettingRow x:Name="DiagnosticsRow" Label="{DynamicResource Str.Diagnostics}" IsProblem="True">
                     <Button x:Name="CopyReportButton" Content="{DynamicResource Str.Copy}" ToolTip="{DynamicResource Str.DiagnosticsNote}" Click="CopyReport" AutomationProperties.Name="{DynamicResource Str.CopyDiagnostics}"/>

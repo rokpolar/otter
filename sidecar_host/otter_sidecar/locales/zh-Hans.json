@@ -1,6 +1,7 @@
 {
   "1920 long side": "长边 1920",
   "2560 long side": "长边 2560",
+  "ADB command failed. Reconnect the cable or restart ADB.": "ADB 命令失败。请重新连接数据线或重启 ADB。",
   "ADB did not respond in time. Reconnect the cable or restart ADB.": "ADB 未及时响应。请重新连接数据线或重启 ADB。",
   "Accept Wi-Fi connections": "允许 Wi-Fi 连接",
   "Adds a virtual camera to this PC. Ubuntu asks for an administrator password.": "在此电脑上添加虚拟摄像头。Ubuntu 会要求输入管理员密码。",
@@ -76,6 +77,7 @@
   "GStreamer plugins are required: {plugins}": "缺少 GStreamer 插件：{plugins}",
   "In Windows display settings, set the virtual monitor to “Extend these displays”.": "请在 Windows 显示设置中将虚拟显示器设为“扩展这些显示器”。",
   "Input and help": "输入与帮助",
+  "Install Otter on the tablet.": "请在平板电脑上安装 Otter。",
   "Install Otter from the .deb to prepare the camera here.": "请通过 .deb 安装 Otter 后再在此准备摄像头。",
   "Install the pkexec package, then try again.": "请安装 pkexec 软件包后重试。",
   "Invalid video packet size.": "视频数据包大小无效。",
@@ -168,6 +170,7 @@
   "The virtual display driver doesn't offer the selected resolution. Add the mode to the driver or pick another resolution in Settings.": "虚拟显示器驱动未提供所选分辨率。请向驱动添加该模式，或在设置中选择其他分辨率。",
   "The virtual microphone stopped because PipeWire isn't responding.": "由于 PipeWire 无响应，虚拟麦克风已停止。",
   "The virtual microphone stopped working.": "虚拟麦克风已停止工作。",
+  "The virtual monitor is the main display right now. Turn on your monitor, or make another display the main one in Windows display settings.": "虚拟显示器目前是主显示器。请打开您的显示器，或在 Windows 显示设置中将其他显示器设为主显示器。",
   "This PC's address": "此电脑的地址",
   "This kernel has no v4l2loopback module. Install the linux-modules-v4l2loopback-generic package for your kernel and restart. See the Ubuntu setup guide.": "当前内核没有 v4l2loopback 模块。请为您的内核安装 linux-modules-v4l2loopback-generic 软件包并重启。请查看 Ubuntu 安装指南。",
   "This tablet app's protocol version isn't supported.": "不支持此平板应用的协议版本。",

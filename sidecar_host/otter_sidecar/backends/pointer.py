@@ -1,5 +1,6 @@
 import logging
 import threading
+import time
 from abc import abstractmethod
 
 from ..domain.model import Options, Rect, Video
@@ -26,15 +27,26 @@ class PointerBackend(DisplayBackend):
             self.down = pressed
 
     def cancel_input(self) -> None:
-        if not self.down:
-            return
-        try:
-            self._send_pointer(None, False)
-            self.down = False
-        except Exception:
-            logging.getLogger(__name__).warning(
-                "Could not release the pointer button", exc_info=True
-            )
+        if self.down:
+            self._retry_release(self._release_primary)
+
+    def _release_primary(self):
+        self._send_pointer(None, False)
+        self.down = False
+
+    @staticmethod
+    def _retry_release(release):
+        for attempt in range(3):
+            try:
+                release()
+                return
+            except Exception:
+                if attempt == 2:
+                    logging.getLogger(__name__).warning(
+                        "Could not release the pointer button", exc_info=True
+                    )
+                else:
+                    time.sleep(0.01)
 
     @abstractmethod
     def _send_pointer(self, position: Touch | None, pressed: bool | None) -> None: ...

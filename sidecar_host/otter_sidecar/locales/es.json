@@ -1,6 +1,7 @@
 {
   "1920 long side": "1920 lado largo",
   "2560 long side": "2560 lado largo",
+  "ADB command failed. Reconnect the cable or restart ADB.": "Falló el comando ADB. Vuelve a conectar el cable o reinicia ADB.",
   "ADB did not respond in time. Reconnect the cable or restart ADB.": "ADB no respondió a tiempo. Vuelve a conectar el cable o reinicia ADB.",
   "Accept Wi-Fi connections": "Aceptar conexiones Wi-Fi",
   "Adds a virtual camera to this PC. Ubuntu asks for an administrator password.": "Añade una cámara virtual a este PC. Ubuntu pedirá una contraseña de administrador.",
@@ -76,6 +77,7 @@
   "GStreamer plugins are required: {plugins}": "Se requieren complementos de GStreamer: {plugins}",
   "In Windows display settings, set the virtual monitor to “Extend these displays”.": "En los ajustes de pantalla de Windows, configura el monitor virtual como «Extender estas pantallas».",
   "Input and help": "Entrada y ayuda",
+  "Install Otter on the tablet.": "Instala Otter en la tableta.",
   "Install Otter from the .deb to prepare the camera here.": "Instala Otter desde el paquete .deb para preparar la cámara aquí.",
   "Install the pkexec package, then try again.": "Instala el paquete pkexec e inténtalo de nuevo.",
   "Invalid video packet size.": "Tamaño de paquete de vídeo no válido.",
@@ -168,6 +170,7 @@
   "The virtual display driver doesn't offer the selected resolution. Add the mode to the driver or pick another resolution in Settings.": "El controlador de pantalla virtual no ofrece la resolución seleccionada. Añade el modo al controlador o elige otra resolución en Ajustes.",
   "The virtual microphone stopped because PipeWire isn't responding.": "El micrófono virtual se detuvo porque PipeWire no responde.",
   "The virtual microphone stopped working.": "El micrófono virtual dejó de funcionar.",
+  "The virtual monitor is the main display right now. Turn on your monitor, or make another display the main one in Windows display settings.": "El monitor virtual es ahora la pantalla principal. Enciende tu monitor o elige otra pantalla como principal en los ajustes de pantalla de Windows.",
   "This PC's address": "Dirección de este PC",
   "This kernel has no v4l2loopback module. Install the linux-modules-v4l2loopback-generic package for your kernel and restart. See the Ubuntu setup guide.": "Este kernel no tiene el módulo v4l2loopback. Instala el paquete linux-modules-v4l2loopback-generic para tu kernel y reinicia. Consulta la guía de configuración de Ubuntu.",
   "This tablet app's protocol version isn't supported.": "La versión de protocolo de esta app de tablet no es compatible.",

@@ -73,6 +73,7 @@ class StreamingSession:
         self.failure_lock = threading.Lock()
         self.failure: Exception | None = None
         self.ready_time: float | None = None
+        self.previous_serial = ""
         self.connection = None
         self.capture = None
         self.reader: threading.Thread | None = None
@@ -83,7 +84,7 @@ class StreamingSession:
             self.connection.interrupt()
 
     def run(self) -> None:
-        started = time.monotonic()
+        started = time.perf_counter()
         try:
             self.connection = self._create_connection()
             self.watchdog = threading.Thread(target=self._watch, name="OtterCancel", daemon=True)
@@ -99,7 +100,7 @@ class StreamingSession:
                 and not self.options.transport.is_wifi
             )
             if self.options.transport.is_wifi:
-                self.health = Health(getattr(self.connection, "features", 0), time.monotonic())
+                self.health = Health(getattr(self.connection, "features", 0), time.perf_counter())
                 self.writer = WifiWriter(self.output, self.health, self.stop, self._fail)
                 self._start_reader(sock)
             self.capture = self.backend_factory(self.options, video, self.stop, self.emit)
@@ -191,14 +192,21 @@ class StreamingSession:
 
     def provision(self, body):
         if self.usb_pairing and not self._cancelled():
-            self.output.sendall(packet(c.WIFI_PROVISION, body))
+            try:
+                self.output.sendall(packet(c.WIFI_PROVISION, body))
+            except OSError as error:
+                self._fail(error)
+                raise
 
     def _create_connection(self):
         """USB factories keep their 1.2.0 signature (the serial); Wi-Fi gets its own config."""
         transport = self.options.transport
         if transport.is_wifi:
             return self.wifi_connection_factory(transport)
-        return self.connection_factory(self.options.serial)
+        connection = self.connection_factory(self.options.serial)
+        if isinstance(connection, AdbConnection) and not self.options.serial:
+            connection.serial = self.previous_serial
+        return connection
 
     def _capabilities(self) -> bytes:
         # Windows and Ubuntu inject pointer input only: no pressure or tilt.
@@ -250,7 +258,7 @@ class StreamingSession:
         while not self.watch_done.wait(0.1):
             if self.writer:
                 try:
-                    self.writer.control(self.health.tick(time.monotonic()))
+                    self.writer.control(self.health.tick(time.perf_counter()))
                 except (TimeoutError, ConnectionError):
                     self._fail(ConnectionError(_("Wi-Fi stopped responding. Reconnecting…")))
             if self.ready_time and not self.first_frame.is_set():
@@ -271,6 +279,7 @@ class StreamingSession:
                 return
 
     def _receive_input(self, sock) -> None:
+        warnings = 0
         input_active = self.options.input_enabled
         try:
             while not self._cancelled():
@@ -278,7 +287,7 @@ class StreamingSession:
                 if self._cancelled():
                     return
                 if self.writer and kind in (c.PING, c.PONG, c.RECV_REPORT):
-                    self.writer.control(self.health.receive(kind, body, time.monotonic()))
+                    self.writer.control(self.health.receive(kind, body, time.perf_counter()))
                 if self.usb_pairing and kind in (c.WIFI_OFFER, c.WIFI_PROVISION_RESULT):
                     control = c.parse_control(kind, body)
                     if control and kind == c.WIFI_OFFER:
@@ -305,8 +314,16 @@ class StreamingSession:
                     else:
                         self.capture.gesture(Gesture.parse(body))
                 except Exception as error:
-                    input_active = False
                     self.capture.cancel_input()
+                    if isinstance(error, OSError):
+                        if warnings < 3:
+                            self.emit(
+                                "streaming" if self.first_frame.is_set() else "preparing",
+                                str(error),
+                            )
+                            warnings += 1
+                        continue
+                    input_active = False
                     self.emit(
                         "streaming" if self.first_frame.is_set() else "preparing",
                         _("Touch input stopped. Video sharing continues. {detail}").format(

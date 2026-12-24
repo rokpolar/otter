@@ -133,6 +133,8 @@ def _pairs(pairs):
 def _int(text: str) -> int:
     if text.startswith("-"):
         raise ContractError("negative integer")
+    if len(text) > len(str(MAX_SAFE_INTEGER)):
+        raise ContractError("integer out of range")
     value = int(text)
     if value > MAX_SAFE_INTEGER:
         raise ContractError("integer out of range")

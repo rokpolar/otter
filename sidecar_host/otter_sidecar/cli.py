@@ -1,5 +1,6 @@
 """NDJSON process bridge for the WPF shell. stdout contains events only."""
 
+import io
 import json
 import sys
 import threading
@@ -31,9 +32,18 @@ class NdjsonHostBridge:
 
     def serve(self) -> None:
         try:
-            for line in self._input:
-                if len(line) > MAX_COMMAND_LENGTH:
-                    raise ValueError(_("The settings message is too large."))
+            while line := self._input.readline(MAX_COMMAND_LENGTH + 1):
+                if len(line.encode("utf-8")) > MAX_COMMAND_LENGTH:
+                    while line and not line.endswith("\n"):
+                        line = self._input.readline(MAX_COMMAND_LENGTH + 1)
+                    self._emit(
+                        dict(
+                            state="error",
+                            title=_("Check the settings"),
+                            detail=_("The settings message is too large."),
+                        )
+                    )
+                    continue
                 if not self._handle_line(line):
                     break
         finally:
@@ -71,7 +81,17 @@ class NdjsonHostBridge:
         return True
 
 
+def use_utf8_streams() -> None:
+    """NDJSON is UTF-8 whatever the console code page. A Korean Windows defaults to cp949, which
+    can't write several of our languages. A bad input byte spoils its own line, not the host."""
+    for stream, errors in ((sys.stdin, "replace"), (sys.stdout, "backslashreplace")):
+        if isinstance(stream, io.TextIOWrapper):
+            encoding = "utf-8-sig" if stream is sys.stdin else "utf-8"
+            stream.reconfigure(encoding=encoding, errors=errors)
+
+
 def main() -> None:
+    use_utf8_streams()
     NdjsonHostBridge().serve()
 
 

@@ -6,6 +6,7 @@
     <RootNamespace>Otter.Sidecar</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Otter.Sidecar.Tests" />
     <Content Include="QRCoder-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="QRCoder" Version="1.7.0" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="8.0.0" />

@@ -25,6 +25,7 @@ sidecar_host/*.egg-info/
 sidecar_host/build/
 sidecar_host/dist/
 
+/build/
 /.release/
 
 android/.kotlin/

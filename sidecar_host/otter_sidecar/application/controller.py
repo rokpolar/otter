@@ -143,12 +143,17 @@ class HostController:
             self.thread.join(timeout=12)
 
     def _run(self) -> None:
+        previous_generation = None
+        previous_serial = ""
         while True:
             with self.condition:
                 self.condition.wait_for(lambda: self.enabled or self.shutting_down)
                 if self.shutting_down:
                     return
                 generation = self.generation
+                if generation != previous_generation:
+                    previous_generation = generation
+                    retries = 0
                 cancel = self.cancel = threading.Event()
                 emit = partial(self._emit, generation=generation)
                 runtime = self.runtime = StreamingSession(
@@ -164,6 +169,8 @@ class HostController:
                     self.mic_factory,
                     partial(self._media_status, "mic"),
                 )
+                runtime.previous_serial = previous_serial
+            delay = 1
             try:
                 runtime.run()
             except SetupRequired as error:
@@ -174,12 +181,17 @@ class HostController:
             except Exception as error:
                 if not cancel.is_set():
                     emit("error", str(error) or _("The connection closed. Reconnecting."))
-                    cancel.wait(2)
+                    if runtime.first_frame.is_set():
+                        retries = 0
+                    delay = 0.4 if retries == 0 else 3
+                    retries += 1
             finally:
+                if isinstance(runtime.connection, AdbConnection) and runtime.connection.serial:
+                    previous_serial = runtime.connection.serial
                 with self.condition:
                     if self.cancel is cancel:
                         self.cancel = None
                         self.runtime = None
             with self.condition:
                 if generation == self.generation and self.enabled and not cancel.is_set():
-                    self.condition.wait(timeout=1)
+                    self.condition.wait(timeout=delay)

@@ -65,11 +65,17 @@ public sealed record HostStatus(Step Step, string Title, string Hint = "", strin
         SidecarOptions options, HostEvent? video, Func<string, string> text)
     {
         var overWifi = options.Transport?.Kind == "wifi";
-        if (wifi?.Approval.Length > 0)
-            return new(Step.Asking, string.Format(text("Str.Asking"), wifi.Pending), text("Str.AskingHint"));
+        var wifiProblem = overWifi && wifi?.Problem.Length > 0 ? wifi.Problem : "";
+        if (overWifi && wifi?.Approval.Length > 0 && !wifi.NeedsRetry)
+        {
+            var askingHint = text("Str.AskingHint");
+            if (wifiProblem.Length > 0)
+                askingHint += Environment.NewLine + wifiProblem;
+            return new(Step.Asking, string.Format(text("Str.Asking"), wifi.Pending), askingHint);
+        }
         if (!active)
             return value.State == "error"
-                ? new(Step.Failed, text("Str.CheckConnection"), value.Detail)
+                ? new(Step.Failed, text("Str.CheckConnection"), wifiProblem.Length > 0 ? wifiProblem : value.Detail)
                 : new(Step.Paused, text("Str.Paused"));
         if (value.State == "streaming")
         {
@@ -81,14 +87,18 @@ public sealed record HostStatus(Step Step, string Title, string Hint = "", strin
             return new(Step.Live, text(options.Mode == "mirror" ? "Str.LiveMirror" : SideTitle(options.Position)),
                 memory.InputProblem, facts);
         }
+        if (overWifi && wifi is { NeedsRetry: true })
+            return new(Step.Failed, text("Str.CheckConnection"),
+                wifiProblem.Length > 0 ? wifiProblem : text("Str.CheckWifi"));
         if (memory.Restarting && value.State != "error" || value.State == "preparing" && !value.Starting)
             return new(Step.Connecting, text("Str.Connecting"));
-        if (wifi?.Invitation.Length > 0)
-            return new(Step.Pairing, text("Str.Pairing"));
+        if (overWifi && wifi?.Invitation.Length > 0)
+            return new(Step.Pairing, text("Str.Pairing"), wifiProblem);
         if (memory.Lost)
-            return new(Step.Lost, text("Str.Lost"), text(overWifi ? "Str.CheckWifi" : "Str.CheckCable"));
-        var hint = memory.Problem.Length > 0 ? memory.Problem
-            : wifi?.Problem.Length > 0 ? wifi.Problem
+            return new(Step.Lost, text("Str.Lost"), wifiProblem.Length > 0 ? wifiProblem
+                : text(overWifi ? "Str.CheckWifi" : "Str.CheckCable"));
+        var hint = wifiProblem.Length > 0 ? wifiProblem
+            : memory.Problem.Length > 0 ? memory.Problem
             : value.State == "waiting" ? value.Detail
             : text(overWifi ? "Str.WaitingWifiHint" : "Str.WaitingHint");
         return new(Step.Waiting, text("Str.Waiting"), hint);
@@ -102,8 +112,8 @@ public sealed record HostStatus(Step Step, string Title, string Hint = "", strin
         _ => "Str.LiveRight",
     };
 
-    /// <summary>The nearest of the window's three priorities (8, 18 or 30 Mbps). "Match the tablet" is what
+    /// <summary>Zero for reduced quality, otherwise the nearest priority (8, 18 or 30 Mbps). "Match the tablet" is what
     /// the tablet asked for once it is connected, and 18 Mbps, the tablet app's default, before that.</summary>
     public static int Priority(int chosen, int streaming) =>
-        (chosen > 0 ? chosen : streaming > 0 ? streaming : 18) switch { < 13 => 8, < 24 => 18, _ => 30 };
+        (chosen > 0 ? chosen : streaming > 0 ? streaming : 18) switch { 4 => 0, < 13 => 8, < 24 => 18, _ => 30 };
 }

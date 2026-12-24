@@ -10,24 +10,35 @@ namespace Otter.Sidecar.Services;
 public sealed class HostSession : IAsyncDisposable
 {
     private readonly Dispatcher _dispatcher = Dispatcher.CurrentDispatcher;
-    private readonly HostBridge _host = new();
-    private readonly SidecarSettingsStore _store = new();
+    private readonly IHostBridge _host;
+    private readonly SidecarSettingsStore _store;
     private readonly ConnectionMemory _memory = new();
     private readonly DispatcherTimer _debounce;
     private readonly DispatcherTimer _restartLimit;
     private readonly DispatcherTimer _relaunch;
+    private readonly DispatcherTimer _expiry;
     private HostEvent _latest = new("preparing", Starting: true);
     private HostEvent? _video;
     private bool _codeWanted;
-    private bool _sharingRequested;
+    private bool _switchingTransport;
+    private long? _generation;
+    private long? _retiredGeneration;
+    private Task<bool>? _sharingRequested;
+    private bool _returnToUsb;
+    private int? _peersBeforeApproval;
+    private int? _fpsBeforeReduction;
     private bool _disposed;
     private string? _copiedCode;
     private string _network = "";
 
-    public HostSession()
+    public HostSession() : this(new HostBridge(), new SidecarSettingsStore()) => Strings.Use(Options.Language);
+
+    internal HostSession(IHostBridge host, SidecarSettingsStore store)
     {
+        _host = host;
+        _store = store;
         Options = _store.Load();
-        Strings.Use(Options.Language);
+        _expiry = Timer(120000, CancelCode);
         _debounce = Timer(350, () => { _memory.Restart(); _ = StartHostAsync(); });
         _restartLimit = Timer(8000, () => { _memory.RestartTookTooLong(); Changed?.Invoke(); });
         // Waits a moment: arrow keys in the language list choose every language they pass.
@@ -47,11 +58,14 @@ public sealed class HostSession : IAsyncDisposable
     public string ResolutionNote => _video?.ResolutionNote ?? "";
     public bool PreparingCode => _codeWanted;
 
-    public HostStatus Status =>
-        HostStatus.From(_latest, Active, Wifi, _memory, Options, _video, Strings.Get);
+    public HostStatus Status => Describe(Strings.Get);
+
+    internal HostStatus Describe(Func<string, string> text) =>
+        HostStatus.From(_latest, Active, Wifi, _memory, Options, _video, text);
 
     public void Start()
     {
+        _debounce.Stop();
         Active = true;
         _memory.Reset();
         _latest = new HostEvent("preparing", Starting: true);
@@ -59,9 +73,23 @@ public sealed class HostSession : IAsyncDisposable
         Changed?.Invoke();
     }
 
+    public void Retry()
+    {
+        var rebind = OverWifi && Wifi is { NeedsRetry: true };
+        if (rebind)
+        {
+            _sharingRequested = null;
+            _codeWanted = _returnToUsb;
+        }
+        Start();
+        if (rebind)
+            Send("status");
+    }
+
     public void Pause()
     {
         _debounce.Stop();
+        _switchingTransport = false;
         _codeWanted = false;
         Active = false;
         _ = _host.PauseAsync();
@@ -72,6 +100,15 @@ public sealed class HostSession : IAsyncDisposable
     {
         if (_disposed || options == Options)
             return;
+        if (options.Fps != Options.Fps || options.Bitrate != Options.Bitrate)
+            _fpsBeforeReduction = null;
+        if ((options.Transport?.Kind ?? "usb") != (Options.Transport?.Kind ?? "usb"))
+        {
+            _switchingTransport = true;
+            _memory.Reset();
+            _video = null;
+            _latest = new HostEvent("preparing", Starting: true);
+        }
         Options = options;
         SaveFailed = !_store.Save(options);
         if (Active)
@@ -105,6 +142,8 @@ public sealed class HostSession : IAsyncDisposable
     /// <summary>Wi-Fi as the connection method needs this PC to accept Wi-Fi connections.</summary>
     public void SetTransport(string kind)
     {
+        _returnToUsb = false;
+        _peersBeforeApproval = null;
         if (kind == "wifi")
             _ = EnsureSharingAsync();
         Update(Options with { Transport = new TransportOptions(kind) });
@@ -117,7 +156,9 @@ public sealed class HostSession : IAsyncDisposable
             _ = EnsureSharingAsync();
             return;
         }
-        _sharingRequested = _codeWanted = false;
+        _sharingRequested = null;
+        _codeWanted = false;
+        _expiry.Stop();
         SetTransport("usb");
         _ = _host.WifiAsync("sharing", false);
     }
@@ -125,17 +166,65 @@ public sealed class HostSession : IAsyncDisposable
     /// <summary>A code is for connecting over Wi-Fi, so it also makes Wi-Fi the connection method.</summary>
     public void CreateCode()
     {
+        // The host suppresses duplicate status events. Rebind a failed listener, then request
+        // a fresh status so even an unchanged error releases the button.
+        var retry = Wifi is { NeedsRetry: true };
+        if (retry)
+            _sharingRequested = null;
         _codeWanted = true;
+        var returnToUsb = _returnToUsb || !OverWifi;
         SetTransport("wifi");
+        _returnToUsb = returnToUsb;
+        if (retry)
+            Send("status");
         if (!Active)
             Start();
         InviteWhenReady();
         Changed?.Invoke();
     }
 
-    public void CancelCode() => Send("cancel");
+    public void CancelCode()
+    {
+        _expiry.Stop();
+        _codeWanted = false;
+        ForgetCopiedCode();
+        Send("cancel");
+        if (_returnToUsb)
+            SetTransport("usb");
+        else
+            Changed?.Invoke();
+    }
 
-    public void Decide(bool allow) => Send(allow ? "approve" : "decline", Wifi?.Approval);
+    public void Decide(bool allow)
+    {
+        _expiry.Stop();
+        if (allow && _returnToUsb && Wifi is { } wifi)
+        {
+            _peersBeforeApproval = wifi.Peers.Length;
+            _ = ApproveAsync(wifi);
+            return;
+        }
+        Send(allow ? "approve" : "decline", Wifi?.Approval);
+        if (_returnToUsb)
+            SetTransport("usb");
+    }
+
+    private async Task ApproveAsync(WifiStatus wifi)
+    {
+        if (!await _host.WifiAsync("approve", wifi.Approval) && !_disposed &&
+            _peersBeforeApproval != null && Wifi?.Approval == wifi.Approval)
+            SetTransport("usb");
+    }
+
+    public void LowerQuality()
+    {
+        var fps = _fpsBeforeReduction ?? Options.Fps;
+        Update(Options with { Bitrate = 4, Fps = 30 });
+        _fpsBeforeReduction = fps;
+    }
+
+    public void Prioritize(int bitrate) =>
+        Update(Options with { Bitrate = bitrate, Fps = _fpsBeforeReduction ?? Options.Fps });
 
     public void Send(string action, object? value = null) => _ = _host.WifiAsync(action, value);
 
@@ -146,7 +235,7 @@ public sealed class HostSession : IAsyncDisposable
 
     public bool CopyCode()
     {
-        if (Wifi is not { Invitation.Length: > 0 } wifi || !TryCopy(wifi.Invitation))
+        if (Wifi is not { Invitation.Length: > 0 } wifi || !TryCopy(wifi.Invitation, sensitive: true))
             return false;
         _copiedCode = wifi.Invitation;
         return true;
@@ -156,6 +245,7 @@ public sealed class HostSession : IAsyncDisposable
     {
         ForgetCopiedCode();
         _disposed = true;
+        _expiry.Stop();
         _debounce.Stop();
         _restartLimit.Stop();
         _relaunch.Stop();
@@ -166,11 +256,13 @@ public sealed class HostSession : IAsyncDisposable
     /// the connection. The host runs commands in the order they are sent, so nothing here waits.</summary>
     private void RelaunchHost()
     {
-        var sharing = _sharingRequested;
+        var sharing = _sharingRequested != null;
+        _expiry.Stop();
         _codeWanted |= Wifi?.Invitation.Length > 0;
         ForgetCopiedCode();
         Wifi = null;
-        _sharingRequested = false;
+        _generation = _retiredGeneration = null;
+        _sharingRequested = null;
         _ = _host.StopAsync();
         Send("interface", _network);
         if (sharing)
@@ -190,22 +282,34 @@ public sealed class HostSession : IAsyncDisposable
 
     private async Task StartHostAsync()
     {
-        if (OverWifi)
-            await EnsureSharingAsync();
-        if (Active)
+        if (OverWifi && !await EnsureSharingAsync())
+            return;
+        if (Active && !_disposed)
+        {
+            if (_switchingTransport)
+                _retiredGeneration = _generation;
+            _switchingTransport = false;
             await _host.StartAsync(Options);
+        }
     }
 
     /// <summary>Once per host process: asking again would close the open code and the connection.</summary>
-    private Task EnsureSharingAsync()
+    private async Task<bool> EnsureSharingAsync()
     {
-        if (_sharingRequested)
-            return Task.CompletedTask;
-        _sharingRequested = true;
-        return _host.WifiAsync("sharing", true);
+        var request = _sharingRequested ??= _host.WifiAsync("sharing", true);
+        var success = await request;
+        if (!ReferenceEquals(request, _sharingRequested))
+            return false;
+        if (!success)
+        {
+            _sharingRequested = null;
+            _codeWanted = false;
+            Changed?.Invoke();
+        }
+        return success;
     }
 
-    private void Apply(HostEvent value)
+    internal void Apply(HostEvent value)
     {
         if (_disposed)
             return;
@@ -213,17 +317,64 @@ public sealed class HostSession : IAsyncDisposable
         {
             if (_copiedCode != null && wifi.Invitation != _copiedCode)
                 ForgetCopiedCode();
+            var previous = Wifi;
             Wifi = wifi;
+            if (wifi.ActivePeer.Length > 0 || (_peersBeforeApproval is int count && wifi.Peers.Length > count))
+            {
+                _returnToUsb = false;
+                _peersBeforeApproval = null;
+                _expiry.Stop();
+            }
+            else if (_peersBeforeApproval != null)
+            {
+                // A discovery warning can persist throughout approval. A failed save clears the offer.
+                if (wifi.NeedsRetry || (wifi.Invitation.Length == 0 && wifi.Approval.Length == 0))
+                    SetTransport("usb");
+            }
+            else if (wifi.Invitation.Length > 0 &&
+                (wifi.Invitation != previous?.Invitation || wifi.Expires != previous.Expires))
+            {
+                _expiry.Stop();
+                var seconds = wifi.Expires > 0 ? wifi.Expires - DateTimeOffset.UtcNow.ToUnixTimeSeconds() : 120;
+                _expiry.Interval = TimeSpan.FromSeconds(Math.Clamp(seconds, 0, 120));
+                _expiry.Start();
+            }
+            else if (wifi.Invitation.Length == 0 && wifi.Approval.Length == 0 && _expiry.IsEnabled)
+            {
+                // The host can report expiry before our dispatcher timer fires.
+                _expiry.Stop();
+                if (_returnToUsb)
+                    SetTransport("usb");
+            }
             _network = wifi.Interface;
             InviteWhenReady();
+            if (wifi.NeedsRetry)
+                _codeWanted = false;
         }
         else
         {
+            // The old session owns events through the debounce and can drain after start.
+            if (!value.ProcessEnded)
+            {
+                if (value.Generation is long generation)
+                {
+                    if (generation < _generation || generation <= _retiredGeneration)
+                        return;
+                    _generation = generation;
+                }
+                if (_switchingTransport && value.State is "streaming" or "waiting" or "preparing" or "error")
+                    return;
+            }
             if (value.ProcessEnded)
             {
+                _generation = _retiredGeneration = null;
+                if (_peersBeforeApproval != null)
+                    SetTransport("usb");
+                _debounce.Stop();
                 ForgetCopiedCode();
                 Wifi = null;
-                _sharingRequested = false;
+                _sharingRequested = null;
+                _expiry.Stop();
             }
             Active = value.Active ?? Active;
             _memory.Observe(value);
@@ -240,17 +391,24 @@ public sealed class HostSession : IAsyncDisposable
 
     private void InviteWhenReady()
     {
-        if (!_codeWanted || Wifi is not { Port: > 0 })
+        if (!_codeWanted || Wifi is not { NeedsRetry: false })
             return;
         _codeWanted = false;
         Send("invite");
     }
 
-    private static bool TryCopy(string text)
+    private static bool TryCopy(string text, bool sensitive = false)
     {
         try
         {
-            Clipboard.SetText(text);
+            var data = new DataObject();
+            data.SetText(text);
+            if (sensitive)
+            {
+                data.SetData("CanIncludeInClipboardHistory", new System.IO.MemoryStream(new byte[4]));
+                data.SetData("ExcludeClipboardContentFromMonitorProcessing", new System.IO.MemoryStream(new byte[4]));
+            }
+            Clipboard.SetDataObject(data, true);
             return true;
         }
         catch (ExternalException) { return false; }
