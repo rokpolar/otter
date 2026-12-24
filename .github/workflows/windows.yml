@@ -68,8 +68,10 @@ jobs:
           if (Get-ChildItem Cert:/LocalMachine/TrustedPublisher | Where-Object Subject -like '*SignPath*') { throw 'The driver publisher stayed trusted' }
           & "$app/Runtime/python/python.exe" windows/installer/check_virtual_monitor.py
           if ($LASTEXITCODE -ne 0) { throw 'The virtual monitor does not work' }
-          Start-Process "$app/unins000.exe" -ArgumentList $quiet -Wait
+          Get-ItemProperty HKLM:/SOFTWARE/Otter
+          Start-Process "$app/unins000.exe" -ArgumentList ($quiet + "/LOG=$env:TEMP\otter-uninstall.log") -Wait
           Start-Sleep -Seconds 3
+          Get-Content "$env:TEMP/otter-uninstall.log" | Where-Object { $_ -notmatch 'Deleting (file|directory)' }
           if (Test-Path "$app/Runtime") { throw 'Uninstall left files' }
           Get-Content "$env:TEMP/otter-virtual-display.log" -ErrorAction SilentlyContinue
           if (Get-PnpDevice -Class Display | Where-Object FriendlyName -eq 'Virtual Display Driver') { throw 'Uninstall left the virtual display' }
