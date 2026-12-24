@@ -50,7 +50,7 @@ Otter는 태블릿을 컴퓨터의 화면, 입력 장치, 웹캠으로 쓰는 �
 macOS DMG, Windows x64 설치 파일, Ubuntu `.deb`, Android APK는 [GitHub Releases](https://github.com/rokpolar/otter/releases)에서 받습니다.
 Windows 설치 파일은 코드 서명이 없습니다. SmartScreen 경고가 뜨면 **추가 정보 → 실행**을 누르고, Smart App Control이 켜진 Windows 11은 지원하지 않습니다.
 Windows에서는 `Otter-<버전>-windows-x64-setup.exe`를 실행하면 .NET·Python·adb·FFmpeg와 화면 확장용 가상 디스플레이 드라이버까지 함께 설치됩니다. 드라이버를 설치할 때만 관리자 승인을 한 번 묻습니다([Windows 호스트 안내](docs/SIDECAR-HOSTS.md#windows-1011)).
-Ubuntu에서는 내려받은 `.deb` 파일을 `sudo apt install ./otter_1.1.0_all.deb`처럼 설치합니다. 파일 이름은 내려받은 패키지에 맞춰 바꿉니다. USB 실기 연결은 Ubuntu 26.04 GNOME Wayland에서 확인했습니다.
+Ubuntu에서는 내려받은 `.deb` 파일을 `sudo apt install ./otter_1.1.1_all.deb`처럼 설치합니다. 파일 이름은 내려받은 패키지에 맞춰 바꿉니다. USB 실기 연결은 Ubuntu 26.04 GNOME Wayland에서 확인했습니다.
 
 **소스에서 빌드하기**
 

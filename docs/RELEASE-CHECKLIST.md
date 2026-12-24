@@ -9,7 +9,7 @@ Otter는 **GitHub Releases로만 배포합니다.** Google Play 등 앱 스토�
 배포 전 실기는 설치·연결(미러링·확장)·화면·입력·케이블 재연결만, 기기 1대로 1번씩 합니다(2026-12-08 결정). 반복·장시간 시험과 원인 조사는 배포를 막지 않으며, 사용자 보고가 오면 다룹니다.
 
 1. `main`의 CI가 모두 통과했는지 확인합니다.
-2. 앱 표시 버전과 같은 버전 태그를 올립니다. 첫 공개 릴리스는 `v1.1.0`, Windows·Ubuntu 첫 통합 배포는 `v1.2.0`, 현재 빌드 버전은 `v1.3.0`입니다(Android `versionName`·Mac `CFBundleShortVersionString`·Windows `Directory.Build.props`의 `Version` 1.3.0).
+2. 앱 표시 버전과 같은 버전 태그를 올립니다. 첫 공개 릴리스는 `v1.1.0`, Windows·Ubuntu 첫 통합 배포는 `v1.2.0`, 현재 빌드 버전은 `v1.3.1`입니다(Android `versionName`·Mac `CFBundleShortVersionString`·Windows `Directory.Build.props`의 `Version` 1.3.1).
    `release` 워크플로가 macOS DMG, Windows x64 설치 파일(setup EXE), Ubuntu `.deb`, Android APK와 `SHA256SUMS.txt`를 모아 릴리스 **초안**을 만듭니다.
    Ubuntu `.deb` 버전은 앱 태그와 별도로 관리하며 현재 빌드 버전은 `1.1.1`입니다.
 3. 초안의 체크 항목을 확인합니다.
@@ -23,7 +23,7 @@ Otter는 **GitHub Releases로만 배포합니다.** Google Play 등 앱 스토�
 | 항목 | 상태 | 내용 |
 | --- | --- | --- |
 | applicationId | ✅ | `com.rokpolar.otter`. 이전 `com.rokpolar.myapp` 설치본과는 별개 앱입니다 |
-| versionCode / versionName | ✅ | 5 / 1.3.0. 설치본 위에 업데이트하려면 릴리스마다 versionCode를 올려야 합니다 |
+| versionCode / versionName | ✅ | 6 / 1.3.1. 설치본 위에 업데이트하려면 릴리스마다 versionCode를 올려야 합니다 |
 | 릴리스 키 서명 | ✅ | 키는 `android/secrets.properties`(git 제외)나 `OTTER_RELEASE_*` 환경변수로 줍니다. 없으면 미서명 APK가 나옵니다. `-PrequireReleaseSigning=true`이면 키가 없을 때 빌드가 실패합니다 |
 | CI 서명 APK | ✅ | 저장소 Secrets 4개를 등록했습니다(2026-12-04). `signed` 수동 실행에서 `apksigner`가 릴리스 키 서명을 확인했습니다(인증서 `CN=Otter, O=rokpolar`, SHA-256 `a83dfcb7…fd592c7`). 태그 릴리스는 항상 서명합니다 |
 | 키 보관 | ⚠️ | 스토어 없이 배포하므로 이 키가 앱의 **영구 서명 키**입니다. 키를 잃거나 바꾸면 사용자는 앱을 지우고 다시 설치해야 합니다. 키스토어와 비밀번호는 저장소 밖 두 곳 이상에 백업합니다. 서명 인증서 SHA-256: `a8:3d:fc:b7:a6:6d:53:51:cd:0d:65:c7:ed:42:1a:88:8c:e9:72:3f:1d:80:4b:f9:d5:95:c3:46:4f:d5:92:c7`. 설치 파일을 받은 사용자는 이 값과 비교할 수 있습니다 |
@@ -153,5 +153,5 @@ CI 서명에 필요한 저장소 Secrets:
 | 플랫폼 | 상태 | 내용 |
 | --- | --- | --- |
 | macOS | ✅ | CI DMG(자체 서명 인증서, 공증 없음)를 그대로 올립니다(2026-12-04 결정). Apple Silicon 전용(arm64), macOS 14 이상. DMG를 열면 Otter를 응용 프로그램 폴더로 끌어 놓는 창이 나옵니다(`apple/scripts/dmg-window.swift`). 사용자는 처음 한 번 개인정보 보호 및 보안 › 그래도 열기로 엽니다(README, 릴리스 노트). 1.2.0 이하는 임시 서명이라, 거기서 업데이트하면 화면 기록·손쉬운 사용·로컬 네트워크 권한을 한 번 더 허용해야 합니다. 권한 버튼을 누르면 앱이 이전 서명에 묶인 화면 기록·손쉬운 사용 기록을 지우고 새로 묻습니다. 그 뒤로는 같은 인증서로 서명해 유지합니다([macOS 서명 인증서](#macos-서명-인증서)). 비공개 CGVirtualDisplay API를 써서 Mac App Store에는 낼 수 없습니다 |
-| Windows | ✅ | CI x64 설치 파일(.NET·Python·FFmpeg·adb·가상 디스플레이 드라이버 포함, `windows/installer`)을 코드 서명 없이 올립니다(2026-12-06 결정, #63). SmartScreen 경고는 **추가 정보 → 실행**으로 넘깁니다(README, 릴리스 노트). Smart App Control이 켜진 Windows 11은 지원하지 않습니다. 동봉한 도구의 버전과 SHA-256은 `windows/installer/build.ps1`에서 올립니다. Wi-Fi 키는 앱이 .NET으로 만듭니다. WPF 앱과 실제 USB/Wi-Fi 태블릿을 함께 쓴 실기는 아직 하지 않았으며(2026-12-08 결정), 릴리스 노트에 확인하지 않은 항목으로 적습니다 |
+| Windows | ✅ | CI x64 설치 파일(.NET·Python·FFmpeg·adb·가상 디스플레이 드라이버 포함, `windows/installer`)을 코드 서명 없이 올립니다(2026-12-06 결정, #63). SmartScreen 경고는 **추가 정보 → 실행**으로 넘깁니다(README, 릴리스 노트). Smart App Control이 켜진 Windows 11은 지원하지 않습니다. 동봉한 도구의 버전과 SHA-256은 `windows/installer/build.ps1`에서 올립니다. Wi-Fi 키는 앱이 .NET으로 만듭니다. Windows 11에서 설치한 앱과 TB710FU를 USB로 연결해 확인했습니다(2026-12-24). 드라이버 신규 설치·제거는 CI에서만 확인했고, 깨끗한 PC와 Windows 10은 아직 확인하지 않았습니다 |
 | Ubuntu | ✅ | `.deb`(1.1.1)를 첨부합니다. Ubuntu 26.04 GNOME Wayland 실제 PC에서 USB 미러링, 오른쪽 확장, 탭, 케이블 재연결을 확인했습니다(2026-12-09). Ubuntu 24.04와 실제 무선망 Wi-Fi 연결은 아직 확인하지 않았습니다. 알려진 문제 2개(공유 중 화면 잠금, 배율 150% 확장)와 미확인 항목은 릴리스 노트에 적습니다 |

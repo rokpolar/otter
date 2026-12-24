@@ -28,7 +28,7 @@
 | 로컬 커서 렌더링 | ❌ 커서를 영상에 합성 | ❌ | ❌ | ❌ |
 | 추가 설치 없이 실행 | ✅ (adb는 ADB 모드에서만) | ❌ Python·FFmpeg·adb 필요. 서명 없이 배포하며 Smart App Control이 켜진 PC는 미지원(#63) | 🟡 `.deb`를 `apt install`하면 의존 패키지도 설치 | 🟡 `.deb` + 미리 구성한 가상 출력 |
 | CI 빌드·테스트 | ✅ macos-26 | ✅ windows-latest | ✅ 헤드리스 GNOME | ✅ Xvfb |
-| 실기 확인 기록 | ✅ 2026-10 (ADB, Lenovo TB710FU) | 🟡 2026-12 (ADB, TB710FU, Python 호스트로 확인. 12월 5일 공식 Android v1.1.1 설치·서명 대조. WPF 화면·설정·클립보드는 Windows Server CI에서 확인. Smart App Control On은 미지원(#63). WPF+USB 실기는 하지 않음(2026-12-08)) | ✅ 2026-12 (ADB, TB710FU·Galaxy A17, 26.04 실제 PC. 설치 `.deb`로 미러링·확장·탭·재연결) | 🟡 2026-12 (26.04.1 VM의 Xorg, 실제 USB) |
+| 실기 확인 기록 | ✅ 2026-10 (ADB, Lenovo TB710FU) | 🟡 2026-12 (ADB, TB710FU, Python 호스트로 확인. 12월 5일 공식 Android v1.1.1 설치·서명 대조. WPF 화면·설정·클립보드는 Windows Server CI에서 확인. Smart App Control On은 미지원(#63). 설치한 WPF 앱과 TB710FU USB 확장은 2026-12-24 확인) | ✅ 2026-12 (ADB, TB710FU·Galaxy A17, 26.04 실제 PC. 설치 `.deb`로 미러링·확장·탭·재연결) | 🟡 2026-12 (26.04.1 VM의 Xorg, 실제 USB) |
 
 Wi-Fi는 Kotlin/JVM과 Python 호스트 간 루프백으로 탐색·인증·HELLO·하트비트를 확인했습니다. Windows와 Ubuntu의 실제 무선망, 화면·입력, 키 저장소, 핫스팟 및 방화벽은 실기 검증 전입니다. 아래 USB 기록과 구분합니다.
 
