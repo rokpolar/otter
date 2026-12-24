@@ -12,7 +12,7 @@ using System.Text.Json;
 using System.Windows.Automation;
 using Clipboard = System.Windows.Clipboard;
 
-internal static class Program
+internal static partial class Program
 {
     private static string Root = "";
     private static string Output = "";
@@ -31,11 +31,29 @@ internal static class Program
     [STAThread]
     private static int Main(string[] args)
     {
-        if (args[0] == "devices") { Console.WriteLine("List of devices attached\notter84QA device product:qa model:qa device:qa"); return 0; }
+        if (args[0] == "devices")
+        {
+            Console.WriteLine("List of devices attached");
+            if (Environment.GetEnvironmentVariable("OTTER_QA_STUB_PORT") != null)
+                Console.WriteLine("otter84QA device product:qa model:qa device:qa");
+            return 0;
+        }
         if (args[0] == "-s") return AdbFixture(args);
         if (args[0] == "--host-production-page") return HostProductionPage(args[1], args[2]);
+        if (args[0] == "--wifi-vault") return ProductionVault(args[1]);
+        // As OTTER_FFMPEG on a PC that does have a virtual display, this is asked to capture.
+        if (args[0].StartsWith('-')) return 1;
         (Root, Output, Language, Python) = (args[0], Path.Combine(args[1], args[2]), args[2], args[3]);
         Directory.CreateDirectory(Output);
+        var clipboard = Clipboard.ContainsText() ? Clipboard.GetText() : null;
+        if (Language == "wifi") return WifiPairing(args[4], clipboard);
+        // Exercise the real English executable on non-English desktops without changing Windows.
+        var explicitEnglish = Language == "en" && CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "en";
+        if (explicitEnglish && !File.Exists(SettingsFile))
+        {
+            Directory.CreateDirectory(SettingsDirectory);
+            File.WriteAllText(SettingsFile, JsonSerializer.Serialize(new { language = "en" }));
+        }
         try
         {
             Start();
@@ -108,7 +126,7 @@ internal static class Program
                 Wait(() => Find("SettingsButton").Current.Name, name => name == "R\u00E9glages");
                 Require(CopyReport().Contains("Language: fr"), "Language did not switch");
                 Require(JsonDocument.Parse(File.ReadAllText(SettingsFile)).RootElement.GetProperty("language").GetString() == "fr", "Language was not saved");
-                Select("LanguageComboBox", 0);
+                Select("LanguageComboBox", explicitEnglish ? 1 : 0);
                 Wait(CopyReport, text => text.Contains("Language: " + Language));
             });
             Close();
@@ -180,6 +198,11 @@ internal static class Program
             Close();
             foreach (var missingDriver in new[] { false, true })
             {
+            if (missingDriver && HasVirtualDisplay())
+            {
+                Results.Add(new { name = "virtual-driver-absent-ui-with-simulated-transport", skipped = "This PC has a virtual display" });
+                continue;
+            }
             var listener = new TcpListener(IPAddress.Loopback, 0);
             listener.Start();
             var port = ((IPEndPoint)listener.LocalEndpoint).Port;
@@ -229,6 +252,8 @@ internal static class Program
             try { Close(); }
             catch (Exception error) { Results.Add(new { name = "cleanup", passed = false, error = error.ToString() }); }
             File.WriteAllText(Path.Combine(Output, "results.json"), JsonSerializer.Serialize(Results, new JsonSerializerOptions { WriteIndented = true }));
+            try { if (clipboard != null) Clipboard.SetText(clipboard); }
+            catch (System.Runtime.InteropServices.ExternalException error) { Console.Error.WriteLine(error.Message); }
         }
         return Results.Any(item => JsonSerializer.Serialize(item).Contains("\"passed\":false")) ? 1 : 0;
     }
@@ -241,6 +266,7 @@ internal static class Program
         if (args.Contains("shell"))
         {
             Console.WriteLine("package:com.rokpolar.otter uid:10001");
+            Console.WriteLine("sl local_address rem_address st tx_queue rx_queue tr tm->when retrnsmt uid");
             foreach (var state in new[] { "0A", "01" })
                 Console.WriteLine("0: 0100007F:6A2F 00000000:0000 " + state + " 00000000:00000000 00:00000000 00000000 10001");
         }
@@ -252,6 +278,7 @@ internal static class Program
     {
         CultureInfo.CurrentUICulture = CultureInfo.GetCultureInfo(language);
         CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(language);
+        Environment.SetEnvironmentVariable("OTTER_QA_ROOT", root);
         AssemblyLoadContext.Default.Resolving += (context, name) =>
         {
             var path = Path.Combine(root, name.Name + ".dll");
@@ -263,6 +290,40 @@ internal static class Program
         return app.Run();
     }
 
+    /// <summary>The Python host asks the program that started it, which is this one, for networks and keys.</summary>
+    private static int ProductionVault(string action)
+    {
+        var info = new ProcessStartInfo(Path.Combine(Environment.GetEnvironmentVariable("OTTER_QA_ROOT")!, "Otter.exe")) { UseShellExecute = false };
+        info.ArgumentList.Add("--wifi-vault");
+        info.ArgumentList.Add(action);
+        using var process = Process.Start(info)!;
+        process.WaitForExit();
+        return process.ExitCode;
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+    private struct DisplayDevice
+    {
+        public int Size;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Name;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description;
+        public int Flags;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Id;
+        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Key;
+    }
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    private static extern bool EnumDisplayDevicesW(string? device, int index, ref DisplayDevice display, int flags);
+
+    private static bool HasVirtualDisplay()
+    {
+        var display = new DisplayDevice { Size = Marshal.SizeOf<DisplayDevice>() };
+        for (var index = 0; EnumDisplayDevicesW(null, index, ref display, 0); index++)
+            if ((display.Flags & 1) != 0 && display.Description.Contains("virtual", StringComparison.OrdinalIgnoreCase))
+                return true;
+        return false;
+    }
+
     private static void Test(string name, Action check)
     {
         try { check(); Results.Add(new { name, passed = true }); Console.WriteLine(name + " passed"); }
@@ -272,8 +333,8 @@ internal static class Program
             Console.WriteLine(name + " FAILED: " + error.Message);
             try
             {
-                File.WriteAllText(Path.Combine(Output, name + "-status.txt"), Find("StatusDetail").Current.Name);
                 File.WriteAllText(Path.Combine(Output, name + "-diagnostics.txt"), CopyReport());
+                File.WriteAllText(Path.Combine(Output, name + "-status.txt"), Find("StatusDetail").Current.Name);
             }
             catch (Exception captureError) { Console.WriteLine("Failure capture: " + captureError.Message); }
         }
@@ -308,6 +369,9 @@ internal static class Program
             info.ArgumentList.Add("ko-KR");
         }
         info.Environment["OTTER_CONFIG_DIR"] = SettingsDirectory;
+        // Keep an attached tablet from switching the desktop layout while a combo box is open.
+        info.Environment["OTTER_ADB"] = Environment.ProcessPath!;
+        info.Environment.Remove("OTTER_QA_STUB_PORT");
         info.Environment.Remove("OTTER_PYTHON");
         info.Environment["OTTER_QA_SECRET"] = "otter-qa-private-sentinel";
         if (Language == "en" && !missingPython && !missingAdb && missingFfmpegPort == 0)
@@ -326,11 +390,11 @@ internal static class Program
             info.Environment["USERPROFILE"] = Path.Combine(Output, "empty-home");
         }
         if (missingPython) info.Environment["OTTER_PYTHON"] = Path.Combine(Output, "missing-python.exe");
-        if (missingAdb) info.Environment["OTTER_PYTHON"] = Python;
+        if (missingAdb) (info.Environment["OTTER_PYTHON"], info.Environment["OTTER_ADB"]) = (Python, null);
+        if (Language == "wifi") info.Environment["OTTER_LANG"] = "ko";
         if (missingFfmpegPort > 0)
         {
             info.Environment["OTTER_PYTHON"] = Python;
-            info.Environment["OTTER_ADB"] = Environment.ProcessPath!;
             info.Environment["OTTER_QA_STUB_PORT"] = missingFfmpegPort.ToString();
             info.Environment.Remove("OTTER_FFMPEG");
             if (missingDriver) info.Environment["OTTER_FFMPEG"] = Environment.ProcessPath!;
@@ -413,9 +477,13 @@ internal static class Program
         var box = Find(id);
         MakeVisible(box);
         var expand = (ExpandCollapsePattern)box.GetCurrentPattern(ExpandCollapsePattern.Pattern);
-        expand.Expand();
-        var items = box.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem));
-        Require(items.Count > index, "Combo choices missing: " + id);
+        // A display change can dismiss the popup before UI Automation sees its children.
+        var items = Wait(() =>
+        {
+            if (expand.Current.ExpandCollapseState == ExpandCollapseState.Collapsed)
+                expand.Expand();
+            return box.FindAll(TreeScope.Descendants, new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem));
+        }, found => found.Count > index, 5);
         ((SelectionItemPattern)items[index].GetCurrentPattern(SelectionItemPattern.Pattern)).Select();
         expand.Collapse();
         Thread.Sleep(100);

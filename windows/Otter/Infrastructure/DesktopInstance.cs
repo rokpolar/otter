@@ -1,5 +1,6 @@
 using System.IO;
 using System.IO.Pipes;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -22,37 +23,49 @@ internal sealed class DesktopInstance : IDisposable
         return _owns;
     }
 
-    internal void Listen(Action<string> command) => _listener = ListenAsync(command);
+    internal void Listen(Func<Task<bool>> open) => _listener = ListenAsync(open);
 
-    private async Task ListenAsync(Action<string> command)
+    private async Task ListenAsync(Func<Task<bool>> open)
     {
         while (!_stop.IsCancellationRequested)
         {
             try
             {
-                await using var pipe = new NamedPipeServerStream(PipeName, PipeDirection.In, 1,
+                await using var pipe = new NamedPipeServerStream(PipeName, PipeDirection.InOut, 1,
                     PipeTransmissionMode.Byte, PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
                 await pipe.WaitForConnectionAsync(_stop.Token).ConfigureAwait(false);
                 using var reader = new StreamReader(pipe, Encoding.UTF8, false, 256, leaveOpen: true);
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(_stop.Token);
                 deadline.CancelAfter(TimeSpan.FromSeconds(5));
                 var line = await reader.ReadLineAsync(deadline.Token).ConfigureAwait(false);
-                if (line == "open") command(line);
+                if (line == "open" && await open().ConfigureAwait(false))
+                    await pipe.WriteAsync(new byte[] { 1 }, deadline.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException) { if (_stop.IsCancellationRequested) break; }
-            catch (IOException) { }
+            catch (IOException) { await Task.Delay(200, _stop.Token).ConfigureAwait(false); }
             catch (ObjectDisposedException) { break; }
         }
     }
 
-    internal static async Task SendAsync(string command)
+    [DllImport("kernel32.dll")]
+    private static extern bool GetNamedPipeServerProcessId(Microsoft.Win32.SafeHandles.SafePipeHandle pipe, out uint processId);
+
+    [DllImport("user32.dll")]
+    private static extern bool AllowSetForegroundWindow(uint processId);
+
+    internal static async Task<bool> RequestOpenAsync()
     {
-        await using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.Out, PipeOptions.Asynchronous);
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        await using var pipe = new NamedPipeClientStream(".", PipeName, PipeDirection.InOut,
+            PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly);
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(2));
         await pipe.ConnectAsync(deadline.Token);
+        if (GetNamedPipeServerProcessId(pipe.SafePipeHandle, out var pid))
+            AllowSetForegroundWindow(pid);
         await using var writer = new StreamWriter(pipe, new UTF8Encoding(false), 256, leaveOpen: true);
-        await writer.WriteLineAsync(command);
+        await writer.WriteLineAsync("open");
         await writer.FlushAsync(deadline.Token);
+        var reply = new byte[1];
+        return await pipe.ReadAsync(reply, deadline.Token) == 1 && reply[0] == 1;
     }
 
     public void Dispose()

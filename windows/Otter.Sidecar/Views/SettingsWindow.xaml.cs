@@ -65,8 +65,10 @@ public partial class SettingsWindow : Window
             _listed = null;
             DiagnosticsRow.Note = "";
         }
-        // Rebuilding on every video report would take the keyboard focus away.
-        if (!ReferenceEquals(wifi, _listed) || wifi == null)
+        // Saved peers remain manageable with sharing off. Keep focus across identical status polls.
+        if (wifi?.Usb != _listed?.Usb || wifi?.UsbToken != _listed?.UsbToken ||
+            wifi?.ActivePeer != _listed?.ActivePeer || !(wifi?.Peers ?? []).SequenceEqual(_listed?.Peers ?? []) ||
+            _listed == null)
             ShowTablets(_listed = wifi);
         _refreshing = false;
     }
@@ -104,12 +106,12 @@ public partial class SettingsWindow : Window
     private static void Pick(ComboBox box, string tag) =>
         box.SelectedItem = box.Items.Cast<ComboBoxItem>().FirstOrDefault(item => (string)item.Tag == tag);
 
-    private static string Tagged(ComboBox box) => (string)((ComboBoxItem)box.SelectedItem).Tag;
+    private static string? Tagged(ComboBox box) => (box.SelectedItem as ComboBoxItem)?.Tag as string;
 
     private void MethodChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_refreshing)
-            _session.SetTransport(Tagged(Method));
+        if (!_refreshing && Tagged(Method) is { } method)
+            _session.SetTransport(method);
     }
 
     private void SharingChanged(object sender, RoutedEventArgs e)
@@ -126,13 +128,9 @@ public partial class SettingsWindow : Window
 
     private void PictureChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_refreshing)
-            _session.Update(_session.Options with
-            {
-                Resolution = Tagged(Resolution),
-                Fps = int.Parse(Tagged(Fps)),
-                Bitrate = int.Parse(Tagged(Bitrate)),
-            });
+        if (!_refreshing && Tagged(Resolution) is { } resolution &&
+            int.TryParse(Tagged(Fps), out var fps) && int.TryParse(Tagged(Bitrate), out var bitrate))
+            _session.Update(_session.Options with { Resolution = resolution, Fps = fps, Bitrate = bitrate });
     }
 
     private void InputChanged(object sender, RoutedEventArgs e)
@@ -143,8 +141,8 @@ public partial class SettingsWindow : Window
 
     private void LanguageChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (!_refreshing)
-            _session.SetLanguage(Tagged(LanguageComboBox));
+        if (!_refreshing && Tagged(LanguageComboBox) is { } language)
+            _session.SetLanguage(language);
     }
 
     private void CopyReport(object sender, RoutedEventArgs e)
@@ -156,7 +154,7 @@ public partial class SettingsWindow : Window
     private void OpenDisplays(object sender, RoutedEventArgs e) => OpenExternal("ms-settings:display");
 
     private void OpenGuide(object sender, RoutedEventArgs e) =>
-        OpenExternal(Path.Combine(AppContext.BaseDirectory, "SidecarRuntime", "SIDECAR-HOSTS.md"));
+        OpenExternal("https://github.com/rokpolar/otter/blob/main/docs/SIDECAR-HOSTS.md");
 
     private void OpenExternal(string target)
     {

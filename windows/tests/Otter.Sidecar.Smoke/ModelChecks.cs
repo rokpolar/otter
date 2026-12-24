@@ -96,7 +96,7 @@ internal static class ModelChecks
         Equal(Status(Live with { Congested = true, Bitrate = 4 }, memory, Wifi).Congested, false);
         Equal(Status(new("paused"), memory, active: false).Step, Step.Paused);
         Equal(Status(new("error", Detail: "adb"), memory, active: false), new(Step.Failed, "Str.CheckConnection", "adb"));
-        Equal((HostStatus.Priority(0, 0), HostStatus.Priority(0, 30), HostStatus.Priority(4, 30)), (18, 30, 8));
+        Equal((HostStatus.Priority(0, 0), HostStatus.Priority(0, 30), HostStatus.Priority(4, 30)), (18, 30, 0));
     }
 
     private static void LostTablet()

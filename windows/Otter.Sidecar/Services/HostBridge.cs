@@ -7,22 +7,38 @@ using Otter.Sidecar.Models;
 
 namespace Otter.Sidecar.Services;
 
-/// <summary>Manages the NDJSON child Python host process and streams status events back to the UI.</summary>
-internal sealed class HostBridge : IAsyncDisposable
+/// <summary>The Python host as HostSession sees it. The tests put a stand-in here.</summary>
+internal interface IHostBridge : IAsyncDisposable
 {
+    event Action<HostEvent>? Changed;
+    DiagnosticsLog Log { get; }
+    Task<bool> StartAsync(SidecarOptions options);
+    Task<bool> PauseAsync();
+    Task StopAsync();
+    /// <summary>False when the command didn't reach the host.</summary>
+    Task<bool> WifiAsync(string action, object? value = null);
+}
+
+/// <summary>Manages the NDJSON child Python host process and streams status events back to the UI.</summary>
+internal sealed class HostBridge(Func<Task<ProcessStartInfo>>? launcher = null) : IHostBridge
+{
+    private readonly Func<Task<ProcessStartInfo>> _launcher = launcher ?? PythonRuntimeLocator.CreateLauncherStartInfoAsync;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private Process? _process;
     private bool _disposed;
 
-    internal event Action<HostEvent>? Changed;
-    internal DiagnosticsLog Log { get; } = new();
+    public event Action<HostEvent>? Changed;
+    public DiagnosticsLog Log { get; } = new();
 
-    internal Task StartAsync(SidecarOptions options) => SendCommandAsync("start", options);
+    /// <summary>Longer than the 15 seconds the Python host may take to put the display layout back.</summary>
+    internal TimeSpan StopTimeout { get; init; } = TimeSpan.FromSeconds(20);
 
-    internal Task PauseAsync() => SendCommandAsync("pause", null);
+    public Task<bool> StartAsync(SidecarOptions options) => SendCommandAsync("start", options);
+
+    public Task<bool> PauseAsync() => SendCommandAsync("pause", null);
 
     /// <summary>Ends the host process without reporting it as an error; the next command launches a new one.</summary>
-    internal async Task StopAsync()
+    public async Task StopAsync()
     {
         await _gate.WaitAsync().ConfigureAwait(false);
         try
@@ -45,21 +61,21 @@ internal sealed class HostBridge : IAsyncDisposable
         Changed?.Invoke(value);
     }
 
-    internal Task WifiAsync(string action, object? value = null) => SendCommandAsync(action, null, value);
+    public Task<bool> WifiAsync(string action, object? value = null) => SendCommandAsync(action, null, value);
 
     private static readonly JsonSerializerOptions Wire = new() { PropertyNameCaseInsensitive = true };
 
-    private async Task SendCommandAsync(string action, SidecarOptions? options, object? value = null)
+    private async Task<bool> SendCommandAsync(string action, SidecarOptions? options, object? value = null)
     {
         await _gate.WaitAsync().ConfigureAwait(false);
         try
         {
             if (_disposed)
-                return;
+                return false;
             if (_process == null || _process.HasExited)
             {
                 if (action == "pause")
-                    return;
+                    return true;
                 await LaunchProcessAsync().ConfigureAwait(false);
             }
             await _process!.StandardInput.WriteLineAsync(JsonSerializer.Serialize(new
@@ -69,10 +85,13 @@ internal sealed class HostBridge : IAsyncDisposable
                 options,
             })).ConfigureAwait(false);
             await _process.StandardInput.FlushAsync().ConfigureAwait(false);
+            return true;
         }
         catch (Exception error) when (error is IOException or InvalidOperationException or Win32Exception or TimeoutException)
         {
-            PublishError(Strings.Format("Str.RuntimeError", error.Message));
+            // Without a process nothing it was told before still holds, such as Wi-Fi sharing.
+            PublishError(Strings.Format("Str.RuntimeError", error.Message), _process is not { HasExited: false });
+            return false;
         }
         finally
         {
@@ -82,7 +101,7 @@ internal sealed class HostBridge : IAsyncDisposable
 
     private async Task LaunchProcessAsync()
     {
-        var startInfo = await PythonRuntimeLocator.CreateLauncherStartInfoAsync().ConfigureAwait(false);
+        var startInfo = await _launcher().ConfigureAwait(false);
         var process = Process.Start(startInfo)!;
         _process?.Dispose();
         _process = process;
@@ -91,7 +110,7 @@ internal sealed class HostBridge : IAsyncDisposable
         _ = DrainDiagnosticsAsync(process);
     }
 
-    private async Task ReadEventsAsync(Process process)
+    internal async Task ReadEventsAsync(Process process)
     {
         try
         {
@@ -112,7 +131,7 @@ internal sealed class HostBridge : IAsyncDisposable
         }
         catch (Exception error) when (error is IOException or ObjectDisposedException or InvalidOperationException)
         {
-            if (!_disposed)
+            if (!_disposed && ReferenceEquals(_process, process))
                 PublishError(Strings.Get("Str.HostClosed"), true);
         }
     }
@@ -158,14 +177,25 @@ internal sealed class HostBridge : IAsyncDisposable
             {
                 await process.StandardInput.WriteLineAsync("{\"action\":\"quit\"}").ConfigureAwait(false);
                 process.StandardInput.Close();
-                await process.WaitForExitAsync().WaitAsync(TimeSpan.FromSeconds(10)).ConfigureAwait(false);
+                await process.WaitForExitAsync().WaitAsync(StopTimeout).ConfigureAwait(false);
             }
             catch (Exception error) when (error is IOException or TimeoutException or InvalidOperationException)
             {
-                if (!process.HasExited)
-                    process.Kill(true);
+                Kill(process);
             }
         }
         process.Dispose();
+    }
+
+    /// <summary>Ends a process and what it started. One that is already ending, or that Windows won't let go of,
+    /// must not keep the app from closing.</summary>
+    internal static void Kill(Process process)
+    {
+        try
+        {
+            if (!process.HasExited)
+                process.Kill(true);
+        }
+        catch (Exception error) when (error is Win32Exception or AggregateException or InvalidOperationException) { }
     }
 }
