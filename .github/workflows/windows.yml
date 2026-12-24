@@ -68,7 +68,7 @@ jobs:
           if (Get-ChildItem Cert:/LocalMachine/TrustedPublisher | Where-Object Subject -like '*SignPath*') { throw 'The driver publisher stayed trusted' }
           & "$app/Runtime/python/python.exe" windows/installer/check_virtual_monitor.py
           if ($LASTEXITCODE -ne 0) { throw 'The virtual monitor does not work' }
-          Get-ItemProperty HKLM:/SOFTWARE/Otter
+          if (!(Test-Path HKLM:/SOFTWARE/Otter)) { throw "Setup did not record the driver it added" }
           Start-Process "$app/unins000.exe" -ArgumentList ($quiet + "/LOG=$env:TEMP\otter-uninstall.log") -Wait
           Start-Sleep -Seconds 3
           Get-Content "$env:TEMP/otter-uninstall.log" | Where-Object { $_ -notmatch 'Deleting (file|directory)' }

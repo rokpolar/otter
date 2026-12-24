@@ -11,7 +11,11 @@ $nefcon = Join-Path $PSScriptRoot 'nefconc.exe'
 $inf = Join-Path $PSScriptRoot 'MttVDD.inf'
 $settings = Join-Path $PSScriptRoot 'vdd_settings.xml'
 $installedSettings = 'C:\VirtualDisplayDriver\vdd_settings.xml' # The driver looks only here by default.
-$marker = 'HKLM:\SOFTWARE\Otter'
+# Setup is a 32-bit program and starts a 32-bit PowerShell, whose HKLM:\SOFTWARE is another key than
+# the one uninstall reads.
+$machine = [Microsoft.Win32.RegistryKey]::OpenBaseKey('LocalMachine', 'Registry64')
+$marker = 'SOFTWARE\Otter'
+$markerValue = 'VirtualDisplayDriver'
 $rebootRequired = 3010
 
 function Get-VirtualDisplay {
@@ -36,8 +40,9 @@ function Install-Driver {
         New-Item -ItemType Directory -Force (Split-Path $installedSettings) | Out-Null
         Copy-Item $settings $installedSettings
     }
-    New-Item $marker -Force | Out-Null
-    Set-ItemProperty $marker VirtualDisplayDriver 1
+    $key = $machine.CreateSubKey($marker)
+    $key.SetValue($markerValue, 1)
+    $key.Close()
 
     # Windows asks once more about a publisher it does not know. The user has already agreed in
     # setup, so the publisher is trusted for this installation only.
@@ -65,7 +70,11 @@ function Install-Driver {
 }
 
 function Remove-Driver {
-    if ((Get-ItemProperty $marker -ErrorAction SilentlyContinue).VirtualDisplayDriver -ne 1) { return }
+    $key = $machine.OpenSubKey($marker)
+    if (!$key) { return }
+    $installed = $key.GetValue($markerValue)
+    $key.Close()
+    if ($installed -ne 1) { return }
     if (Get-VirtualDisplay) {
         Invoke-Nefcon --remove-device-node --hardware-id $hardwareId --class-guid $displayClass
     }
@@ -75,7 +84,7 @@ function Remove-Driver {
         $folder = Split-Path $installedSettings
         if (!(Get-ChildItem $folder -Force)) { Remove-Item $folder }
     }
-    Remove-Item $marker
+    $machine.DeleteSubKey($marker)
 }
 
 $failed = $false
