@@ -7,9 +7,11 @@ import threading
 from typing import TextIO
 
 from .application.controller import HostController
+from .backends import create_virtual_monitor
 from .i18n import _
 
 MAX_COMMAND_LENGTH = 16384
+TURN_OFF_NEW_MONITOR = "--turn-off-new-monitor"  # Windows setup, after it adds the driver.
 
 
 class NdjsonHostBridge:
@@ -92,7 +94,17 @@ def use_utf8_streams() -> None:
 
 def main() -> None:
     use_utf8_streams()
-    NdjsonHostBridge().serve()
+    monitor = create_virtual_monitor()
+    if monitor and sys.argv[1:] == [TURN_OFF_NEW_MONITOR]:
+        monitor.turn_off_new()
+        return
+    if monitor:
+        monitor.recover()
+    try:
+        NdjsonHostBridge().serve()
+    finally:
+        if monitor:
+            monitor.turn_off()
 
 
 if __name__ == "__main__":

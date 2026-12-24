@@ -152,6 +152,7 @@ python.install_sources(
     '../sidecar_host/otter_sidecar/backends/playout.py',
     '../sidecar_host/otter_sidecar/backends/x11.py',
     '../sidecar_host/otter_sidecar/backends/v4l2.py',
+    '../sidecar_host/otter_sidecar/backends/virtual_monitor.py',
     '../sidecar_host/otter_sidecar/backends/win32.py',
     '../sidecar_host/otter_sidecar/backends/windows.py',
   ],
