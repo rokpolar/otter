@@ -1,13 +1,13 @@
 name: release
 # A version tag builds the macOS, Windows and Ubuntu hosts and the Android app, then gathers
-# their installable files into a draft GitHub release. The Windows ZIP is unsigned (#63).
+# their installable files into a draft GitHub release. The Windows setup EXE is unsigned (#63).
 # Pull requests that touch release workflows or packaging scripts run the builds and collect
 # the files without creating a release.
 on:
   push:
     tags: ['v*']
   pull_request:
-    paths: ['.github/workflows/**', 'apple/scripts/**', 'linux/scripts/**']
+    paths: ['.github/workflows/**', 'apple/scripts/**', 'linux/scripts/**', 'windows/installer/**']
 permissions:
   contents: write
 jobs:
@@ -46,7 +46,7 @@ jobs:
           [[ "$GITHUB_REF" == refs/tags/v* ]] || version="pr-${GITHUB_SHA::7}"
           mkdir out
           cp dist/Otter-macos/*.dmg "out/Otter-${version}-macos.dmg"
-          (cd dist/Otter-win-x64 && zip -qr "../../out/Otter-${version}-windows-x64.zip" .)
+          cp dist/Otter-win-x64-setup/*-setup.exe "out/Otter-${version}-windows-x64-setup.exe"
           cp dist/Otter-ubuntu-24.04/*.deb out/
           android="$(ls -d dist/Otter-android-*)"
           cp "$(find "$android" -name '*.apk' | head -n 1)" "out/Otter-${version}-android.apk"
@@ -82,11 +82,10 @@ jobs:
             Done, then press **Open Anyway** in System Settings > Privacy & Security. When you update from 1.2.0 or
             earlier, allow Screen Recording, Accessibility and Local Network once more. If a permission is on but
             does not work, remove Otter from that list and allow it again.
-          - **Windows 10/11 (x64):** the ZIP is not code-signed. Unzip it and run `Otter.exe`. If SmartScreen
-            says "Windows protected your PC", press **More info**, then **Run anyway**. Windows 11 PCs with
-            Smart App Control turned on block unsigned apps and are not supported. Install Python 3.10+, `adb`
-            and an FFmpeg build with `gdigrab` and `libx264`, and put them on PATH. Extended display also needs
-            a signed virtual display driver; see `docs/SIDECAR-HOSTS.md`.
+          - **Windows 10/11 (x64):** run the setup EXE. It installs everything Otter needs. Windows asks
+            for an administrator once, only for the virtual display driver that Extend uses. The EXE is
+            not code-signed: if SmartScreen says "Windows protected your PC", press **More info**, then **Run anyway**. Windows 11 PCs with
+            Smart App Control turned on block unsigned apps and are not supported.
           - **Ubuntu:** install the downloaded `.deb` with `sudo apt install ./otter_<package-version>_all.deb`,
             substituting its filename. The USB connection was checked on Ubuntu 26.04 GNOME Wayland.
             See `docs/SIDECAR-HOSTS.md` for known issues.

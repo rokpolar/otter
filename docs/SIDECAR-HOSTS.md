@@ -17,7 +17,7 @@ Android의 준비 화면은 기존과 같이 실제 첫 프레임 표시 뒤 닫
 - Windows·Ubuntu의 펜은 포인터 클릭·드래그로 동작합니다. 필압·기울기 주입은 Mac에서 지원합니다.
 - 창을 닫거나 일시 정지하면 연결과 캡처를 정리합니다. 설정 변경은 이전 세션 정리가 끝난 뒤 적용합니다.
 - 앱을 열면 바로 태블릿을 찾고, 태블릿이 연결되면 화면을 보냅니다. 멈추려면 **일시 정지**를 누릅니다.
-- 시스템의 공유 표시·보안 화면·권한을 우회하지 않습니다. 드라이버·커널 모듈 설치와 보안 설정 변경도 자동 수행하지 않습니다. Ubuntu의 [태블릿 카메라](#태블릿-카메라)는 사용자가 버튼을 누를 때만 이미 설치된 커널 모듈을 불러옵니다.
+- 시스템의 공유 표시·보안 화면·권한을 우회하지 않습니다. 앱은 드라이버·커널 모듈 설치와 보안 설정 변경을 자동 수행하지 않습니다. Windows 설치 파일은 선택한 경우에만 가상 디스플레이 드라이버를 설치합니다. Ubuntu의 [태블릿 카메라](#태블릿-카메라)는 사용자가 버튼을 누를 때만 이미 설치된 커널 모듈을 불러옵니다.
 - 연결이 안 될 때는 **진단 정보 복사**를 누릅니다. 앱·OS 버전, 설정, 최근 연결 기록 200줄이 클립보드에 복사됩니다. 어디로도 자동 전송하지 않습니다. 태블릿은 **설정 › 진단 정보 › 공유**를 씁니다.
 
 ## Wi-Fi 연결 (W5)
@@ -37,10 +37,10 @@ Windows 앱은 .NET과 사용자별 DPAPI를 사용합니다. Python에 암호�
 
 Otter는 방화벽을 변경하지 않습니다. TCP 기본 포트 27184가 사용 중이면 화면에 표시된 대체 포트를 허용합니다. OTDC는 UDP 27185와 멀티캐스트 224.0.0.184를 사용합니다. 선택 기능인 mDNS(`_otter._tcp`, UDP 5353, python-zeroconf)가 없어도 OTDC와 주소 입력을 쓸 수 있습니다.
 
-Windows에서는 **신뢰하는 개인 네트워크**에서만 관리자 PowerShell로 아래 예를 적용합니다. 변수에 호스트를 실행하는 실제 python.exe 경로를 넣으세요. Otter.exe나 py.exe 경로를 넣으면 수신 연결이 차단됩니다. 같은 Python 실행 파일을 쓰는 다른 프로그램에도 적용되므로 공용 프로필로 확대하지 마세요.
+Windows에서는 **신뢰하는 개인 네트워크**에서만 관리자 PowerShell로 아래 예를 적용합니다. 변수에는 호스트를 실행하는 실제 python.exe 경로를 넣습니다. 설치 파일로 설치했다면 아래 경로 그대로입니다. Otter.exe나 py.exe 경로를 넣으면 수신 연결이 차단됩니다. 소스에서 빌드해 PC의 Python을 쓰면 같은 Python을 쓰는 다른 프로그램에도 적용되므로 공용 프로필로 확대하지 마세요.
 
 ```powershell
-$python = 'C:\Path\To\python.exe'
+$python = "$env:LOCALAPPDATA\Programs\Otter\Runtime\python\python.exe"
 New-NetFirewallRule -DisplayName 'Otter video' -Program $python -Direction Inbound -Action Allow -Profile Private -RemoteAddress LocalSubnet -Protocol TCP -LocalPort 27184
 New-NetFirewallRule -DisplayName 'Otter discovery' -Program $python -Direction Inbound -Action Allow -Profile Private -RemoteAddress LocalSubnet -Protocol UDP -LocalPort 27185
 ```
@@ -54,14 +54,22 @@ NDJSON으로 한 줄에 한 명령을 전달합니다. 예시는 `{"action":"sha
 
 ## 설치 파일
 
-Windows 호스트는 [GitHub Releases](https://github.com/rokpolar/otter/releases)의 `Otter-<버전>-windows-x64.zip`으로 받습니다.
+Windows 호스트는 [GitHub Releases](https://github.com/rokpolar/otter/releases)의 `Otter-<버전>-windows-x64-setup.exe`로 받습니다.
 같은 릴리스의 `SHA256SUMS.txt`로 내려받은 파일을 확인할 수 있습니다.
-압축을 풀고 `Otter.exe`를 실행합니다. ZIP에는 .NET 런타임과 `SidecarRuntime`이 들어 있고, Python·FFmpeg·adb는 아래 "필요한 구성"대로 따로 설치합니다.
+실행하면 앱과 .NET·Python·FFmpeg·adb가 함께 설치됩니다. 인터넷 연결은 필요 없습니다.
 
-Windows ZIP은 코드 서명 없이 배포합니다(2026-12-06 결정, #63).
+- **가상 디스플레이 드라이버**(화면 확장용)는 기본으로 선택되어 있고, 이때만 관리자 승인을 한 번 묻습니다. 거절해도 미러링은 쓸 수 있고, 설치 파일을 다시 실행하면 추가할 수 있습니다.
+- 같은 드라이버가 이미 있으면 그대로 씁니다. Otter를 제거할 때는 Otter가 설치한 드라이버만 함께 제거합니다.
+- 가상 모니터는 평소에 꺼져 있고, 화면을 확장할 때만 Otter가 켭니다. 연결이 끝나고 15초가 지나거나 Otter를 닫으면 다시 끕니다. 잠깐 끊겼다 다시 연결될 때는 켜 두므로 창 위치가 유지됩니다.
+- 설치 위치는 `%LOCALAPPDATA%\Programs\Otter`이고, 함께 설치한 도구는 그 안의 `Runtime`에만 있습니다. PATH나 PC에 이미 있는 Python·FFmpeg·adb는 바꾸지 않습니다.
+- 새 버전은 설치 파일을 다시 실행해 덮어씁니다. 실행 중인 Otter는 화면 배치를 되돌린 뒤 닫힙니다.
+- **설정 › 앱**에서 제거합니다. 설정과 저장된 태블릿은 남습니다.
+- 동봉한 프로그램의 라이선스는 설치 폴더의 `THIRD-PARTY.txt`에 있습니다.
+
+Windows 설치 파일은 코드 서명 없이 배포합니다(2026-12-06 결정, #63).
 
 - **SmartScreen:** 처음 실행할 때 "Windows의 PC 보호" 경고가 뜨면 **추가 정보 → 실행**을 누릅니다.
-- **Smart App Control:** 켜진 Windows 11에서는 서명되지 않은 `Otter.exe`가 차단되며 지원하지 않습니다. 특정 앱만 허용하는 방법이 없어, 쓰려면 Windows 보안 › 앱 및 브라우저 컨트롤에서 Smart App Control을 꺼야 합니다.
+- **Smart App Control:** 켜진 Windows 11에서는 서명되지 않은 설치 파일과 `Otter.exe`가 차단되며 지원하지 않습니다. 특정 앱만 허용하는 방법이 없어, 쓰려면 Windows 보안 › 앱 및 브라우저 컨트롤에서 Smart App Control을 꺼야 합니다.
 
 Ubuntu 호스트는 [GitHub Releases](https://github.com/rokpolar/otter/releases)의 `otter_<패키지 버전>_all.deb`로 받습니다.
 `.deb` 버전은 앱 릴리스 태그와 별도로 관리합니다. 같은 릴리스의 `SHA256SUMS.txt`로 파일을 확인할 수 있습니다.
@@ -89,6 +97,9 @@ Ubuntu 호스트는 [GitHub Releases](https://github.com/rokpolar/otter/releases
 
 ### 필요한 구성
 
+설치 파일을 쓰면 아래 항목이 모두 들어 있습니다. 소스에서 빌드할 때만 직접 설치합니다.
+다른 실행 파일을 쓰려면 `OTTER_PYTHON`, `OTTER_ADB`, `OTTER_FFMPEG`에 경로를 지정합니다.
+
 1. Python 3.10 이상. `py -3` 또는 `python`으로 실행할 수 있어야 합니다.
 2. Android SDK platform-tools의 `adb.exe`를 PATH에 추가합니다.
 3. `gdigrab` 입력과 `libx264` 인코더가 포함된 FFmpeg를 설치하고 PATH에 추가합니다.
@@ -96,9 +107,9 @@ Ubuntu 호스트는 [GitHub Releases](https://github.com/rokpolar/otter/releases
    드라이버는 Windows 설정에 나타나는 해상도 중 선택한 해상도를 지원해야 합니다. 기본값은 긴 쪽 1920에 기기 비율이라, 16:10 태블릿이면 1920×1200, 16:9 태블릿이면 1920×1080입니다. 그 밖의 선택지는 긴 쪽 2560(16:10 태블릿이면 2560×1600), 태블릿 해상도, 1920×1200, 1600×1000, 1280×800입니다. 기기를 세로로 들고 연결하면 같은 크기를 세로로 돌려 씁니다(예: 1200×1920). 이때는 드라이버가 세로 해상도도 제공해야 합니다.
    미러링은 가상 디스플레이 드라이버 없이 기본 모니터를 공유합니다.
 
-앱이 드라이버를 설치하거나 미서명 드라이버 테스트 모드를 활성화하지는 않습니다.
+앱이 직접 드라이버를 설치하거나 미서명 드라이버 테스트 모드를 활성화하지는 않습니다.
 가상 드라이버가 없다면 확장 모드에 필요한 구성 안내가 표시됩니다.
-Windows 설정 → 시스템 → 디스플레이에서 해당 모니터를 ‘바탕 화면 확장’으로 활성화합니다.
+가상 모니터가 꺼져 있으면 Otter가 연결할 때 켜고 끝나면 끕니다. Windows 설정에서 직접 켜 둔 가상 모니터는 끄지 않고 원래 배치로 되돌립니다. 항상 켜 두었던 가상 모니터를 자동으로 바꾸려면 Windows 설정 → 시스템 → 디스플레이에서 그 모니터를 고르고 ‘이 디스플레이 연결 끊기’를 한 번 선택합니다.
 이후 앱에서 해상도와 배치를 임시 적용하며, 연결 종료 시 앱이 적용한 배치가 그대로인 경우 원래 상태로 복구합니다.
 앱은 드라이버 설명에 Virtual/Indirect/IDD/spacedesk가 표시되는 보조 어댑터만 자동 선택하고 물리 모니터를 재사용하지 않습니다.
 가상 어댑터가 여러 개면 자동으로 고르지 않습니다.

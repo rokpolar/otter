@@ -110,7 +110,7 @@ class WindowsTests(unittest.TestCase):
         with patch("sys.stderr", io.StringIO()) as log, self.assertRaises(SetupRequired):
             self.backend().prepare()
         self.assertIn("returned -2", log.getvalue())
-        del self.user.names["DISPLAY2"]
+        self.user.names = {"DISPLAY1": "Real"}
         with self.assertRaises(SetupRequired):
             self.backend().prepare()
 

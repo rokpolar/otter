@@ -1,0 +1,3 @@
+# CPython 3.14 x64 wheels for the bundled Python. zeroconf is only for mDNS discovery.
+zeroconf==0.154.1 --hash=sha256:d3af6b50fb4e9878b4f88f367ba06013904734262763ce4b6183b8defa067a8d
+ifaddr==0.2.0 --hash=sha256:085e0305cfe6f16ab12d72e2024030f5d52674afad6911bb1eee207177b8a748

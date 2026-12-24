@@ -46,3 +46,39 @@ jobs:
           name: Otter-win-x64
           path: build/windows/
           if-no-files-found: error
+      - name: Build the setup EXE
+        if: github.event_name == 'workflow_dispatch' || inputs.package
+        run: windows/installer/build.ps1
+      - name: Install, check and uninstall the setup EXE
+        if: github.event_name == 'workflow_dispatch' || inputs.package
+        run: |
+          $setup = (Get-Item build/installer/*-setup.exe).FullName
+          $quiet = '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          $app = "$env:LOCALAPPDATA\Programs\Otter"
+          $run = Start-Process $setup -ArgumentList $quiet -Wait -PassThru
+          if ($run.ExitCode -ne 0) { throw "Setup failed ($($run.ExitCode))" }
+          foreach ($file in 'Otter.exe', 'Runtime/python/python.exe', 'Runtime/ffmpeg/ffmpeg.exe', 'Runtime/adb/adb.exe') {
+            if (!(Test-Path "$app/$file")) { throw "$file was not installed" }
+          }
+          & "$app/Runtime/python/python.exe" -c 'import otter_sidecar.cli, ssl, zeroconf'
+          if ($LASTEXITCODE -ne 0) { throw 'The installed Python cannot start the host' }
+          Get-Content "$env:TEMP/otter-virtual-display.log" -ErrorAction SilentlyContinue
+          $driver = Get-PnpDevice -Class Display | Where-Object FriendlyName -eq 'Virtual Display Driver'
+          if ($driver.Status -ne 'OK') { throw "Virtual display driver status: '$($driver.Status)'" }
+          if (Get-ChildItem Cert:/LocalMachine/TrustedPublisher | Where-Object Subject -like '*SignPath*') { throw 'The driver publisher stayed trusted' }
+          & "$app/Runtime/python/python.exe" windows/installer/check_virtual_monitor.py
+          if ($LASTEXITCODE -ne 0) { throw 'The virtual monitor does not work' }
+          if (!(Test-Path HKLM:/SOFTWARE/Otter)) { throw "Setup did not record the driver it added" }
+          Start-Process "$app/unins000.exe" -ArgumentList ($quiet + "/LOG=$env:TEMP\otter-uninstall.log") -Wait
+          Start-Sleep -Seconds 3
+          Get-Content "$env:TEMP/otter-uninstall.log" | Where-Object { $_ -notmatch 'Deleting (file|directory)' }
+          if (Test-Path "$app/Runtime") { throw 'Uninstall left files' }
+          Get-Content "$env:TEMP/otter-virtual-display.log" -ErrorAction SilentlyContinue
+          if (Get-PnpDevice -Class Display | Where-Object FriendlyName -eq 'Virtual Display Driver') { throw 'Uninstall left the virtual display' }
+          if (Test-Path C:/VirtualDisplayDriver) { throw 'Uninstall left the driver settings' }
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch' || inputs.package
+        with:
+          name: Otter-win-x64-setup
+          path: build/installer/*-setup.exe
+          if-no-files-found: error

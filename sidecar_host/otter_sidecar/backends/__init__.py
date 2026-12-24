@@ -24,6 +24,15 @@ def create_platform_backend(options, video, stop, emit) -> DisplayBackend:
     return create_linux_backend(options, video, stop, emit)
 
 
+def create_virtual_monitor():
+    """The monitor Otter turns on and off itself, or None where the system makes one."""
+    if os.name != "nt":
+        return None
+    from .virtual_monitor import VIRTUAL_MONITOR
+
+    return VIRTUAL_MONITOR
+
+
 def create_camera_sink() -> CameraSink | None:
     """The virtual camera for this session, or None where there isn't a usable one."""
     if not sys.platform.startswith("linux"):
@@ -47,4 +56,5 @@ __all__ = [
     "create_linux_backend",
     "create_mic_sink",
     "create_platform_backend",
+    "create_virtual_monitor",
 ]

@@ -2,7 +2,6 @@
 
 import ctypes as C
 import os
-import sys
 import threading
 import time
 from collections.abc import Iterator
@@ -14,16 +13,14 @@ from ..process import executable
 from ..protocol.packets import Gesture, GestureKind, Touch
 from .ffmpeg import FfmpegCapture
 from .pointer import PointerBackend, WheelSteps
+from .virtual_monitor import BUNDLED_DRIVER, VIRTUAL_MONITOR, DisplayList
 from .win32 import (
     CDS_TEST,
     DEVICE,
     DEVMODE,
     DISPLAY_ATTACHED,
-    DISPLAY_MIRROR,
     DISPLAY_PRIMARY,
     DM_DISPLAY_GEOMETRY,
-    EDD_GET_DEVICE_INTERFACE_NAME,
-    ENUM_CURRENT_SETTINGS,
     ENUM_REGISTRY_SETTINGS,
     INPUT,
     INPUT_MOUSE,
@@ -50,7 +47,7 @@ VIRTUAL_ADAPTER_KEYWORDS = ("virtual", "indirect", "idd", "spacedesk")
 WHEEL_UNITS_PER_STEP = 24
 
 
-class WindowsBackend(PointerBackend):
+class WindowsBackend(DisplayList, PointerBackend):
     """Windows display backend using Win32 ChangeDisplaySettingsExW, FFmpeg gdigrab, and SendInput."""
 
     def __init__(self, options: Options, video: Video, stop: threading.Event, emit):
@@ -69,37 +66,15 @@ class WindowsBackend(PointerBackend):
         self.geometry = None
         self._capture: FfmpegCapture | None = None
 
-    def _mode(self, name: str, index: int = ENUM_CURRENT_SETTINGS) -> DEVMODE | None:
-        mode = DEVMODE(size=C.sizeof(DEVMODE))
-        return mode if self.user.EnumDisplaySettingsW(name, index, C.byref(mode)) else None
-
     def _displays(self) -> list[tuple[DEVICE, DEVMODE]]:
         displays: list[tuple[DEVICE, DEVMODE]] = []
-        index = 0
-        while True:
-            device = DEVICE(size=C.sizeof(DEVICE))
-            if not self.user.EnumDisplayDevicesW(None, index, C.byref(device), 0):
-                break
-            index += 1
-            if device.flags & DISPLAY_MIRROR:  # Exclude mirroring drivers.
-                continue
+        for device in self._devices():
             mode = self._mode(device.name) or self._mode(device.name, ENUM_REGISTRY_SETTINGS)
             if mode and mode.width and mode.height:
                 displays.append((device, mode))
         return displays
 
     secondary_up = 0
-
-    def _identity(self, device):
-        monitor = DEVICE(size=C.sizeof(DEVICE))
-        if (
-            self.user.EnumDisplayDevicesW(
-                device.name, 0, C.byref(monitor), EDD_GET_DEVICE_INTERFACE_NAME
-            )
-            and monitor.id
-        ):
-            return ("interface", monitor.id.casefold())
-        return ("adapter", device.name, device.id, device.key, device.description)
 
     def _current_target(self):
         matches = [
@@ -119,6 +94,8 @@ class WindowsBackend(PointerBackend):
         return mode.position.x, mode.position.y, mode.width, mode.height, mode.orientation
 
     def prepare(self) -> Video:
+        if self.options.mode == "extend":
+            VIRTUAL_MONITOR.hold()
         displays = self._displays()
         primary = next(((d, m) for d, m in displays if d.flags & DISPLAY_PRIMARY), None)
         if not primary:
@@ -137,7 +114,8 @@ class WindowsBackend(PointerBackend):
             self.video = self.video.fit(primary_mode.width, primary_mode.height)
             return self._start_capture()
 
-        device, original = self._select_virtual_display(displays)
+        off = self._virtual_monitor_that_is_off(displays)
+        device, original = (off, None) if off else self._select_virtual_display(displays)
         self.identity = self._identity(device)
         chosen = self._find_matching_mode(device.name)
         self.rect = adjacent(primary_rect, chosen.width, chosen.height, self.options.position)
@@ -145,16 +123,37 @@ class WindowsBackend(PointerBackend):
         self._apply_virtual_display(device.name, original, chosen)
         return self._start_capture()
 
+    @staticmethod
+    def _is_virtual(device: DEVICE) -> bool:
+        # Only use a virtual adapter explicitly identified by its driver. Never
+        # repurpose a physical secondary monitor or silently mirror on failure.
+        return any(word in device.description.lower() for word in VIRTUAL_ADAPTER_KEYWORDS)
+
+    def _virtual_monitor_that_is_off(self, displays) -> DEVICE | None:
+        """The virtual monitor to turn on, when none is on."""
+        chosen = self.options.virtual_display
+        if any(
+            d.flags & DISPLAY_ATTACHED and self._is_virtual(d) and chosen in ("", d.name)
+            for d, _mode in displays
+        ):
+            return None
+        off = [
+            d
+            for d in self._devices()
+            if not d.flags & DISPLAY_ATTACHED
+            and self._is_virtual(d)
+            and chosen in ("", d.name)
+            # An output without a monitor only has the adapter's identity.
+            and self._identity(d)[0] == "interface"
+        ]
+        bundled = [d for d in off if d.description == BUNDLED_DRIVER]
+        candidates = bundled or off
+        return candidates[0] if len(candidates) == 1 else None
+
     def _select_virtual_display(
         self, displays: list[tuple[DEVICE, DEVMODE]]
     ) -> tuple[DEVICE, DEVMODE]:
-        # Only use a virtual adapter explicitly identified by its driver. Never
-        # repurpose a physical secondary monitor or silently mirror on failure.
-        virtual = [
-            (d, m)
-            for d, m in displays
-            if any(word in d.description.lower() for word in VIRTUAL_ADAPTER_KEYWORDS)
-        ]
+        virtual = [(d, m) for d, m in displays if self._is_virtual(d)]
         if self.options.virtual_display:
             virtual = [(d, m) for d, m in virtual if d.name == self.options.virtual_display]
         active = [(d, m) for d, m in virtual if d.flags & DISPLAY_ATTACHED]
@@ -213,39 +212,37 @@ class WindowsBackend(PointerBackend):
                     _("Another monitor is in the selected position. Choose another side.")
                 )
 
-    def _apply_virtual_display(self, device_name: str, original: DEVMODE, chosen: DEVMODE) -> None:
+    def _apply_virtual_display(
+        self, device_name: str, original: DEVMODE | None, chosen: DEVMODE
+    ) -> None:
         assert self.rect is not None
         chosen.position = POINT(self.rect.x, self.rect.y)
         chosen.fields |= DM_DISPLAY_GEOMETRY
-        for flags, message in (
-            (CDS_TEST, _("Windows doesn't support this virtual display mode.")),
-            (0, _("Couldn't apply the virtual display position.")),
-        ):
-            result = self._change(device_name, chosen, flags)
-            if result:
-                error = RuntimeError if result == -1 else SetupRequired
-                raise error(message)
-        self.target, self.original = device_name, original
+        if original is None:
+            VIRTUAL_MONITOR.turn_on(self.user, device_name, self.identity, chosen)
+        else:
+            for flags, message in (
+                (CDS_TEST, _("Windows doesn't support this virtual display mode.")),
+                (0, _("Couldn't apply the virtual display position.")),
+            ):
+                result = self._change(device_name, chosen, flags)
+                if result:
+                    error = RuntimeError if result == -1 else SetupRequired
+                    raise error(message)
+        # A monitor Otter turned on is turned off afterwards instead of being put back.
+        owned = VIRTUAL_MONITOR.identity == self.identity
+        self.target, self.original = device_name, None if owned else original
         self.applied = chosen
         self.target, current = self._current_target()
+        deadline = time.monotonic() + 3
+        while original is None and not current and time.monotonic() < deadline:
+            time.sleep(0.05)
+            self.target, current = self._current_target()
         if not current or not current.width or not current.height:
             raise RuntimeError(_("Couldn't read the display settings."))
         self.applied = current
         self.geometry = self._geometry(current)
         self.rect = Rect(*self.geometry[:4])
-
-    def _change(self, name, mode, flags):
-        if hasattr(C, "set_last_error"):
-            C.set_last_error(0)
-        result = self.user.ChangeDisplaySettingsExW(name, C.byref(mode), None, flags, None)
-        if result:
-            error = C.get_last_error() if hasattr(C, "get_last_error") else None
-            print(
-                f"ChangeDisplaySettingsExW({name}, flags={flags}) returned {result}, "
-                f"GetLastError={error}",
-                file=sys.stderr,
-            )
-        return result
 
     def _start_capture(self) -> Video:
         assert self.rect is not None
@@ -371,3 +368,4 @@ class WindowsBackend(PointerBackend):
             ):
                 self._change(name, self.original, 0)
             self.applied = None
+        VIRTUAL_MONITOR.release()
