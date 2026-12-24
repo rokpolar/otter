@@ -40,8 +40,8 @@ android {
 
     defaultConfig {
         applicationId = "com.rokpolar.otter"
-        versionCode = 5
-        versionName = "1.3.0"
+        versionCode = 6
+        versionName = "1.3.1"
         targetSdk = 36
         minSdk = 29
     }
