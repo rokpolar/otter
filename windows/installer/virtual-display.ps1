@@ -2,6 +2,8 @@
 # 'remove' only touches a driver that 'install' added; one the user installed is left alone.
 param([Parameter(Mandatory = $true)][ValidateSet('install', 'remove')][string]$Action)
 $ErrorActionPreference = 'Stop'
+# Setup started from PowerShell 7 passes on its module path, whose modules do not load here.
+$env:PSModulePath = Join-Path $PSHOME 'Modules'
 
 $hardwareId = 'Root\MttVDD'
 $displayClass = '{4D36E968-E325-11CE-BFC1-08002BE10318}'

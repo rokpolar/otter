@@ -144,6 +144,7 @@ begin
     Exit;
   StringChangeEx(Folder, '''', '''''', True);
   Script :=
+    '$env:PSModulePath = $PSHOME + ''\Modules'';' + // As in virtual-display.ps1.
     '$f = ''' + Folder + ''';' +
     'function Get-Own { Get-Process Otter, python, ffmpeg, adb -ErrorAction SilentlyContinue |' +
     ' Where-Object { $_.Path -and $_.Path.StartsWith($f, [StringComparison]::OrdinalIgnoreCase) } };' +
