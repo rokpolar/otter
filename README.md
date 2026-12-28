@@ -3,6 +3,7 @@
 # Otter
 
 Android 태블릿을 USB 케이블이나 로컬 Wi-Fi로 컴퓨터의 보조 모니터이자 펜 입력 장치로 바꾸는 오픈소스 앱입니다.
+Android 태블릿 앱은 컴퓨터용 Otter(macOS·Windows·Ubuntu)와 함께 쓰는 앱이므로 양쪽에 모두 설치해야 합니다.
 
 ![Swift](https://img.shields.io/badge/Swift-5.9-F05138?logo=swift&logoColor=white)
 ![Kotlin](https://img.shields.io/badge/Kotlin-Android_10+-7F52B0?logo=kotlin&logoColor=white)
@@ -16,7 +17,7 @@ Android 태블릿을 USB 케이블이나 로컬 Wi-Fi로 컴퓨터의 보조 모
 
 컴퓨터가 화면을 H.264로 인코딩해 USB 또는 암호화된 로컬 Wi-Fi(TLS 1.3)로 보내면 태블릿이 하드웨어로 디코딩해 보여 주고, 태블릿의 터치와 펜 입력은 컴퓨터의 마우스·펜 입력으로 돌아옵니다.
 macOS, Windows, Ubuntu 호스트가 같은 바이트 형식의 프로토콜을 쓰므로 태블릿 앱 하나로 세 운영체제를 모두 지원합니다.
-Otter는 태블릿을 컴퓨터의 화면, 입력 장치, 웹캠으로 쓰는 사이드카 전용 앱이며, 생산성 기능은 범위 밖입니다.
+Otter는 태블릿을 컴퓨터의 화면, 입력 장치, 웹캠으로 쓰는 사이드카 전용 앱이며, 생산성 기능과 헤드리스 리눅스 서버용 USB 콘솔([otter-cli](https://github.com/rokpolar/otter-cli))은 별도 프로젝트로 분리되어 있습니다.
 
 ## 주요 기능
 
@@ -47,10 +48,19 @@ Otter는 태블릿을 컴퓨터의 화면, 입력 장치, 웹캠으로 쓰는 �
 
 ## 사용 방법
 
-macOS DMG, Windows x64 설치 파일, Ubuntu `.deb`, Android APK는 [GitHub Releases](https://github.com/rokpolar/otter/releases)에서 받습니다.
-Windows 설치 파일은 코드 서명이 없습니다. SmartScreen 경고가 뜨면 **추가 정보 → 실행**을 누르고, Smart App Control이 켜진 Windows 11은 지원하지 않습니다.
-Windows에서는 `Otter-<버전>-windows-x64-setup.exe`를 실행하면 .NET·Python·adb·FFmpeg와 화면 확장용 가상 디스플레이 드라이버까지 함께 설치됩니다. 드라이버를 설치할 때만 관리자 승인을 한 번 묻습니다([Windows 호스트 안내](docs/SIDECAR-HOSTS.md#windows-1011)).
-Ubuntu에서는 내려받은 `.deb` 파일을 `sudo apt install ./otter_1.1.1_all.deb`처럼 설치합니다. 파일 이름은 내려받은 패키지에 맞춰 바꿉니다. USB 실기 연결은 Ubuntu 26.04 GNOME Wayland에서 확인했습니다.
+[GitHub Releases (최신 버전)](https://github.com/rokpolar/otter/releases/latest)에서 컴퓨터용 파일과 태블릿용 Android APK를 하나씩 받아 설치합니다.
+
+| 운영체제 | 설치 파일 | 설치 방법 |
+| --- | --- | --- |
+| **macOS** 14 이상 (Apple Silicon) | `Otter-<버전>-macos.dmg` | DMG를 열어 Otter를 응용 프로그램 폴더로 끌어 놓습니다. 공증하지 않은 앱이라 첫 실행 때 시스템 설정 › 개인정보 보호 및 보안에서 **그래도 열기**를 누릅니다. |
+| **Windows** 10/11 (x64) | `Otter-<버전>-windows-x64-setup.exe` | 실행하면 .NET·Python·adb·FFmpeg·가상 디스플레이 드라이버까지 함께 설치됩니다. 코드 서명이 없어 SmartScreen 경고가 뜨면 **추가 정보 → 실행**을 누릅니다. Smart App Control이 켜진 Windows 11은 지원하지 않습니다. |
+| **Ubuntu** 24.04 이상 | `otter_<버전>_all.deb` | 내려받은 폴더에서 `sudo apt install ./<파일명>`을 실행합니다. |
+| **Android** 10 이상 (태블릿) | `Otter-<버전>-android.apk` | APK를 열고 출처를 알 수 없는 앱 설치를 허용합니다. Samsung 기기는 먼저 **자동 차단**을 끕니다. |
+
+- 받은 파일은 같은 릴리스의 `SHA256SUMS.txt`에 적힌 SHA-256 해시와 비교해 확인할 수 있습니다.
+- Ubuntu `.deb`의 버전은 앱 릴리스 버전과 따로 관리하므로 숫자가 다를 수 있습니다.
+- Windows에서는 가상 디스플레이 드라이버를 설치할 때만 관리자 승인을 한 번 묻습니다([Windows 호스트 안내](docs/SIDECAR-HOSTS.md#windows-1011)).
+- Ubuntu의 USB 실기 연결은 26.04 GNOME Wayland에서 확인했고, 24.04 실기는 아직 확인하지 않았습니다.
 
 **소스에서 빌드하기**
 
@@ -91,8 +101,7 @@ powershell -ExecutionPolicy Bypass -File windows/installer/build.ps1
 
 **참고**
 
-- Mac은 DMG를 열어 Otter를 응용 프로그램 폴더로 끌어 놓습니다. DMG는 공증하지 않았으니 처음 한 번 시스템 설정 › 개인정보 보호 및 보안에서 **그래도 열기**를 누르세요.
-- Samsung 기기는 **자동 차단**을 끄지 않으면 앱 설치와 ADB가 막힙니다.
+- Samsung 기기의 **자동 차단**은 앱 설치뿐 아니라 ADB 연결도 막습니다.
 - Windows 확장 모드는 가상 디스플레이(IDD) 드라이버를 씁니다. 설치 파일에 들어 있고, 소스에서 빌드하면 따로 설치합니다.
 - Ubuntu GNOME에서 화면 공유 중 화면을 잠그면 세션이 끝날 수 있습니다. 화면을 잠그기 전에 공유를 멈추세요.
 - Ubuntu GNOME에서 기본 모니터 배율이 150%일 때 확장하면 공유 중에 100%로 바뀝니다. 공유를 끝내면 150%로 돌아옵니다.
@@ -122,6 +131,7 @@ powershell -ExecutionPolicy Bypass -File windows/installer/build.ps1
 
 ## 기타
 
+- 관련 프로젝트: 헤드리스 리눅스 서버용 초경량 USB 콘솔은 별도 저장소([otter-cli](https://github.com/rokpolar/otter-cli))로 분리되어 있습니다. Android 태블릿에 기존 Otter 앱과 함께 설치할 수 있고, AOA 식별자가 달라 USB 액세서리를 연결할 때 Android가 자동 실행할 앱이 구분됩니다.
 - 라이선스: [MIT](LICENSE). Android 앱의 오픈소스 고지는 앱 설정 › 오픈소스 라이선스에서 볼 수 있습니다.
 - 배포: [GitHub Releases](https://github.com/rokpolar/otter/releases)로만 배포하며 앱 스토어에는 올리지 않습니다.
 - Windows 확장 모드 검증에는 [Virtual Display Driver](https://github.com/VirtualDrivers/Virtual-Display-Driver)를 사용했습니다.

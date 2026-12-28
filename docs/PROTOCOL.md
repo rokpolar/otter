@@ -38,6 +38,11 @@ AOA 식별 문자열 중 manufacturer·model·version(`SubMonitor`/`SubMonitor`/
 `android/app/src/main/res/xml/accessory_filter.xml`과 일치해야 하므로 바꾸지 않습니다.
 설명은 `Otter USB Display`, URI는 빈 문자열입니다. 이 프로젝트가 관리하지 않는 주소를 넣지 않습니다.
 
+별도 저장소로 분리된 [otter-cli](https://github.com/rokpolar/otter-cli)는 `OtterCLI`/`ServerConsole`/`1.0`을 쓰므로,
+두 Android 앱을 같은 태블릿에 함께 설치해도 USB 액세서리를 연결할 때 Android가 자동 실행할 앱(인텐트 필터 대상)이 구분됩니다.
+다만 Linux 호스트에서 나중에 AOA를 도입할 때는 전환된 기기의 USB ID(`18d1:2d00`·`2d01`)가 같아
+`otter-cli`의 udev 규칙과 충돌할 수 있으므로, 호스트 측 구분 방법을 먼저 정해야 합니다.
+
 ## 패킷 형식
 
 모든 정수는 little-endian입니다.
