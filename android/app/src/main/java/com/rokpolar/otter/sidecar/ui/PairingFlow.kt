@@ -14,13 +14,19 @@ import com.rokpolar.otter.sidecar.wifi.WifiClient
 import com.rokpolar.otter.sidecar.wifi.WifiContract
 import com.rokpolar.otter.sidecar.wifi.WifiFailure
 import com.rokpolar.otter.sidecar.wifi.WifiServices
+import java.util.concurrent.Executor
 import kotlin.concurrent.thread
 
 /**
  * Pairs with a new computer by its six digits or its `otter-pair:` code. Used from the UI thread,
- * and calls back on it.
+ * and calls back on it, through [main].
  */
-class PairingFlow(private val context: Context, private val ui: Ui) {
+class PairingFlow(
+    private val context: Context,
+    private val ui: Ui,
+    private val newClient: () -> WifiClient = { WifiServices.client(context) },
+    private val main: Executor = mainThread(),
+) {
     interface Ui {
         fun pairingChanged()
 
@@ -49,7 +55,6 @@ class PairingFlow(private val context: Context, private val ui: Ui) {
     val found: Boolean
         get() = computers.choice != null
 
-    private val main = Handler(Looper.getMainLooper())
     private val computers = PairingTargets()
     private var discovery: AutoCloseable? = null
     private var probe: OtdcProber? = null
@@ -62,7 +67,7 @@ class PairingFlow(private val context: Context, private val ui: Ui) {
             var current: AutoCloseable? = null
             current =
                 HostDiscovery(context).browse { host ->
-                    main.post { if (discovery != null && discovery === current) heard(host) }
+                    main.execute { if (discovery != null && discovery === current) heard(host) }
                 }
             discovery = current
         } else {
@@ -89,11 +94,11 @@ class PairingFlow(private val context: Context, private val ui: Ui) {
                     val endpoint = WifiContract.Endpoint(address, reply.tcpPort)
                     val host =
                         HostDiscovery.Computer(reply.hostHint, reply.label, endpoint, reply.pairingOpen)
-                    main.post { if (probe === current) heard(host) }
+                    main.execute { if (probe === current) heard(host) }
                 }
             }
-            main.post {
-                if (probe !== current) return@post
+            main.execute {
+                if (probe !== current) return@execute
                 probe = null
                 pair(code, picked, address)
             }
@@ -149,13 +154,13 @@ class PairingFlow(private val context: Context, private val ui: Ui) {
     }
 
     private fun run(operation: (WifiClient) -> SavedHost) {
-        val current = WifiServices.client(context)
+        val current = newClient()
         client = current
         update(Stage.ASKING, null)
         thread(name = "OtterWifiPairing", isDaemon = true) {
             val outcome = runCatching { operation(current) }
-            main.post {
-                if (client !== current) return@post
+            main.execute {
+                if (client !== current) return@execute
                 client = null
                 outcome
                     .onSuccess { host ->
@@ -166,7 +171,7 @@ class PairingFlow(private val context: Context, private val ui: Ui) {
                     .onFailure { error ->
                         val kind = (error as? WifiFailure)?.kind ?: WifiFailure.Kind.UNREACHABLE
                         Diagnostics.warn(TAG, "Pairing failed: $kind")
-                        update(Stage.IDLE, kind.message())
+                        update(Stage.IDLE, kind.pairingMessage())
                     }
             }
         }
@@ -195,5 +200,10 @@ class PairingFlow(private val context: Context, private val ui: Ui) {
 
     private companion object {
         const val TAG = "Otter.Wifi"
+
+        fun mainThread(): Executor {
+            val handler = Handler(Looper.getMainLooper())
+            return Executor { handler.post(it) }
+        }
     }
 }

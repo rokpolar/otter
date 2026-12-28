@@ -100,6 +100,9 @@
     <string name="wifi_error_busy">L\'ordinateur est en pause ou utilise une autre tablette.</string>
     <string name="wifi_error_rate">Trop de tentatives. Nouvel essai sous peu.</string>
     <string name="wifi_error_unreachable">Vérifiez que les deux appareils sont sur le même réseau Wi-Fi.</string>
+    <string name="wifi_error_keystore_unavailable">Impossible de lire la clé enregistrée pour le moment. Nouvel essai sous peu.</string>
+    <string name="wifi_error_keystore_pairing">Connexion inachevée : impossible de lire la clé enregistrée. Utilisez un nouveau code.</string>
+    <string name="wifi_error_keystore_corrupted">La clé enregistrée sur cette tablette n\'est plus lisible. Supprimez cet ordinateur dans Réglages et utilisez un nouveau code.</string>
     <string name="wifi_error_rejected">L\'ordinateur a refusé cette tablette.</string>
     <string name="wifi_error_token">Les chiffres ne correspondent pas. Vérifiez-les et réessayez.</string>
     <string name="wifi_error_expired">Ce code a expiré. Créez-en un nouveau sur l\'ordinateur.</string>

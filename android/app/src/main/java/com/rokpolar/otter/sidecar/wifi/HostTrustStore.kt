@@ -1,10 +1,15 @@
 package com.rokpolar.otter.sidecar.wifi
 
+import android.security.keystore.KeyPermanentlyInvalidatedException
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.security.Key
 import java.security.KeyStore
+import java.security.KeyStoreException
 import java.security.MessageDigest
+import java.security.UnrecoverableKeyException
+import javax.crypto.BadPaddingException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -20,14 +25,33 @@ interface SecretCipher {
 }
 
 /**
+ * Runs [getKey]. The Keystore also reports a failed service call as [UnrecoverableKeyException],
+ * with that failure as the cause. That is rethrown as a lookup failure, so it isn't mistaken for a
+ * lost key.
+ */
+internal fun lookUpKey(getKey: () -> Key?): SecretKey? =
+    try {
+        getKey() as? SecretKey
+    } catch (e: UnrecoverableKeyException) {
+        val cause = e.cause ?: throw e
+        throw KeyStoreException("couldn't look up the key", cause)
+    }
+
+/**
  * AES-256-GCM with a non-exportable Android Keystore key. Output is the 12-byte IV followed by the
  * ciphertext and tag. Uninstalling the app (or clearing its data) deletes the key, and with it
  * every saved pairing.
  */
 class KeystoreSecretCipher(private val alias: String = "otter-wifi-secrets") : SecretCipher {
-    private fun key(): SecretKey {
+    /** The key already in the Keystore, or null if there is none. Never creates one. */
+    private fun existingKey(): SecretKey? {
         val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
-        (store.getKey(alias, null) as? SecretKey)?.let { return it }
+        return lookUpKey { store.getKey(alias, null) }
+    }
+
+    /** For sealing only: a new key can't open anything sealed before it. */
+    private fun key(): SecretKey {
+        existingKey()?.let { return it }
         val generator = KeyGenerator.getInstance("AES", KEYSTORE)
         generator.init(
             android.security.keystore.KeyGenParameterSpec.Builder(
@@ -50,8 +74,9 @@ class KeystoreSecretCipher(private val alias: String = "otter-wifi-secrets") : S
 
     override fun open(sealed: ByteArray): ByteArray {
         require(sealed.size > IV_SIZE) { "sealed secret too short" }
+        val key = existingKey() ?: throw UnrecoverableKeyException("the sealing key is gone")
         val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, key(), GCMParameterSpec(128, sealed, 0, IV_SIZE))
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, sealed, 0, IV_SIZE))
         return cipher.doFinal(sealed, IV_SIZE, sealed.size - IV_SIZE)
     }
 
@@ -122,6 +147,20 @@ class SavedHost(
  * pairing the same computer again replaces its record.
  */
 class HostTrustStore(private val file: TrustFile, private val cipher: SecretCipher) {
+    /** What [readSecret] found. Only [PermanentError] means the saved secret is lost for good. */
+    sealed interface SecretLookup {
+        class Found(val secret: ByteArray) : SecretLookup
+
+        /** No record for this pin and peer ID. */
+        data object Missing : SecretLookup
+
+        /** The key is gone or invalidated, or the sealed secret is damaged. */
+        class PermanentError(val cause: Throwable) : SecretLookup
+
+        /** The Keystore or the file failed for now. The record is still there; try again later. */
+        class TransientError(val cause: Throwable) : SecretLookup
+    }
+
     private val lock = Any()
 
     fun hosts(): List<SavedHost> = synchronized(lock) { load().map { it.host } }
@@ -221,13 +260,35 @@ class HostTrustStore(private val file: TrustFile, private val cipher: SecretCiph
         }
 
     /** The secret of [host], read only after TLS has verified the host's pin. */
-    fun secret(host: SavedHost): ByteArray? =
+    fun readSecret(host: SavedHost): SecretLookup =
         synchronized(lock) {
-            val record = load().firstOrNull {
-                it.host.matches(host.pin) && it.host.peerId.contentEquals(host.peerId)
-            } ?: return null
-            runCatching { cipher.open(record.sealed) }.getOrNull()
+            val record =
+                try {
+                    load().firstOrNull {
+                        it.host.matches(host.pin) && it.host.peerId.contentEquals(host.peerId)
+                    }
+                } catch (e: Exception) {
+                    return SecretLookup.TransientError(e) // the file couldn't be read
+                } ?: return SecretLookup.Missing
+            try {
+                SecretLookup.Found(cipher.open(record.sealed))
+            } catch (e: Exception) {
+                if (isPermanent(e)) SecretLookup.PermanentError(e) else SecretLookup.TransientError(e)
+            }
         }
+
+    /** [readSecret] for callers that don't need to know why there is no secret. */
+    fun secret(host: SavedHost): ByteArray? = (readSecret(host) as? SecretLookup.Found)?.secret
+
+    private fun isPermanent(error: Throwable): Boolean =
+        generateSequence(error) { it.cause }
+            .take(MAX_CAUSES) // a cause chain can loop
+            .any {
+                it is KeyPermanentlyInvalidatedException ||
+                    it is BadPaddingException || // includes AEADBadTagException
+                    it is UnrecoverableKeyException ||
+                    it is IllegalArgumentException
+            }
 
     private data class Record(val host: SavedHost, val sealed: ByteArray)
 
@@ -275,5 +336,9 @@ class HostTrustStore(private val file: TrustFile, private val cipher: SecretCiph
             )
         }
         file.write(JSONObject().put("version", 1).put("hosts", array).toString())
+    }
+
+    private companion object {
+        const val MAX_CAUSES = 16
     }
 }

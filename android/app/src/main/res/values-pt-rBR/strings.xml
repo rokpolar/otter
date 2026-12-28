@@ -100,6 +100,9 @@
     <string name="wifi_error_busy">O computador está pausado ou usando outro tablet.</string>
     <string name="wifi_error_rate">Muitas tentativas. Tentando novamente em breve.</string>
     <string name="wifi_error_unreachable">Verifique se ambos os dispositivos estão na mesma rede Wi-Fi.</string>
+    <string name="wifi_error_keystore_unavailable">Não foi possível ler a chave salva no momento. Tentando novamente em breve.</string>
+    <string name="wifi_error_keystore_pairing">Não foi possível concluir a conexão porque a chave salva não pôde ser lida. Use um novo código.</string>
+    <string name="wifi_error_keystore_corrupted">Não é mais possível ler a chave salva neste tablet. Remova este computador em Configurações e use um novo código.</string>
     <string name="wifi_error_rejected">O computador recusou este tablet.</string>
     <string name="wifi_error_token">Os números não coincidem. Verifique e tente novamente.</string>
     <string name="wifi_error_expired">Este código expirou. Crie um novo no computador.</string>

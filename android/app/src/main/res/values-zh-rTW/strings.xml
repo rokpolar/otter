@@ -100,6 +100,9 @@
     <string name="wifi_error_busy">電腦目前處於暫停狀態，或正在使用另一台平板電腦。</string>
     <string name="wifi_error_rate">嘗試次數過多，稍後將重試。</string>
     <string name="wifi_error_unreachable">請確認兩台裝置連接的是同一個 Wi-Fi。</string>
+    <string name="wifi_error_keystore_unavailable">暫時無法讀取已儲存的金鑰，稍後將重試。</string>
+    <string name="wifi_error_keystore_pairing">無法讀取已儲存的金鑰，連線未完成。請使用新的配對碼。</string>
+    <string name="wifi_error_keystore_corrupted">無法再讀取此平板電腦上儲存的金鑰。請在「設定」中移除這台電腦，並使用新的配對碼。</string>
     <string name="wifi_error_rejected">電腦已拒絕此平板電腦。</string>
     <string name="wifi_error_token">數字不相符。請檢查後再試一次。</string>
     <string name="wifi_error_expired">此配對碼已過期。請在電腦上建立新的配對碼。</string>
