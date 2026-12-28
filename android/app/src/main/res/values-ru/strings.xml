@@ -100,6 +100,9 @@
     <string name="wifi_error_busy">Компьютер на паузе или использует другой планшет.</string>
     <string name="wifi_error_rate">Слишком много попыток. Повторная попытка скоро.</string>
     <string name="wifi_error_unreachable">Убедитесь, что оба устройства подключены к одной сети Wi-Fi.</string>
+    <string name="wifi_error_keystore_unavailable">Сейчас не удалось прочитать сохранённый ключ. Повторная попытка скоро.</string>
+    <string name="wifi_error_keystore_pairing">Не удалось завершить подключение: сохранённый ключ не прочитан. Используйте новый код.</string>
+    <string name="wifi_error_keystore_corrupted">Сохранённый на этом планшете ключ больше не читается. Удалите этот компьютер в Настройках и используйте новый код.</string>
     <string name="wifi_error_rejected">Компьютер отклонил этот планшет.</string>
     <string name="wifi_error_token">Цифры не совпадают. Проверьте их и повторите попытку.</string>
     <string name="wifi_error_expired">Срок действия кода истёк. Создайте новый на компьютере.</string>

@@ -100,6 +100,9 @@
     <string name="wifi_error_busy">컴퓨터가 잠시 멈췄거나 다른 태블릿을 쓰고 있습니다.</string>
     <string name="wifi_error_rate">시도가 너무 많습니다. 잠시 뒤 다시 연결합니다.</string>
     <string name="wifi_error_unreachable">두 기기가 같은 Wi-Fi에 있는지 확인하십시오.</string>
+    <string name="wifi_error_keystore_unavailable">저장된 키를 잠시 읽지 못했습니다. 곧 다시 연결합니다.</string>
+    <string name="wifi_error_keystore_pairing">저장된 키를 읽지 못해 연결을 마치지 못했습니다. 새 코드로 연결하십시오.</string>
+    <string name="wifi_error_keystore_corrupted">이 태블릿에 저장된 키를 더 이상 읽을 수 없습니다. 설정에서 삭제하고 새 코드로 연결하십시오.</string>
     <string name="wifi_error_rejected">컴퓨터에서 이 태블릿을 거절했습니다.</string>
     <string name="wifi_error_token">숫자가 맞지 않습니다. 확인하고 다시 입력하십시오.</string>
     <string name="wifi_error_expired">만료된 코드입니다. 컴퓨터에서 새 코드를 만드십시오.</string>

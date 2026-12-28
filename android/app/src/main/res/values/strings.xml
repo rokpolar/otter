@@ -106,6 +106,9 @@
     <string name="wifi_error_busy">The computer is paused or using another tablet.</string>
     <string name="wifi_error_rate">Too many attempts. Trying again shortly.</string>
     <string name="wifi_error_unreachable">Check that both devices are on the same Wi-Fi.</string>
+    <string name="wifi_error_keystore_unavailable">Couldn\'t read the saved key right now. Trying again shortly.</string>
+    <string name="wifi_error_keystore_pairing">Couldn\'t finish connecting because the saved key couldn\'t be read. Use a new code.</string>
+    <string name="wifi_error_keystore_corrupted">The saved key on this tablet can\'t be read anymore. Remove this computer in Settings and use a new code.</string>
     <string name="wifi_error_rejected">The computer declined this tablet.</string>
     <string name="wifi_error_token">The numbers don\'t match. Check them and try again.</string>
     <string name="wifi_error_expired">This code has expired. Create a new one on the computer.</string>

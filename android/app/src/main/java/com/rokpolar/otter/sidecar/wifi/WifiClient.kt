@@ -33,6 +33,10 @@ class WifiFailure(val kind: Kind, val retryAfterMs: Long? = null, cause: Throwab
         RATE_LIMITED("rate_limited", false),
         /** No endpoint answered, the connection dropped, or a stage timed out. */
         UNREACHABLE(null, false),
+        /** The Keystore can't open the saved secret right now; the record is kept for the next try. */
+        KEYSTORE_UNAVAILABLE(null, false),
+        /** The saved secret can never be opened again; the record is kept until the user removes it. */
+        KEYSTORE_CORRUPTED(null, true),
     }
 
     val terminal: Boolean
@@ -326,9 +330,17 @@ class WifiClient(
                 Thread.sleep(RETRY_PAUSE_MS)
             }
         } catch (failure: WifiFailure) {
-            // Credentials the host never saw, or any definite answer, are dropped. Only a lost
-            // connection after sending keeps them, so a later connect can still recover them.
-            if (!sent || failure.kind != WifiFailure.Kind.UNREACHABLE) rollback?.invoke()
+            // Credentials the host never saw, or any definite answer, are dropped. A lost connection
+            // or a Keystore failure after sending says nothing about whether the host committed
+            // them, so they are kept.
+            val undecided =
+                when (failure.kind) {
+                    WifiFailure.Kind.UNREACHABLE,
+                    WifiFailure.Kind.KEYSTORE_UNAVAILABLE,
+                    WifiFailure.Kind.KEYSTORE_CORRUPTED -> true
+                    else -> false
+                }
+            if (!sent || !undecided) rollback?.invoke()
             throw failure
         }
     }
@@ -338,24 +350,33 @@ class WifiClient(
      * send only after the proof checks out) means the host committed them; `revoked` means it
      * did not. Returns the promoted host, or null when the host never committed; [rollback] has
      * then put back the pairing that this attempt was going to replace.
+     *
+     * Nothing retries a pairing once it has failed, so a Keystore that can't open the secret right
+     * now is given a few more tries here.
      */
     private fun recover(pin: ByteArray, peerId: ByteArray, rollback: (() -> Unit)?): SavedHost? {
         val pending = store.find(pin)?.takeIf { it.peerId.contentEquals(peerId) } ?: return null
-        return try {
-            authenticate(pending, forgetRevoked = false).close()
-            store.find(pin)
-        } catch (failure: WifiFailure) {
-            when (failure.kind) {
-                WifiFailure.Kind.BUSY -> {
-                    store.promote(pin, peerId)
-                    store.find(pin)
+        var attempt = 1
+        while (true) {
+            try {
+                authenticate(pending, forgetRevoked = false).close()
+                return store.find(pin)
+            } catch (failure: WifiFailure) {
+                when (failure.kind) {
+                    WifiFailure.Kind.BUSY -> {
+                        store.promote(pin, peerId)
+                        return store.find(pin)
+                    }
+                    WifiFailure.Kind.REVOKED -> {
+                        rollback?.invoke()
+                        return null
+                    }
+                    WifiFailure.Kind.KEYSTORE_UNAVAILABLE ->
+                        if (cancelled.get() || attempt++ >= RECOVERY_ATTEMPTS) throw failure
+                    else -> throw failure
                 }
-                WifiFailure.Kind.REVOKED -> {
-                    rollback?.invoke()
-                    null
-                }
-                else -> throw failure
             }
+            Thread.sleep(RETRY_PAUSE_MS) // after a cancel meanwhile, the next dial gives up at once
         }
     }
 
@@ -369,7 +390,15 @@ class WifiClient(
         val channel = dial(host.pin, host.endpoints, feed)
         try {
             channel.exchangePrefaces()
-            val secret = store.secret(host) ?: throw WifiFailure(WifiFailure.Kind.REVOKED)
+            val secret =
+                when (val lookup = store.readSecret(host)) {
+                    is HostTrustStore.SecretLookup.Found -> lookup.secret
+                    HostTrustStore.SecretLookup.Missing -> throw WifiFailure(WifiFailure.Kind.REVOKED)
+                    is HostTrustStore.SecretLookup.TransientError ->
+                        throw WifiFailure(WifiFailure.Kind.KEYSTORE_UNAVAILABLE, cause = lookup.cause)
+                    is HostTrustStore.SecretLookup.PermanentError ->
+                        throw WifiFailure(WifiFailure.Kind.KEYSTORE_CORRUPTED, cause = lookup.cause)
+                }
             channel.send(
                 WifiContract.message("connect_request", "peer_id" to Json.Str(WifiContract.base64url(host.peerId)))
             )
@@ -402,6 +431,9 @@ class WifiClient(
 
     private companion object {
         const val RETRY_PAUSE_MS = 1_000L
+
+        /** How often [recover] tries while the Keystore is unavailable. */
+        const val RECOVERY_ATTEMPTS = 5
 
         /** OTDC probes go out at 0, 1 and 3 s; replies and mDNS usually land well before 5 s. */
         const val DISCOVERY_WAIT_MS = 5_000L

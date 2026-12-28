@@ -100,6 +100,9 @@
     <string name="wifi_error_busy">コンピューターが一時停止中か、別のタブレットを使用中です。</string>
     <string name="wifi_error_rate">試行回数が多すぎます。しばらくしてから再試行します。</string>
     <string name="wifi_error_unreachable">両方のデバイスが同じ Wi-Fi に接続されているか確認してください。</string>
+    <string name="wifi_error_keystore_unavailable">保存されたキーを一時的に読み取れませんでした。しばらくしてから再試行します。</string>
+    <string name="wifi_error_keystore_pairing">保存されたキーを読み取れず、接続を完了できませんでした。新しいコードを使ってください。</string>
+    <string name="wifi_error_keystore_corrupted">このタブレットに保存されたキーを読み取れなくなりました。設定からこのコンピューターを削除し、新しいコードを使ってください。</string>
     <string name="wifi_error_rejected">コンピューターがこのタブレットを拒否しました。</string>
     <string name="wifi_error_token">数字が一致しません。確認して再試行してください。</string>
     <string name="wifi_error_expired">このコードは期限切れです。コンピューターで新しいコードを作成してください。</string>

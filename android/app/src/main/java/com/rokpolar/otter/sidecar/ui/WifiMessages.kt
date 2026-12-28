@@ -19,4 +19,17 @@ fun WifiFailure.Kind.message(): Int =
         WifiFailure.Kind.BUSY -> R.string.wifi_error_busy
         WifiFailure.Kind.RATE_LIMITED -> R.string.wifi_error_rate
         WifiFailure.Kind.UNREACHABLE -> R.string.wifi_error_unreachable
+        WifiFailure.Kind.KEYSTORE_UNAVAILABLE -> R.string.wifi_error_keystore_unavailable
+        WifiFailure.Kind.KEYSTORE_CORRUPTED -> R.string.wifi_error_keystore_corrupted
+    }
+
+/**
+ * What to tell the user when pairing failed. Unlike a connection to a saved computer, a pairing
+ * isn't retried by itself, so the message must not promise that.
+ */
+@StringRes
+fun WifiFailure.Kind.pairingMessage(): Int =
+    when (this) {
+        WifiFailure.Kind.KEYSTORE_UNAVAILABLE -> R.string.wifi_error_keystore_pairing
+        else -> message()
     }

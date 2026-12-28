@@ -1,19 +1,24 @@
 package com.rokpolar.otter.sidecar.wifi
 
+import com.rokpolar.otter.sidecar.R
 import com.rokpolar.otter.sidecar.session.ConnectionPolicy
 import com.rokpolar.otter.sidecar.session.ConnectionRequest
 import com.rokpolar.otter.sidecar.session.RetryPlan
 import com.rokpolar.otter.sidecar.session.WifiDestination
 import com.rokpolar.otter.sidecar.transport.WifiClientTransport
+import com.rokpolar.otter.sidecar.ui.message
 import com.rokpolar.otter.sidecar.wifi.WifiContract.Json
 import com.rokpolar.otter.sidecar.wifi.WifiPinningTest.Tablet
 import com.rokpolar.otter.sidecar.wifi.WifiPinningTest.TestIdentity
 import java.io.IOException
 import java.net.InetAddress
+import java.security.KeyStoreException
+import java.security.ProviderException
 import java.security.SecureRandom
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import javax.crypto.AEADBadTagException
 import javax.net.ssl.SSLServerSocket
 import javax.net.ssl.SSLSocket
 import kotlin.concurrent.thread
@@ -24,6 +29,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -45,12 +51,14 @@ class MemoryTrustFile : TrustFile {
 class FakeCipher : SecretCipher {
     private val pad = ByteArray(32) { (it * 37 + 11).toByte() }
     var opened = 0
+    @Volatile var failure: Exception? = null
 
     override fun seal(plain: ByteArray) =
         byteArrayOf(0x53, 0x45, 0x41, 0x4C) + ByteArray(plain.size) { (plain[it].toInt() xor pad[it % 32].toInt()).toByte() }
 
     override fun open(sealed: ByteArray): ByteArray {
         opened++
+        failure?.let { throw it }
         require(sealed.copyOfRange(0, 4).contentEquals(byteArrayOf(0x53, 0x45, 0x41, 0x4C)))
         return ByteArray(sealed.size - 4) { (sealed[it + 4].toInt() xor pad[it % 32].toInt()).toByte() }
     }
@@ -586,6 +594,140 @@ class WifiClientTest {
         assertFalse(again.start { _, _ -> error("must not connect") })
         assertEquals(WifiFailure.Kind.REVOKED, again.openFailure?.kind)
         assertEquals(1, host.connections.get())
+    }
+
+    /** The host side of an attempt that ends on the tablet before `connect_request` is sent. */
+    private fun ScriptedHost.expectNoRequest() = script { peer ->
+        assertThrows(IOException::class.java) { peer.receive() }
+    }
+
+    @Test
+    fun transientKeystoreFailureKeepsTheRecordAndTheNextAttemptConnects() {
+        for (error in listOf(KeyStoreException("busy"), ProviderException("busy"))) {
+            val (saved, secret) = committedHost()
+            val before = file.text
+            cipher.failure = error
+            host.expectNoRequest()
+            val transport = transport(saved)
+            assertFalse(transport.start { _, _ -> error("must not connect") })
+            val failure = transport.openFailure!!
+            assertEquals(WifiFailure.Kind.KEYSTORE_UNAVAILABLE, failure.kind)
+            assertFalse(failure.terminal)
+            assertSame(error, failure.cause)
+            assertEquals(before, file.text)
+            val request = ConnectionRequest.Wifi(destination(saved))
+            val plan = ConnectionPolicy(random = { 0.5 }).afterOpenFailure(request, 0, failure)
+            assertEquals(RetryPlan.Open(request, 1_000), plan)
+
+            cipher.failure = null
+            host.script { it.challenge({ secret }) }
+            client().authenticate(saved).close() // returns only after session_ready
+            assertNotNull(store.find(host.pin)!!.lastConnectedMillis)
+        }
+        assertTrue(host.failures.toString(), host.failures.isEmpty())
+    }
+
+    @Test
+    fun permanentKeystoreFailureStopsRetryingButKeepsTheRecord() {
+        val (saved, _) = committedHost()
+        val before = file.text
+        cipher.failure = AEADBadTagException()
+        host.expectNoRequest()
+        val transport = transport(saved)
+        assertFalse(transport.start { _, _ -> error("must not connect") })
+        val failure = transport.openFailure!!
+        assertEquals(WifiFailure.Kind.KEYSTORE_CORRUPTED, failure.kind)
+        assertTrue(failure.terminal)
+        assertEquals(before, file.text)
+        val plan = ConnectionPolicy().afterOpenFailure(ConnectionRequest.Wifi(destination(saved)), 0, failure)
+        assertEquals(RetryPlan.Stop(failure), plan)
+    }
+
+    /** The host takes the pairing request, but its answer is lost; then the invitation is spent. */
+    private fun ScriptedHost.loseTheAnswer(secret: LinkedBlockingQueue<ByteArray>) {
+        script { peer ->
+            secret.put(WifiContract.decodeBase64url((peer.receive()["secret"] as Json.Str).value))
+            peer.send(WifiContract.message("pair_pending"))
+        }
+        script { peer ->
+            peer.receive()
+            peer.send(hostError("expired_invitation"))
+        }
+    }
+
+    @Test
+    fun recoveryOutlastsAShortKeystoreFailure() {
+        val sent = LinkedBlockingQueue<ByteArray>()
+        cipher.failure = KeyStoreException("busy")
+        host.loseTheAnswer(sent)
+        host.script { peer ->
+            assertThrows(IOException::class.java) { peer.receive() }
+            cipher.failure = null // well within the pause before the next try
+        }
+        host.script { it.challenge({ sent.peek() }) }
+        val saved = client().pair(invitation(), "Tab")
+        assertTrue(saved.committed)
+        assertArrayEquals(sent.peek(), store.secret(saved))
+        assertEquals(4, host.connections.get())
+        assertTrue(host.failures.toString(), host.failures.isEmpty())
+    }
+
+    @Test
+    fun cancelStopsRecoveryWhileTheKeystoreIsUnavailable() {
+        cipher.failure = KeyStoreException("busy")
+        val client = client()
+        host.loseTheAnswer(LinkedBlockingQueue())
+        host.script { peer ->
+            assertThrows(IOException::class.java) { peer.receive() }
+            client.cancel()
+        }
+        assertThrows(WifiFailure::class.java) { client.pair(invitation(), "Tab") }
+        assertEquals(3, host.connections.get())
+        assertFalse(store.find(host.pin)!!.committed)
+        assertTrue(host.failures.toString(), host.failures.isEmpty())
+    }
+
+    /** The host may have committed the new credentials, so a Keystore failure must not drop them. */
+    @Test
+    fun keystoreFailureDuringRecoveryKeepsThePendingCredentials() {
+        for ((error, kind) in listOf(
+            KeyStoreException("busy") to WifiFailure.Kind.KEYSTORE_UNAVAILABLE,
+            AEADBadTagException() to WifiFailure.Kind.KEYSTORE_CORRUPTED,
+        )) {
+            val (before, _) = committedHost()
+            val sent = LinkedBlockingQueue<ByteArray>()
+            cipher.failure = error
+            host.loseTheAnswer(sent)
+            // A Keystore that may come back is tried again; a lost key isn't.
+            val tries = if (kind == WifiFailure.Kind.KEYSTORE_UNAVAILABLE) 5 else 1
+            repeat(tries) { host.expectNoRequest() }
+            val connections = host.connections.get()
+            val failure = assertThrows(WifiFailure::class.java) { client().pair(invitation(), "Tab") }
+            assertEquals(kind, failure.kind)
+            assertEquals(2 + tries, host.connections.get() - connections)
+            val pending = store.find(host.pin)!!
+            assertFalse(pending.committed)
+            assertNotEquals(before.peerId.toList(), pending.peerId.toList())
+
+            cipher.failure = null
+            host.script { it.challenge({ sent.peek() }) }
+            client().authenticate(pending).close()
+            assertTrue(store.find(host.pin)!!.committed)
+        }
+        assertTrue(host.failures.toString(), host.failures.isEmpty())
+    }
+
+    @Test
+    fun keystoreFailuresHaveTheirOwnMessageInEveryLanguage() {
+        assertEquals(R.string.wifi_error_keystore_unavailable, WifiFailure.Kind.KEYSTORE_UNAVAILABLE.message())
+        assertEquals(R.string.wifi_error_keystore_corrupted, WifiFailure.Kind.KEYSTORE_CORRUPTED.message())
+        val files = java.io.File("src/main/res").listFiles()!!.map { java.io.File(it, "strings.xml") }.filter { it.exists() }
+        assertEquals(10, files.size)
+        for (strings in files) {
+            for (name in listOf("wifi_error_keystore_unavailable", "wifi_error_keystore_pairing", "wifi_error_keystore_corrupted")) {
+                assertTrue("$strings $name", Regex("<string name=\"$name\">[^<]+</string>").containsMatchIn(strings.readText()))
+            }
+        }
     }
 
     @Test
