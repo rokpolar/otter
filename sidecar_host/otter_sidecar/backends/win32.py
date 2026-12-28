@@ -32,9 +32,47 @@ SM_YVIRTUALSCREEN = 77
 SM_CXVIRTUALSCREEN = 78
 SM_CYVIRTUALSCREEN = 79
 
+ERROR_ACCESS_DENIED = 5
+ERROR_NOT_READY = 21
+
+PT_PEN = 3
+POINTER_FEEDBACK_DEFAULT = 1
+
+POINTER_FLAG_NONE = 0
+POINTER_FLAG_NEW = 1
+POINTER_FLAG_INRANGE = 2
+POINTER_FLAG_INCONTACT = 4
+POINTER_FLAG_FIRSTBUTTON = 0x10
+POINTER_FLAG_PRIMARY = 0x2000
+POINTER_FLAG_CANCELED = 0x8000
+POINTER_FLAG_DOWN = 0x10000
+POINTER_FLAG_UPDATE = 0x20000
+POINTER_FLAG_UP = 0x40000
+
+PEN_FLAG_NONE = 0
+PEN_FLAG_BARREL = 1
+PEN_FLAG_INVERTED = 2
+PEN_FLAG_ERASER = 4
+
+PEN_MASK_NONE = 0
+PEN_MASK_PRESSURE = 1
+PEN_MASK_ROTATION = 2
+PEN_MASK_TILT_X = 4
+PEN_MASK_TILT_Y = 8
+
+# LONG and DWORD are 32-bit on Windows, but wintypes maps them to the platform's long, which is
+# 64-bit on macOS and Linux. The pointer structures use fixed widths so that their layout is the
+# same, and can be tested, everywhere.
+LONG = C.c_int32
+DWORD = C.c_uint32
+
 
 class POINT(C.Structure):
-    _fields_ = [("x", W.LONG), ("y", W.LONG)]
+    _fields_ = [("x", LONG), ("y", LONG)]
+
+
+class RECT(C.Structure):
+    _fields_ = [("left", LONG), ("top", LONG), ("right", LONG), ("bottom", LONG)]
 
 
 class DEVMODE(C.Structure):
@@ -97,6 +135,81 @@ class INPUT(C.Structure):
     _fields_ = [("type", W.DWORD), ("mouse", MOUSE)]
 
 
+class POINTER_INFO(C.Structure):
+    _fields_ = [
+        ("pointerType", DWORD),
+        ("pointerId", C.c_uint32),
+        ("frameId", C.c_uint32),
+        ("pointerFlags", DWORD),
+        ("sourceDevice", W.HANDLE),
+        ("hwndTarget", W.HWND),
+        ("ptPixelLocation", POINT),
+        ("ptHimetricLocation", POINT),
+        ("ptPixelLocationRaw", POINT),
+        ("ptHimetricLocationRaw", POINT),
+        ("dwTime", DWORD),
+        ("historyCount", C.c_uint32),
+        ("InputData", C.c_int32),
+        ("dwKeyStates", DWORD),
+        ("PerformanceCount", C.c_uint64),
+        ("ButtonChangeType", C.c_int32),
+    ]
+
+
+class POINTER_TOUCH_INFO(C.Structure):
+    _fields_ = [
+        ("pointerInfo", POINTER_INFO),
+        ("touchFlags", DWORD),
+        ("touchMask", DWORD),
+        ("rcContact", RECT),
+        ("rcContactRaw", RECT),
+        ("orientation", C.c_uint32),
+        ("pressure", C.c_uint32),
+    ]
+
+
+class POINTER_PEN_INFO(C.Structure):
+    _fields_ = [
+        ("pointerInfo", POINTER_INFO),
+        ("penFlags", DWORD),
+        ("penMask", DWORD),
+        ("pressure", C.c_uint32),
+        ("rotation", C.c_uint32),
+        ("tiltX", C.c_int32),
+        ("tiltY", C.c_int32),
+    ]
+
+
+class POINTER_TYPE_INFO_UNION(C.Union):
+    _fields_ = [
+        ("pointerInfo", POINTER_INFO),
+        ("touchInfo", POINTER_TOUCH_INFO),
+        ("penInfo", POINTER_PEN_INFO),
+    ]
+
+
+class POINTER_TYPE_INFO(C.Structure):
+    _anonymous_ = ("_union",)
+    _fields_ = [("type", DWORD), ("_union", POINTER_TYPE_INFO_UNION)]
+
+
+def bind_synthetic_pointer(user) -> None:
+    """Declare the synthetic pointer functions, which exist from Windows 10 1809."""
+    try:
+        user.CreateSyntheticPointerDevice.argtypes = [DWORD, C.c_uint32, DWORD]
+        user.CreateSyntheticPointerDevice.restype = W.HANDLE
+        user.InjectSyntheticPointerInput.argtypes = [
+            W.HANDLE,
+            C.POINTER(POINTER_TYPE_INFO),
+            C.c_uint32,
+        ]
+        user.InjectSyntheticPointerInput.restype = W.BOOL
+        user.DestroySyntheticPointerDevice.argtypes = [W.HANDLE]
+        user.DestroySyntheticPointerDevice.restype = None
+    except AttributeError:
+        pass
+
+
 def load_user32():
     user = C.WinDLL("user32", use_last_error=True)
     user.EnumDisplayDevicesW.argtypes = [W.LPCWSTR, W.DWORD, C.POINTER(DEVICE), W.DWORD]
@@ -110,6 +223,7 @@ def load_user32():
     ]
     user.ChangeDisplaySettingsExW.restype = W.LONG
     user.SendInput.argtypes = [W.UINT, C.POINTER(INPUT), C.c_int]
+    bind_synthetic_pointer(user)
     try:
         C.set_last_error(0)
         if not user.SetProcessDpiAwarenessContext(C.c_void_p(-4)):

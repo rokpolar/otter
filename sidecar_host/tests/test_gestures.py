@@ -46,6 +46,7 @@ class WindowsGestureTests(unittest.TestCase):
         self.backend = WindowsBackend.__new__(WindowsBackend)
         self.backend.user, self.backend.rect = User32(), Rect(0, 0, 1000, 500)
         self.backend.wheel, self.backend.down = WheelSteps(10), False
+        self.backend._pen = None
 
     def test_repeated_button_events_only_move_the_pointer(self):
         from otter_sidecar.backends.win32 import MOUSE_LEFT_DOWN, MOUSE_LEFT_UP

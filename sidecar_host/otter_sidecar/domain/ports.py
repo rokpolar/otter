@@ -36,6 +36,11 @@ class TransportConnection(ABC):
 class DisplayBackend(ABC):
     """Strategy contract for OS display arrangement, H.264 screen capture, and pointer input."""
 
+    @property
+    def supports_pen(self) -> bool:
+        """Whether pen pressure and tilt reach apps. Known once `prepare` returns."""
+        return False
+
     @abstractmethod
     def prepare(self) -> Video:
         """Arranges the virtual or mirrored display and returns the negotiated Video dimensions."""
