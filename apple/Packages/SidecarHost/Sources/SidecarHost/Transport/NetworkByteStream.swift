@@ -32,6 +32,7 @@ final class NetworkByteStream: ByteStream {
     private var receiving = false
     private var receivedEnd = false
     private var unconfirmed = 0
+    private var readyLocalEndpoint: ActiveLocalEndpoint?
 
     /// Wraps a connection that has not been started; `start()` starts it on a private queue.
     init(connection: NWConnection, sendBufferLimit: Int = defaultSendBufferLimit) {
@@ -75,6 +76,14 @@ final class NetworkByteStream: ByteStream {
             if case .ready = state { return true }
             return false
         }
+    }
+
+    /// The local address and interface the connection was established on, or nil before it is
+    /// ready. Kept from then on, because the path may drop its endpoint when the interface goes away.
+    var localEndpoint: ActiveLocalEndpoint? {
+        condition.lock()
+        defer { condition.unlock() }
+        return readyLocalEndpoint
     }
 
     var isFinished: Bool {
@@ -216,10 +225,15 @@ final class NetworkByteStream: ByteStream {
     }
 
     private func connectionChanged(to newState: NWConnection.State) {
+        var local: ActiveLocalEndpoint?
+        if case .ready = newState {
+            local = connection.currentPath.flatMap { WifiListener.localEndpoint(of: $0) }
+        }
         condition.lock()
         defer { condition.unlock() }
         switch newState {
         case .ready:
+            if let local { readyLocalEndpoint = local }
             if case .connecting = state { state = .ready }
         case .waiting(let error), .failed(let error):
             fail(error)

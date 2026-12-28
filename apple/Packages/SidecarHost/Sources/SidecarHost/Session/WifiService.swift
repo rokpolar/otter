@@ -249,6 +249,22 @@ final class WifiService: ObservableObject {
         }
     }
 
+    /// Advertises again after this Mac's network interfaces changed: a new UDP responder joins the
+    /// multicast group on the current interfaces and the Bonjour record is published again. The
+    /// TCP listener and the active session are left alone. Does nothing while not listening.
+    func refreshDiscovery() {
+        guard let listener, let identity, port != 0 else { return }
+        responder?.stop()
+        responder = nil
+        startDiscovery(listener: listener, identity: identity)
+        // `addresses` is computed from the interfaces, so views must be told to read it again.
+        objectWillChange.send()
+        refresh()
+    }
+
+    /// This Mac's end of the active session's connection; nil without a session.
+    var activeSessionLocalEndpoint: ActiveLocalEndpoint? { listener?.activeLocalEndpoint }
+
     /// Re-advertises when an invitation opens or closes, so `pair=1` and flag bit 0 stay true.
     private func updateAdvert() {
         guard let listener, let identity, port != 0, (invitation != nil) != advertisedPairing else { return }

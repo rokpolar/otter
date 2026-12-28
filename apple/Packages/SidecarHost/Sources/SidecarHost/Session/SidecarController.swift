@@ -66,10 +66,21 @@ public final class SidecarController: ObservableObject {
 
     var status: HostStatus { appState.status(invitation: wifi.invitation, wifiProblem: wifi.problem) }
 
+    /// Follows a change of the served interfaces. A session whose own address and
+    /// interface are still served goes on, and only discovery is renewed; otherwise the listener
+    /// restarts.
     private func checkInterfaces() {
-        guard recovery.changed(LocalNetworkPolicy.current().interfaces), wifi.isSharing else { return }
-        wifi.setSharing(false)
-        syncWifiSharing()
+        // Asked even while sharing is off, so the snapshot stays current.
+        let action = recovery.interfaceAction(
+            LocalNetworkPolicy.current().interfaces, activeLocal: wifi.activeSessionLocalEndpoint)
+        guard wifi.isSharing else { return }
+        switch action {
+        case .none: return
+        case .refreshDiscovery: wifi.refreshDiscovery()
+        case .restartListener:
+            wifi.setSharing(false)
+            syncWifiSharing()
+        }
     }
 
     public func start() {
@@ -130,7 +141,7 @@ public final class SidecarController: ObservableObject {
         }
     }
 
-    /// Rebind discovery and the listener when the served interfaces change.
+    /// Saves the interface choice and applies it at once (see `checkInterfaces`).
     func setWifiInterface(_ name: String) {
         var settings = appState.wifi
         settings.interface = name
@@ -288,8 +299,14 @@ public final class SidecarController: ObservableObject {
 
 /// Main-thread state. Repeated path notifications and changes during sleep must not start listeners.
 struct WifiRecovery {
+    enum InterfaceAction: Equatable { case none, refreshDiscovery, restartListener }
+
     private(set) var sleeping = false
-    private var interfaces = LocalNetworkPolicy.current().interfaces
+    private var interfaces: [LocalInterface]
+
+    init(interfaces: [LocalInterface] = LocalNetworkPolicy.current().interfaces) {
+        self.interfaces = interfaces
+    }
 
     mutating func sleep() { sleeping = true }
     mutating func wake() {
@@ -297,9 +314,16 @@ struct WifiRecovery {
         sleeping = false
     }
 
-    mutating func changed(_ next: [LocalInterface]) -> Bool {
-        guard !sleeping, interfaces != next else { return false }
+    /// What a new list of served interfaces calls for. `activeLocal` is this Mac's end of
+    /// the active session's connection, nil without a session.
+    mutating func interfaceAction(_ next: [LocalInterface], activeLocal: ActiveLocalEndpoint?) -> InterfaceAction {
+        guard !sleeping, interfaces != next else { return .none }
+        let previous = interfaces
         interfaces = next
-        return true
+        return activeLocal?.isServed(by: next, previous: previous) == true ? .refreshDiscovery : .restartListener
+    }
+
+    mutating func changed(_ next: [LocalInterface]) -> Bool {
+        interfaceAction(next, activeLocal: nil) != .none
     }
 }
