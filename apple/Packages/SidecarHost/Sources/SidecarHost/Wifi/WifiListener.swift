@@ -23,6 +23,26 @@ struct RecentEvents<Key: Hashable> {
     private static func isRecent(_ date: Date, _ now: Date) -> Bool { now.timeIntervalSince(date) < window }
 }
 
+/// This Mac's end of a connection. Two interfaces can have the same address (`fe80::1` above all),
+/// so the interface's name belongs to it; nil when the system didn't say.
+struct ActiveLocalEndpoint: Equatable {
+    /// The bytes `LocalInterface.address` uses: 4 or 16, IPv4-mapped unwrapped, no zone.
+    let address: Data
+    let interfaceName: String?
+
+    /// True when the interface this end is on still has the address in `next`. With an unknown name,
+    /// one and the same interface must be the address's only owner in `previous` and `next`; with
+    /// none or several, or a link-local address, there is no telling, so the answer is false.
+    func isServed(by next: [LocalInterface], previous: [LocalInterface]) -> Bool {
+        func owners(_ interfaces: [LocalInterface]) -> [String] {
+            interfaces.filter { Data($0.address) == address }.map(\.name)
+        }
+        if let interfaceName { return owners(next).contains(interfaceName) }
+        let before = owners(previous)
+        return !LocalNetworkPolicy.isLinkLocal([UInt8](address)) && before.count == 1 && owners(next) == before
+    }
+}
+
 /// The Mac's Wi-Fi endpoint: a TLS 1.3 `NWListener` and the host state machine of
 /// docs/WIFI-PROTOCOL.md (preface → pair_request/connect_request → challenge/proof →
 /// session_ready), feeding authenticated streams to one `StreamSession` at a time.
@@ -58,6 +78,8 @@ final class WifiListener {
         let peerID: Data
         let label: String
         let stream: NetworkByteStream
+        /// This Mac's end of the connection, fixed when the session is made.
+        let localEndpoint: ActiveLocalEndpoint?
         fileprivate let token: UUID
     }
 
@@ -154,6 +176,9 @@ final class WifiListener {
     }
 
     var activePeer: Data? { condition.withLock { slot?.session.peerID } }
+
+    /// This Mac's end of the active session's connection. Nil without a session.
+    var activeLocalEndpoint: ActiveLocalEndpoint? { condition.withLock { slot?.session.localEndpoint } }
 
     // MARK: - Bonjour
 
@@ -444,7 +469,7 @@ final class WifiListener {
         // Revocation or Stop may have happened while the tablet computed its proof.
         guard isEnabled, peers.isTrusted(peerID) else { throw W.Failure("revoked during proof", code: "revoked") }
         let label = peers.label(for: peerID) ?? ""
-        let session = Session(peerID: peerID, label: label, stream: stream, token: UUID())
+        let session = Session(peerID: peerID, label: label, stream: stream, localEndpoint: stream.localEndpoint, token: UUID())
         let granted = condition.withLock { () -> Bool in
             guard enabled, slot == nil, waitingConsumers > 0 else { return false }
             slot = (session, false)
@@ -490,6 +515,29 @@ final class WifiListener {
         case .ipv4(let address): return LocalNetworkPolicy.format(Array(address.rawValue))
         case .ipv6(let address): return LocalNetworkPolicy.format(Array(address.rawValue))
         default: return nil
+        }
+    }
+
+    /// The local end `endpoint` describes. The interface in its address (an IPv6 zone) comes before
+    /// `pathInterfaceName`. Nil for names and other endpoints without an IP address.
+    static func localEndpoint(of endpoint: NWEndpoint, pathInterfaceName: String?) -> ActiveLocalEndpoint? {
+        guard case .hostPort(let host, _) = endpoint,
+            let bytes = address(of: endpoint).flatMap(LocalNetworkPolicy.parse)
+        else { return nil }
+        let own: NWInterface?
+        switch host {
+        case .ipv4(let address): own = address.interface
+        case .ipv6(let address): own = address.interface
+        default: own = nil
+        }
+        return ActiveLocalEndpoint(address: Data(bytes), interfaceName: own?.name ?? pathInterfaceName)
+    }
+
+    /// The local end of an established connection. The path names its interface only when it has one.
+    static func localEndpoint(of path: NWPath) -> ActiveLocalEndpoint? {
+        let interfaces = path.availableInterfaces
+        return path.localEndpoint.flatMap {
+            localEndpoint(of: $0, pathInterfaceName: interfaces.count == 1 ? interfaces[0].name : nil)
         }
     }
 }

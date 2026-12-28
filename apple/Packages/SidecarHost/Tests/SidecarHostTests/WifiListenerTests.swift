@@ -200,9 +200,38 @@ final class WifiListenerTests: XCTestCase {
         XCTAssertEqual(session.peerID, me.peerID)
         XCTAssertEqual(session.label, "Galaxy Tab")
         XCTAssertEqual(listener.activePeer, me.peerID)
+        XCTAssertEqual(session.localEndpoint?.address, Data([127, 0, 0, 1]))
+        XCTAssertEqual(listener.activeLocalEndpoint, session.localEndpoint)
         try tab.write(SpikeHost.hello)
         XCTAssertEqual(try session.stream.readExact(count: SpikeHost.hello.count, deadline: nil, isCancelled: { false }), SpikeHost.hello)
         XCTAssertNotNil(peers.tablets.first?.lastConnectedAt)
+    }
+
+    func testLocalEndpointMatchesInterfaceAddressesAndNames() throws {
+        func local(_ host: NWEndpoint.Host, path: String? = nil) -> ActiveLocalEndpoint? {
+            WifiListener.localEndpoint(of: .hostPort(host: host, port: 27184), pathInterfaceName: path)
+        }
+        let v4 = Data([192, 168, 1, 10])
+        for host: NWEndpoint.Host in [
+            .ipv4(try XCTUnwrap(IPv4Address("192.168.1.10"))),
+            .ipv6(try XCTUnwrap(IPv6Address("::ffff:192.168.1.10"))),
+        ] {
+            XCTAssertEqual(local(host), ActiveLocalEndpoint(address: v4, interfaceName: nil))
+            XCTAssertEqual(local(host, path: "en0"), ActiveLocalEndpoint(address: v4, interfaceName: "en0"))
+        }
+        for text in ["fd00:1::10", "fe80::1"] {
+            let expected = Data(try XCTUnwrap(LocalNetworkPolicy.parse(text)))
+            XCTAssertEqual(
+                local(.ipv6(try XCTUnwrap(IPv6Address(text))), path: "en0"),
+                ActiveLocalEndpoint(address: expected, interfaceName: "en0"))
+        }
+        // The address's own zone comes before the path's interface.
+        let bare = Data(try XCTUnwrap(LocalNetworkPolicy.parse("fe80::1")))
+        XCTAssertEqual(
+            local(.ipv6(try XCTUnwrap(IPv6Address("fe80::1%lo0"))), path: "en7"),
+            ActiveLocalEndpoint(address: bare, interfaceName: "lo0"))
+        XCTAssertNil(local(.name("mac.local", nil), path: "en0"))
+        XCTAssertNil(WifiListener.localEndpoint(of: .unix(path: "/tmp/otter"), pathInterfaceName: "en0"))
     }
 
     func testDeclinedPairingIsRejectedAndNothingIsTrusted() throws {
@@ -394,6 +423,7 @@ final class WifiListenerTests: XCTestCase {
             expectClosed(tab)
         }
         XCTAssertNil(listener.activePeer)
+        XCTAssertNil(listener.activeLocalEndpoint)
     }
 
     func testRefusedAttemptsDoNotExtendTheLimitAndExpiredKeysAreDropped() {
@@ -508,6 +538,7 @@ final class WifiListenerTests: XCTestCase {
         let session = try consumer.session()
         peers.revoke(me.peerID)
         XCTAssertNil(listener.activePeer)
+        XCTAssertNil(listener.activeLocalEndpoint)
         XCTAssertTrue(session.stream.isFinished)
         expectClosed(tab)
     }
