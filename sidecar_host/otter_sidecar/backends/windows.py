@@ -1,6 +1,7 @@
-"""Windows display arrangement, FFmpeg capture, and Win32 SendInput pointer injection."""
+"""Windows display arrangement, FFmpeg capture, and Win32 pointer and pen injection."""
 
 import ctypes as C
+import logging
 import os
 import threading
 import time
@@ -10,7 +11,7 @@ from ..domain.errors import SetupRequired
 from ..domain.model import Options, Rect, Video, adjacent
 from ..i18n import _
 from ..process import executable
-from ..protocol.packets import Gesture, GestureKind, Touch
+from ..protocol.packets import Gesture, GestureKind, Touch, TouchTool
 from .ffmpeg import FfmpegCapture
 from .pointer import PointerBackend, WheelSteps
 from .virtual_monitor import BUNDLED_DRIVER, VIRTUAL_MONITOR, DisplayList
@@ -42,13 +43,14 @@ from .win32 import (
     SM_YVIRTUALSCREEN,
     load_user32,
 )
+from .windows_pen import WindowsPen
 
 VIRTUAL_ADAPTER_KEYWORDS = ("virtual", "indirect", "idd", "spacedesk")
 WHEEL_UNITS_PER_STEP = 24
 
 
 class WindowsBackend(DisplayList, PointerBackend):
-    """Windows display backend using Win32 ChangeDisplaySettingsExW, FFmpeg gdigrab, and SendInput."""
+    """Windows display backend using Win32 ChangeDisplaySettingsExW, FFmpeg gdigrab, SendInput, and a synthetic pen."""
 
     def __init__(self, options: Options, video: Video, stop: threading.Event, emit):
         if os.name != "nt":
@@ -65,6 +67,11 @@ class WindowsBackend(DisplayList, PointerBackend):
         self.identity = None
         self.geometry = None
         self._capture: FfmpegCapture | None = None
+        self._pen: WindowsPen | None = None
+
+    @property
+    def supports_pen(self) -> bool:
+        return self._pen is not None
 
     def _displays(self) -> list[tuple[DEVICE, DEVMODE]]:
         displays: list[tuple[DEVICE, DEVMODE]] = []
@@ -249,6 +256,13 @@ class WindowsBackend(DisplayList, PointerBackend):
         self._capture = FfmpegCapture(
             self.ffmpeg, self.video, self.rect, self.stop, wifi=self.options.transport.is_wifi
         )
+        # The last step of prepare(), so that no later failure can leave the device behind.
+        if self.options.input_enabled:
+            self._pen = WindowsPen.create(self.user)
+            if self._pen is None:
+                logging.getLogger(__name__).warning(
+                    "Could not create a pen device; the pen works as a mouse pointer"
+                )
         return self.video
 
     def frames(self) -> Iterator[list[bytes]]:
@@ -266,6 +280,22 @@ class WindowsBackend(DisplayList, PointerBackend):
     def interrupt(self) -> None:
         if self._capture:
             self._capture.interrupt()
+
+    def touch(self, touch: Touch) -> None:
+        pen = self._pen
+        if pen is None:
+            super().touch(touch)
+        elif touch.tool in (TouchTool.STYLUS, TouchTool.ERASER):
+            # The mouse and the pen must never be pressed at the same time.
+            self._release_secondary()
+            if self.down:
+                self._release_primary()
+            assert self.rect is not None
+            x, y = self.rect.point(touch.x, touch.y)
+            pen.inject(touch, x, y)
+        else:
+            pen.cancel()
+            super().touch(touch)
 
     def _send_pointer(self, position: Touch | None, pressed: bool | None) -> None:
         if position is not None:
@@ -285,6 +315,8 @@ class WindowsBackend(DisplayList, PointerBackend):
         self._mouse(position.x, position.y, flags)
 
     def gesture(self, gesture: Gesture) -> None:
+        if self._pen is not None:
+            self._pen.cancel()
         self._release_secondary()
         assert self.rect is not None
         if gesture.kind == GestureKind.SECONDARY_CLICK:
@@ -332,6 +364,8 @@ class WindowsBackend(DisplayList, PointerBackend):
             self.secondary_up = 0
 
     def cancel_input(self):
+        if self._pen is not None:
+            self._retry_release(self._pen.cancel)
         if self.secondary_up:
             self._retry_release(self._release_secondary)
         super().cancel_input()
@@ -359,6 +393,13 @@ class WindowsBackend(DisplayList, PointerBackend):
     def close(self) -> None:
         self.interrupt()
         self.cancel_input()
+        if self._pen is not None:
+            try:
+                self._pen.close()
+            except Exception:
+                # The display must still be restored.
+                logging.getLogger(__name__).warning("Could not release the pen", exc_info=True)
+            self._pen = None
         if self.applied and self.original:
             name, current = self._current_target()
             if (

@@ -209,10 +209,12 @@ class StreamingSession:
         return connection
 
     def _capabilities(self) -> bytes:
-        # Windows and Ubuntu inject pointer input only: no pressure or tilt.
         flags = CapsFlag.EXTENDED if self.options.mode == "extend" else CapsFlag.NONE
         if self.options.input_enabled:
             flags |= CapsFlag.INPUT | CapsFlag.GESTURES
+            # Only Windows can have a pen device. Elsewhere the pen is a plain pointer.
+            if getattr(self.capture, "supports_pen", False):
+                flags |= CapsFlag.PRESSURE | CapsFlag.TILT
         if self.usb_pairing:
             flags |= CapsFlag.WIFI_PAIRING
         if self.camera:
