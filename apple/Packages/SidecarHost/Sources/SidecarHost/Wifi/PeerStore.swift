@@ -52,6 +52,8 @@ final class InMemorySecretStore: SecretStore {
     private var items: [String: Data] = [:]
     /// Lets a test fail the next write, as a locked or full keychain would.
     var failWrites = false
+    /// Lets a test fail reads, as a briefly unreadable secrets file would.
+    var failReads = false
 
     func set(_ secret: Data, account: String) throws {
         try lock.withLock {
@@ -60,7 +62,13 @@ final class InMemorySecretStore: SecretStore {
         }
     }
 
-    func get(account: String) throws -> Data? { lock.withLock { items[account] } }
+    func get(account: String) throws -> Data? {
+        try lock.withLock {
+            if failReads { throw NSError(domain: NSCocoaErrorDomain, code: NSFileReadUnknownError) }
+            return items[account]
+        }
+    }
+
     func remove(account: String) throws { lock.withLock { _ = items.removeValue(forKey: account) } }
     func accounts() throws -> [String] { lock.withLock { Array(items.keys) } }
 }
@@ -108,6 +116,13 @@ final class PeerStore {
     }
 
     func isTrusted(_ peerID: Data) -> Bool { secret(for: peerID) != nil }
+
+    /// Whether a tablet is saved, whether or not its secret can be read right now. Pairing checks
+    /// this instead of `isTrusted`, so a failed read never lets a request replace a saved secret.
+    func isPaired(_ peerID: Data) -> Bool {
+        let id = WifiContract.base64url(peerID)
+        return lock.withLock { cache.contains { $0.id == id } }
+    }
 
     /// Stores a new pairing durably; returns only after both writes succeeded.
     func commit(peerID: Data, secret: Data, label: String, now: Date = Date()) throws {

@@ -49,8 +49,12 @@ class HostController:
     def _wifi_status(self, status):
         # Invitations are confined to the UI channel. Never append the status payload to EventLog.
         with self.publish_lock:
-            if not self.shutting_down:
+            if self.shutting_down:
+                return
+            try:
                 self.callback(dict(state="wifi", wifi=status))
+            except Exception:
+                pass  # As in _emit: a failing UI must not end the Wi-Fi worker.
 
     def _media_status(self, kind: str, status: dict) -> None:
         """The state and format of the tablet's "camera" or "mic". Pictures and sound never leave

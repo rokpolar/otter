@@ -108,11 +108,11 @@ final class WifiStreamTests: XCTestCase {
         let input = InputStream(data: wire.bytes)
         input.open()
         defer { input.close() }
-        let packets = try (0..<8).map { _ in try readPacket(from: input) }
-        XCTAssertEqual(packets.map { $0.0 }, [.caps, .config, .frame, .frame, .pong, .caps, .config, .frame])
+        let packets = try (0..<7).map { _ in try readPacket(from: input) }
+        XCTAssertEqual(packets.map { $0.0 }, [.caps, .config, .frame, .frame, .pong, .config, .frame])
         XCTAssertEqual(packets[4].1, Data(count: 12))
+        XCTAssertEqual(packets[5].1, Data([5]))
         XCTAssertEqual(packets[6].1, Data([5]))
-        XCTAssertEqual(packets[7].1, Data([5]))
     }
 
     func testStalledPartialPacketClosesAndReleasesHeldPen() throws {

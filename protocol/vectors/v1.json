@@ -56,9 +56,92 @@
       "stream": "05000000040000",
       "expect": [],
       "end": "eof"
+    },
+    {
+      "name": "length 0xFFFFFFFF is rejected, not read as -1",
+      "stream": "ffffffff",
+      "expect": [],
+      "end": "reject"
+    },
+    {
+      "name": "length with only the top bit set is rejected",
+      "stream": "0000008004",
+      "expect": [],
+      "end": "reject"
+    },
+    {
+      "name": "a good packet is delivered before a hostile length",
+      "stream": "02000000040901004000",
+      "expect": [
+        {
+          "type": 4,
+          "bodyLength": 1
+        }
+      ],
+      "end": "reject"
+    },
+    {
+      "name": "stream ends inside the length",
+      "stream": "050000",
+      "expect": [],
+      "end": "eof"
+    },
+    {
+      "name": "stream ends before the type",
+      "stream": "05000000",
+      "expect": [],
+      "end": "eof"
     }
   ],
   "hello": [
+    {
+      "name": "empty hello is rejected",
+      "body": "",
+      "expect": null
+    },
+    {
+      "name": "width with the top bit set is rejected",
+      "body": "010001000080b0040000400100001e001200",
+      "expect": null
+    },
+    {
+      "name": "largest u32 dimensions are rejected",
+      "body": "0100ffffffffffffffff400100001e001200",
+      "expect": null
+    },
+    {
+      "name": "lowest fps and bitrate accepted",
+      "body": "010080070000b0040000400100000f000200",
+      "expect": {
+        "width": 1920,
+        "height": 1200,
+        "density": 320,
+        "fps": 15,
+        "bitrate": 2
+      }
+    },
+    {
+      "name": "highest fps and bitrate accepted",
+      "body": "010080070000b00400004001000078006400",
+      "expect": {
+        "width": 1920,
+        "height": 1200,
+        "density": 320,
+        "fps": 120,
+        "bitrate": 100
+      }
+    },
+    {
+      "name": "fps and bitrate just past the range use the defaults",
+      "body": "010080070000b0040000400100000e006500",
+      "expect": {
+        "width": 1920,
+        "height": 1200,
+        "density": 320,
+        "fps": 60,
+        "bitrate": 18
+      }
+    },
     {
       "name": "full 18-byte hello",
       "body": "010080070000b0040000400100001e001200",
@@ -213,6 +296,21 @@
       "name": "body shorter than two lengths is rejected",
       "body": "040067",
       "expect": null
+    },
+    {
+      "name": "empty body is rejected",
+      "body": "",
+      "expect": null
+    },
+    {
+      "name": "sps length of 65535 past the body is rejected",
+      "body": "ffff6764002868ee",
+      "expect": null
+    },
+    {
+      "name": "pps length past the body is rejected",
+      "body": "040067640028020068",
+      "expect": null
     }
   ],
   "frame": [
@@ -269,6 +367,26 @@
     {
       "name": "NAL count above the body is rejected",
       "body": "40e201000000000001020003000000658884",
+      "expect": null
+    },
+    {
+      "name": "NAL count of 65535 is rejected",
+      "body": "40e201000000000001ffff03000000658884",
+      "expect": null
+    },
+    {
+      "name": "NAL length 0xFFFFFFFF is rejected",
+      "body": "40e2010000000000010100ffffffff658884",
+      "expect": null
+    },
+    {
+      "name": "NAL length with only the top bit set is rejected",
+      "body": "40e201000000000001010000000080658884",
+      "expect": null
+    },
+    {
+      "name": "empty body is rejected",
+      "body": "",
       "expect": null
     }
   ],
@@ -405,6 +523,11 @@
       "expect": null
     },
     {
+      "name": "empty caps is rejected",
+      "body": "",
+      "expect": null
+    },
+    {
       "name": "version 2 is rejected",
       "body": "02000101000000",
       "expect": null
@@ -481,6 +604,24 @@
       "expect": null
     },
     {
+      "name": "largest movement in both directions",
+      "body": "00010000ffff0080ff7f",
+      "expect": {
+        "kind": 0,
+        "phase": 1,
+        "x": 0,
+        "y": 65535,
+        "dx": -32768,
+        "dy": 32767
+      },
+      "canonical": true
+    },
+    {
+      "name": "empty gesture is rejected",
+      "body": "",
+      "expect": null
+    },
+    {
       "name": "unknown kind is rejected",
       "body": "07000100020003000400",
       "expect": null
@@ -530,6 +671,29 @@
         "tiltX": -64,
         "tiltY": 127
       }
+    },
+    {
+      "name": "9-byte touch without the second tilt has zero tilt",
+      "body": "0101ffff00800080c0",
+      "expect": {
+        "action": 1,
+        "tool": 1,
+        "x": 65535,
+        "y": 32768,
+        "pressure": 32768,
+        "tiltX": 0,
+        "tiltY": 0
+      }
+    },
+    {
+      "name": "empty touch is rejected",
+      "body": "",
+      "expect": null
+    },
+    {
+      "name": "action 255 is rejected",
+      "body": "ff01ffff00800080c07f",
+      "expect": null
     },
     {
       "name": "7 bytes is rejected",
@@ -664,6 +828,11 @@
       "expect": null
     },
     {
+      "name": "sps length of 65535 is rejected",
+      "body": "01000100001e0005d002ffff6742c01f",
+      "expect": null
+    },
+    {
       "name": "body shorter than the header is rejected",
       "body": "01000100001e0005d0",
       "expect": null
@@ -737,6 +906,16 @@
     {
       "name": "trailing bytes are rejected",
       "body": "010140e201000000000001000300000065888400",
+      "expect": null
+    },
+    {
+      "name": "NAL count of 65535 is rejected",
+      "body": "010140e2010000000000ffff03000000658884",
+      "expect": null
+    },
+    {
+      "name": "NAL length 0xFFFFFFFF is rejected",
+      "body": "010140e20100000000000100ffffffff658884",
       "expect": null
     },
     {

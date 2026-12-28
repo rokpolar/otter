@@ -5,6 +5,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 
 from otter_sidecar.application.controller import HostController
 from otter_sidecar.domain.model import Options
@@ -42,6 +43,22 @@ class SocketStreamTests(unittest.TestCase):
         stream = SocketStream(ours, **limits)
         self.streams.append(stream)
         return stream, peer
+
+    def test_thread_start_failure_closes_the_wake_pair(self):
+        ours, peer = socket.socketpair()
+        wake_pair = socket.socketpair()
+        for sock in (ours, peer, *wake_pair):
+            self.addCleanup(sock.close)
+        failure = RuntimeError("can't start new thread")
+        with (
+            mock.patch("otter_sidecar.network.adapter.socket.socketpair", return_value=wake_pair),
+            mock.patch.object(threading.Thread, "start", side_effect=failure),
+            self.assertRaises(RuntimeError) as raised,
+        ):
+            SocketStream(ours)
+        self.assertIs(raised.exception, failure)
+        self.assertEqual([sock.fileno() for sock in wake_pair], [-1, -1])
+        self.assertNotEqual(ours.fileno(), -1, "the caller's socket is not ours to close")
 
     def test_partial_reads_and_packets(self):
         stream, peer = self.pair()
@@ -210,6 +227,27 @@ class TlsLoopbackTests(unittest.TestCase):
                 client.close()
                 server.close()
             self.assertFalse(client.thread.is_alive() or server.thread.is_alive())
+
+    def test_close_sends_close_notify(self):
+        with tempfile.TemporaryDirectory() as directory:
+            cert, key, _pin = make_identity(directory)
+            ours, theirs = socket.socketpair()
+            stream = SocketStream(
+                server_context(cert, key).wrap_socket(
+                    ours, server_side=True, do_handshake_on_connect=False
+                )
+            )
+            theirs.settimeout(5)
+            # Without close_notify this client raises SSLEOFError instead of reading the end.
+            client = client_context().wrap_socket(theirs, suppress_ragged_eofs=False)
+            self.addCleanup(client.close)
+            stream.wait_ready(5)
+            stream.sendall(b"bye")
+            stream.drain()
+            stream.close()
+            self.assertFalse(stream.thread.is_alive())
+            self.assertEqual(client.recv(16), b"bye")
+            self.assertEqual(client.recv(16), b"")
 
     def test_handshake_with_a_silent_peer_times_out_and_closes(self):
         with tempfile.TemporaryDirectory() as directory:

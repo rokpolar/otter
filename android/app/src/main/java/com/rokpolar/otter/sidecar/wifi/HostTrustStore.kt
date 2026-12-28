@@ -203,6 +203,11 @@ class HostTrustStore(private val file: TrustFile, private val cipher: SecretCiph
 
     fun forget(pin: ByteArray) = update { records -> records.filterNot { it.host.matches(pin) } }
 
+    /** Forgets only the pairing with [peerId]: a newer one with the same computer stays. */
+    fun forget(pin: ByteArray, peerId: ByteArray) = update { records ->
+        records.filterNot { it.host.matches(pin) && it.host.peerId.contentEquals(peerId) }
+    }
+
     /** Only the record with the same [peerId] is changed: a newer pairing is never overwritten. */
     private fun change(pin: ByteArray, peerId: ByteArray, transform: (SavedHost) -> SavedHost) =
         update { records ->

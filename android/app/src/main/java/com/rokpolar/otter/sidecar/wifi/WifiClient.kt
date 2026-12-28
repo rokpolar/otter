@@ -311,7 +311,7 @@ class WifiClient(
                     return store.find(pin) ?: throw WifiFailure(WifiFailure.Kind.REVOKED)
                 } catch (failure: WifiFailure) {
                     if (failure.kind == WifiFailure.Kind.EXPIRED_INVITATION && sent) {
-                        return recover(pin, peerId, endpoints) ?: throw neverCommitted()
+                        return recover(pin, peerId, rollback) ?: throw neverCommitted()
                     }
                     if (failure.kind != WifiFailure.Kind.UNREACHABLE || !sent) throw failure
                 } catch (e: WifiContract.ContractException) {
@@ -321,7 +321,7 @@ class WifiClient(
                 }
                 // Sent but no answer: the reservation outlives the connection, so ask again.
                 if (cancelled.get() || clock() >= deadline) {
-                    return recover(pin, peerId, endpoints) ?: throw WifiFailure(WifiFailure.Kind.UNREACHABLE)
+                    return recover(pin, peerId, rollback) ?: throw WifiFailure(WifiFailure.Kind.UNREACHABLE)
                 }
                 Thread.sleep(RETRY_PAUSE_MS)
             }
@@ -336,12 +336,13 @@ class WifiClient(
     /**
      * Probes the pending credentials: a verified proof (`session_ready`, or `busy`, which hosts
      * send only after the proof checks out) means the host committed them; `revoked` means it
-     * did not. Returns the promoted host, or null when the host never committed.
+     * did not. Returns the promoted host, or null when the host never committed; [rollback] has
+     * then put back the pairing that this attempt was going to replace.
      */
-    fun recover(pin: ByteArray, peerId: ByteArray, endpoints: List<WifiContract.Endpoint>): SavedHost? {
+    private fun recover(pin: ByteArray, peerId: ByteArray, rollback: (() -> Unit)?): SavedHost? {
         val pending = store.find(pin)?.takeIf { it.peerId.contentEquals(peerId) } ?: return null
         return try {
-            authenticate(pending).close()
+            authenticate(pending, forgetRevoked = false).close()
             store.find(pin)
         } catch (failure: WifiFailure) {
             when (failure.kind) {
@@ -350,7 +351,7 @@ class WifiClient(
                     store.find(pin)
                 }
                 WifiFailure.Kind.REVOKED -> {
-                    forgetPending(pin, peerId)
+                    rollback?.invoke()
                     null
                 }
                 else -> throw failure
@@ -358,17 +359,13 @@ class WifiClient(
         }
     }
 
-    private fun forgetPending(pin: ByteArray, peerId: ByteArray) {
-        val saved = store.find(pin)
-        if (saved != null && !saved.committed && saved.peerId.contentEquals(peerId)) store.forget(pin)
-    }
-
     /**
      * `connect_request` → `challenge` → `proof` → `session_ready`. The secret is read only after
      * TLS has verified the pin. A pending record is promoted by its first successful proof, and a
-     * `revoked` answer deletes the saved trust (docs/WIFI-PROTOCOL.md).
+     * `revoked` answer deletes the saved trust (docs/WIFI-PROTOCOL.md), but never a newer pairing
+     * with the same computer.
      */
-    fun authenticate(host: SavedHost, feed: CandidateFeed? = null): AuthChannel {
+    fun authenticate(host: SavedHost, feed: CandidateFeed? = null, forgetRevoked: Boolean = true): AuthChannel {
         val channel = dial(host.pin, host.endpoints, feed)
         try {
             channel.exchangePrefaces()
@@ -389,7 +386,7 @@ class WifiClient(
             return channel
         } catch (failure: WifiFailure) {
             channel.close()
-            if (failure.kind == WifiFailure.Kind.REVOKED) store.forget(host.pin)
+            if (failure.kind == WifiFailure.Kind.REVOKED && forgetRevoked) store.forget(host.pin, host.peerId)
             throw failure
         } catch (e: WifiContract.ContractException) {
             channel.close()

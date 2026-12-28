@@ -54,9 +54,7 @@ final class WifiService: ObservableObject {
     private let identityStore: HostIdentityStore
     private let peers: PeerStore
     private lazy var invitations: InvitationBook = {
-        let book = InvitationBook { [peers] peerID, secret, label in
-            try peers.commit(peerID: peerID, secret: secret, label: label)
-        }
+        let book = InvitationBook(peers: peers)
         book.onChange = { [weak self] in DispatchQueue.main.async { self?.refresh() } }
         return book
     }()

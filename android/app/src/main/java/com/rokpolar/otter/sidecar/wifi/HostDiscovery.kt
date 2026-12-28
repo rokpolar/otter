@@ -48,7 +48,7 @@ class HostDiscovery(context: Context) {
         private val prober = OtdcProber()
         private var lock: WifiManager.MulticastLock? = null
         @Volatile private var announceSocket: MulticastSocket? = null
-        private var nsd: NsdManager? = null
+        @Volatile private var nsd: NsdManager? = null
         private var nsdListener: NsdManager.DiscoveryListener? = null
         private val toResolve = ConcurrentLinkedQueue<NsdServiceInfo>()
         private val resolving = AtomicBoolean(false)
@@ -123,10 +123,12 @@ class HostDiscovery(context: Context) {
                     override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) = Unit
                 }
             try {
-                manager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
+                // Set first: a service can be found before discoverServices returns.
                 nsd = manager
+                manager.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener)
                 nsdListener = listener
             } catch (e: RuntimeException) {
+                nsd = null
                 Diagnostics.info(TAG, "mDNS discovery unavailable: ${e.javaClass.simpleName}")
             }
         }
@@ -138,6 +140,8 @@ class HostDiscovery(context: Context) {
             val manager = nsd
             if (info == null || manager == null) {
                 resolving.set(false)
+                // One added after the poll saw `resolving` still set and left it to this call.
+                if (manager != null && toResolve.isNotEmpty()) resolveNext()
                 return
             }
             val done = {
