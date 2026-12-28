@@ -2,6 +2,27 @@ import Foundation
 import Network
 import Security
 
+/// Counts events per key over the last minute. Asking about a key never stores it, and recording
+/// drops every expired key, so peers can't grow the table by inventing addresses or IDs.
+struct RecentEvents<Key: Hashable> {
+    static var window: TimeInterval { 60 }
+    private var times: [Key: [Date]] = [:]
+
+    var keyCount: Int { times.count }
+
+    func count(_ key: Key, now: Date) -> Int { times[key]?.filter { Self.isRecent($0, now) }.count ?? 0 }
+
+    mutating func record(_ key: Key, now: Date) {
+        times = times.compactMapValues { dates in
+            let recent = dates.filter { Self.isRecent($0, now) }
+            return recent.isEmpty ? nil : recent
+        }
+        times[key, default: []].append(now)
+    }
+
+    private static func isRecent(_ date: Date, _ now: Date) -> Bool { now.timeIntervalSince(date) < window }
+}
+
 /// The Mac's Wi-Fi endpoint: a TLS 1.3 `NWListener` and the host state machine of
 /// docs/WIFI-PROTOCOL.md (preface → pair_request/connect_request → challenge/proof →
 /// session_ready), feeding authenticated streams to one `StreamSession` at a time.
@@ -63,8 +84,8 @@ final class WifiListener {
     private var listener: NWListener?
     private var enabled = false
     private var handshakes: [UUID: (stream: NetworkByteStream, address: String, peerID: Data?)] = [:]
-    private var attempts: [String: [Date]] = [:]
-    private var proofFailures: [Data: [Date]] = [:]
+    private var attempts = RecentEvents<String>()
+    private var proofFailures = RecentEvents<Data>()
     private var waitingConsumers = 0
     private var slot: (session: Session, handedOff: Bool)?
     private(set) var port: UInt16 = 0
@@ -261,12 +282,12 @@ final class WifiListener {
         let stream = NetworkByteStream(connection: connection)
         let admitted = condition.withLock { () -> Bool in
             let now = Date()
-            let recent = (attempts[address] ?? []).filter { now.timeIntervalSince($0) < 60 }
-            attempts[address] = recent + [now]
             guard enabled, handshakes.count < configuration.maxPendingHandshakes,
                 handshakes.values.filter({ $0.address == address }).count < configuration.maxPendingPerAddress,
-                recent.count < configuration.maxAttemptsPerAddressPerMinute
+                attempts.count(address, now: now) < configuration.maxAttemptsPerAddressPerMinute
             else { return false }
+            // Refused connections don't count, or a tablet that keeps retrying would stay locked out.
+            attempts.record(address, now: now)
             handshakes[id] = (stream, address, nil)
             return true
         }
@@ -446,16 +467,16 @@ final class WifiListener {
     }
 
     private func proofFailuresExceeded(_ peerID: Data) -> Bool {
-        condition.withLock {
-            let now = Date()
-            let recent = (proofFailures[peerID] ?? []).filter { now.timeIntervalSince($0) < 60 }
-            proofFailures[peerID] = recent
-            return recent.count >= configuration.maxProofFailuresPerPeerPerMinute
-        }
+        condition.withLock { proofFailures.count(peerID, now: Date()) >= configuration.maxProofFailuresPerPeerPerMinute }
     }
 
     private func recordProofFailure(_ peerID: Data) {
-        condition.withLock { proofFailures[peerID, default: []].append(Date()) }
+        condition.withLock { proofFailures.record(peerID, now: Date()) }
+    }
+
+    /// For tests: how many admitted connections from `address` count towards its limit.
+    func recentAttempts(from address: String) -> Int {
+        condition.withLock { attempts.count(address, now: Date()) }
     }
 
     static func random(_ count: Int) -> Data {

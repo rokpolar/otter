@@ -91,6 +91,7 @@ final class WifiWriter {
     private var count = 0
     private var needsIDR = true
     private var failed = false
+    private var capsSent = false  // Only touched on `queue`.
     let health: WifiHealth
 
     init(output: ByteStream, gate: FrameTransmissionGate, features: UInt16) {
@@ -154,7 +155,9 @@ final class WifiWriter {
             health.queued(seconds: start - queued)
             write {
                 if let header {
-                    try writePacket(type: .caps, body: caps, to: output, progressTimeout: 2)
+                    // Once per session, before the first CONFIG (docs/PROTOCOL.md).
+                    if !capsSent { try writePacket(type: .caps, body: caps, to: output, progressTimeout: 2) }
+                    capsSent = true
                     try writePacket(type: .config, body: header, to: output, progressTimeout: 2)
                 }
                 try writePacket(payload: data, to: output, progressTimeout: 2)

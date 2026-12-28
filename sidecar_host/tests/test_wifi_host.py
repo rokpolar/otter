@@ -10,6 +10,7 @@ import time
 import unittest
 from unittest.mock import Mock, patch
 
+from otter_sidecar.application.controller import HostController
 from otter_sidecar.application.streaming import VideoSender
 from otter_sidecar.cli import NdjsonHostBridge
 from otter_sidecar.domain.model import Video
@@ -329,6 +330,87 @@ class ListenerTests(unittest.TestCase):
         self.host.revoke(self.peer)
         self.assertEqual(sock.recv(1), b"")
         self.assertEqual(self.auth(self.tablet())["code"], "revoked")
+
+    def test_pairing_an_already_paired_peer_keeps_its_secret(self):
+        self.store.put(self.peer, bytes(32), "Saved")
+        sock = self.tablet()
+        send(sock, self.request())
+        self.assertEqual(self.recv(sock)["code"], "rejected")
+        self.assertEqual(self.host.status()["approval"], "")
+        self.assertEqual(self.store.secret(self.peer), bytes(32))
+
+    def test_bad_auth_frame_lengths_are_refused_before_the_body(self):
+        for length in (0, c.MAX_AUTH_MESSAGE + 1, 0xFFFF_FFFF):
+            with self.subTest(length=length):
+                sock = self.tablet()
+                sock.sendall(length.to_bytes(4, "little"))  # no body follows
+                self.assertEqual(self.recv(sock)["code"], "protocol_error")
+                self.assertEqual(sock.recv(1), b"")
+                wait(lambda: not self.host.pending)
+        self.assertIsNone(self.host.slot)
+
+    def test_replayed_proof_fails_against_a_fresh_challenge(self):
+        self.store.put(self.peer, self.secret, "Tab")
+        proofs = []
+        for _ in range(2):
+            sock = self.tablet()
+            send(sock, c.message("connect_request", peer_id=self.peer))
+            ch = self.recv(sock)
+            ids = [c.b64decode(self.peer), c.b64decode(ch["session_id"]), c.b64decode(ch["nonce"])]
+            proofs.append(c.proof_mac(self.secret, self.identity.pin, *ids))
+        self.assertNotEqual(*proofs)
+        send(sock, c.message("proof", mac=c.b64encode(proofs[0])))
+        self.assertEqual(self.recv(sock)["code"], "invalid_proof")
+
+    def test_vanishing_mid_message_frees_the_handshake_slot(self):
+        for _ in range(3):  # more than the two allowed at once
+            sock = self.tablet()
+            sock.sendall((40).to_bytes(4, "little") + b"{")
+            sock.close()
+            wait(lambda: not self.host.pending)
+        self.store.put(self.peer, self.secret, "Tab")
+        conn = self.waiter()
+        self.assertEqual(self.auth(self.tablet())["type"], "session_ready")
+        wait(lambda: conn.stream is not None)
+
+    def test_the_same_tablet_reconnects_after_its_session_closes(self):
+        self.store.put(self.peer, self.secret, "Tab")
+        for _ in range(3):
+            conn = self.waiter()
+            sock = self.tablet()
+            self.assertEqual(self.auth(sock)["type"], "session_ready")
+            wait(lambda: conn.stream is not None)
+            conn.close()
+            self.assertEqual(sock.recv(1), b"")
+            wait(lambda: self.host.slot is None)
+
+    def test_listener_survives_a_thread_that_cannot_start(self):
+        real = threading.Thread.start
+
+        def fail(thread):
+            if thread.name.startswith("OtterStreamIO"):
+                raise RuntimeError("can't start new thread")
+            real(thread)
+
+        with patch.object(threading.Thread, "start", fail):
+            with socket.create_connection((LO.address, self.host.port), timeout=3) as raw:
+                try:
+                    self.assertEqual(raw.recv(1), b"")
+                except ConnectionResetError:
+                    pass
+        self.assertFalse(self.host.pending)
+        self.assertEqual(self.auth(self.tablet())["code"], "revoked")
+
+    def test_failing_ui_callback_does_not_end_the_wifi_worker(self):
+        controller = HostController(Mock(side_effect=RuntimeError("closed window")))
+        self.addCleanup(controller.close)
+        service = controller.wifi
+        service.inventory = lambda: []
+        service.command("interface", "lo")
+        wait(lambda: service.last and service.last["interface"] == "lo")
+        service.command("interface", "")
+        wait(lambda: service.last["interface"] == "")
+        self.assertTrue(service.worker.is_alive())
 
     def pin_request(self, code, pin=None, replace=False):
         sock = self.tablet()

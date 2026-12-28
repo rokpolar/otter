@@ -75,10 +75,16 @@ class SocketStream:
         self._read_wants = selectors.EVENT_READ
         self._write_wants = selectors.EVENT_WRITE
         self._wake_r, self._wake_w = socket.socketpair()
-        self._wake_r.setblocking(False)
-        self._wake_w.setblocking(False)
-        self._thread = threading.Thread(target=self._run, name=name, daemon=True)
-        self._thread.start()
+        try:
+            self._wake_r.setblocking(False)
+            self._wake_w.setblocking(False)
+            self._thread = threading.Thread(target=self._run, name=name, daemon=True)
+            self._thread.start()
+        except BaseException:
+            # The loop never ran, so its cleanup won't; `sock` stays the caller's to close.
+            self._wake_r.close()
+            self._wake_w.close()
+            raise
 
     # Consumer side (any thread) ---------------------------------------------------------
 
@@ -239,8 +245,15 @@ class SocketStream:
         finally:
             with self._cond:
                 self._closing = True
+                notify = self._tls and self._handshaken and not self._error and not self._queued
                 self._cond.notify_all()
             selector.close()
+            if notify:
+                # One try at the TLS close_notify; never waits for the peer's.
+                try:
+                    self._sock.unwrap()
+                except (OSError, ValueError):
+                    pass
             for resource in (self._sock, self._wake_r, self._wake_w):
                 try:
                     resource.close()

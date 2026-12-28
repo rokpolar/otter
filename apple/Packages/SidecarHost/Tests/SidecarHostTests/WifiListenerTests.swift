@@ -24,6 +24,7 @@ final class WifiListenerTests: XCTestCase {
         super.tearDown()
     }
 
+    private var secrets: InMemorySecretStore!
     private var peers: PeerStore!
     private var book: InvitationBook!
     private var listener: WifiListener!
@@ -33,8 +34,9 @@ final class WifiListenerTests: XCTestCase {
         let name = "otter-wifi-listener-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: name)!
         defaults.removePersistentDomain(forName: name)
-        peers = PeerStore(secrets: InMemorySecretStore(), defaults: defaults)
-        book = InvitationBook { [peers] in try peers!.commit(peerID: $0, secret: $1, label: $2) }
+        secrets = InMemorySecretStore()
+        peers = PeerStore(secrets: secrets, defaults: defaults)
+        book = InvitationBook(peers: peers)
         var configuration = WifiListener.Configuration()
         configuration.preferredPort = 0
         configuration.loopbackOnly = true
@@ -60,8 +62,23 @@ final class WifiListenerTests: XCTestCase {
         let client = try SpikeClient.connect(port: listener.port, pin: pin ?? self.pin)
         addTeardownBlock { client.cancel() }
         try client.write(W.preface(features: 0))
-        XCTAssertEqual(try W.parsePreface(client.read(W.prefaceSize)).features, W.knownFeatures)
+        // Read outside the assertion, which would record a dropped connection instead of throwing.
+        let preface = try client.read(W.prefaceSize)
+        XCTAssertEqual(try W.parsePreface(preface).features, W.knownFeatures)
         return client
+    }
+
+    /// Connects as soon as the host has a free handshake slot; it drops connections until then.
+    private func tabletOnceAdmitted(timeout: TimeInterval = 3) throws -> SpikeClient {
+        let deadline = Date().addingTimeInterval(timeout)
+        while true {
+            do {
+                return try tablet()
+            } catch {
+                guard Date() < deadline else { throw error }
+                Thread.sleep(forTimeInterval: 0.01)
+            }
+        }
     }
 
     private func openInvitation() throws -> W.Invitation {
@@ -99,13 +116,22 @@ final class WifiListenerTests: XCTestCase {
         private var cancelled = false
         private let lock = NSLock()
 
+        /// Returns once the listener counts this consumer as waiting: `nextSession` first asks
+        /// `isCancelled` after registering.
         init(_ listener: WifiListener) {
+            let registered = DispatchSemaphore(value: 0)
             Thread.detachNewThread { [self] in
-                let outcome = Result { try listener.nextSession(isCancelled: { self.lock.withLock { self.cancelled } }) }
+                let outcome = Result {
+                    try listener.nextSession(isCancelled: {
+                        registered.signal()
+                        return self.lock.withLock { self.cancelled }
+                    })
+                }
                 lock.withLock { result = outcome }
+                registered.signal()  // a session was ready at once
                 done.signal()
             }
-            Thread.sleep(forTimeInterval: 0.05)  // registered as waiting
+            XCTAssertEqual(registered.wait(timeout: .now() + 3), .success, "consumer registered")
         }
 
         func session(timeout: TimeInterval = 5) throws -> WifiListener.Session {
@@ -291,6 +317,106 @@ final class WifiListenerTests: XCTestCase {
         XCTAssertEqual(try retry.receive(), W.message("pair_pending"))
         book.decide(approve: true)
         XCTAssertEqual(try retry.receive(), W.message("pair_accepted"))
+    }
+
+    /// A pairing request naming a saved tablet must not replace that tablet's secret.
+    func testPairingAnAlreadyPairedPeerIsRejectedAndKeepsItsSecret() throws {
+        try startHost()
+        let saved = try paired()
+        let invitation = try openInvitation()
+        let tab = try tablet()
+        var request = pairRequest(invitation, Credentials())
+        request["peer_id"] = .string(W.base64url(saved.peerID))
+        try tab.send(request)
+        XCTAssertEqual(try tab.receive(), error("rejected"))
+        XCTAssertNil(book.current()?.pending, "no approval prompt")
+        XCTAssertEqual(peers.secret(for: saved.peerID), saved.secret)
+    }
+
+    /// A secret that can't be read for a moment doesn't make a saved tablet look new.
+    func testPairingASavedPeerIsRejectedWhileItsSecretIsUnreadable() throws {
+        try startHost()
+        let saved = try paired()
+        let before = peers.tablets
+        let invitation = try openInvitation()
+        secrets.failReads = true
+        XCTAssertNil(peers.secret(for: saved.peerID), "the read fails")
+        let tab = try tablet()
+        var request = pairRequest(invitation, Credentials())
+        request["peer_id"] = .string(W.base64url(saved.peerID))
+        try tab.send(request)
+        XCTAssertEqual(try tab.receive(), error("rejected"))
+        XCTAssertNil(book.current()?.pending, "no approval prompt")
+        book.decide(approve: true)  // nothing is reserved, so nothing can be committed
+        secrets.failReads = false
+        XCTAssertEqual(peers.secret(for: saved.peerID), saved.secret)
+        XCTAssertEqual(peers.tablets, before)
+    }
+
+    // MARK: - Hostile input
+
+    func testBadAuthFrameLengthsAreProtocolErrorsBeforeTheBody() throws {
+        try startHost()
+        for length in [0, UInt32(W.maxAuthMessage) + 1, .max] {
+            let tab = try tablet()
+            var header = Data()
+            header.appendUInt32LE(length)
+            try tab.write(header)  // no body follows
+            XCTAssertEqual(try tab.receive(), error("protocol_error"), "length \(length)")
+            expectClosed(tab)
+        }
+        XCTAssertNil(listener.activePeer)
+    }
+
+    func testVanishingMidMessageFreesTheHandshakeSlot() throws {
+        try startHost {
+            $0.maxPendingPerAddress = 1
+            $0.stageTimeout = 10  // longer than the retries below, so only the disconnect frees the slot
+        }
+        let me = try paired()
+        let tab = try tablet()
+        try tab.write(Data([40, 0, 0, 0, 0x7B]))
+        tab.cancel()
+        let consumer = consumer()
+        let next = try tabletOnceAdmitted()
+        XCTAssertEqual(try next.authenticate(peerID: me.peerID, secret: me.secret, pin: pin), W.message("session_ready"))
+        XCTAssertEqual(try consumer.session().peerID, me.peerID)
+    }
+
+    func testTheSameTabletReconnectsAfterItsSessionIsReleased() throws {
+        try startHost()
+        let me = try paired()
+        for _ in 0..<3 {
+            let consumer = consumer()
+            let tab = try tablet()
+            XCTAssertEqual(try tab.authenticate(peerID: me.peerID, secret: me.secret, pin: pin), W.message("session_ready"))
+            listener.release(try consumer.session())
+            expectClosed(tab)
+        }
+        XCTAssertNil(listener.activePeer)
+    }
+
+    func testRefusedAttemptsDoNotExtendTheLimitAndExpiredKeysAreDropped() {
+        var events = RecentEvents<String>()
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        events.record("a", now: start)
+        events.record("a", now: start.addingTimeInterval(30))
+        XCTAssertEqual(events.count("a", now: start.addingTimeInterval(59)), 2)
+        XCTAssertEqual(events.count("a", now: start.addingTimeInterval(60)), 1)
+        for id in 0..<100 { XCTAssertEqual(events.count("unknown \(id)", now: start), 0) }
+        XCTAssertEqual(events.keyCount, 1, "asking stores nothing")
+        events.record("b", now: start.addingTimeInterval(120))
+        XCTAssertEqual(events.keyCount, 1, "a's entries expired")
+    }
+
+    /// Over the limit, retries are refused without counting, so the count stays where it was.
+    func testConnectionsOverTheAddressLimitAreRefused() throws {
+        try startHost { $0.maxAttemptsPerAddressPerMinute = 2 }
+        for _ in 0..<2 { try tablet().cancel() }
+        for _ in 0..<3 {
+            XCTAssertThrowsError(try SpikeClient.connect(port: listener.port, pin: pin).read(W.prefaceSize))
+        }
+        XCTAssertEqual(listener.recentAttempts(from: "127.0.0.1"), 2)
     }
 
     // MARK: - Reconnect

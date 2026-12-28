@@ -438,6 +438,56 @@ class WifiClientTest {
         assertTrue(store.hosts().isEmpty())
     }
 
+    /** Pairing again with a saved computer: an attempt the host never committed keeps the old pairing. */
+    @Test
+    fun failedRecoveryRestoresThePreviousPairing() {
+        val (before, secret) = committedHost()
+        host.script { peer ->
+            peer.receive()
+            peer.send(WifiContract.message("pair_pending"))
+        }
+        host.script { peer ->
+            peer.receive()
+            peer.send(hostError("expired_invitation"))
+        }
+        host.script { peer -> peer.challenge({ null }, hostError("revoked")) }
+        val failure = assertThrows(WifiFailure::class.java) { client().pair(invitation(), "Tab") }
+        assertEquals(WifiFailure.Kind.REJECTED, failure.kind)
+        val kept = store.find(host.pin)!!
+        assertTrue(kept.committed)
+        assertArrayEquals(before.peerId, kept.peerId)
+        assertArrayEquals(secret, store.secret(kept))
+    }
+
+    /** An old attempt still in flight is told `revoked` after the tablet paired again. */
+    @Test
+    fun lateRevocationOfAnOldPairingKeepsTheNewerOne() {
+        val (old, _) = committedHost()
+        val newer = bytes(16)
+        host.script { peer ->
+            peer.challenge({ store.savePending(host.pin, newer, bytes(32), "Studio Mac", host.endpoints); null },
+                hostError("revoked"))
+        }
+        val failure = assertThrows(WifiFailure::class.java) { client().authenticate(old) }
+        assertEquals(WifiFailure.Kind.REVOKED, failure.kind)
+        assertArrayEquals(newer, store.find(host.pin)!!.peerId)
+    }
+
+    /** Lengths outside 1..16384 end the attempt before a body is read or allocated. */
+    @Test
+    fun hostileAuthFrameLengthsAreProtocolErrors() {
+        val (saved, _) = committedHost()
+        for (header in listOf("00000000", "01400000", "ffffffff", "00000080")) {
+            host.script { peer ->
+                peer.receive()
+                peer.write(header.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
+            }
+            val failure = assertThrows(header, WifiFailure::class.java) { client().authenticate(saved) }
+            assertEquals(header, WifiFailure.Kind.PROTOCOL_ERROR, failure.kind)
+        }
+        assertNotNull(store.find(host.pin))
+    }
+
     @Test
     fun pairingWithTheWrongPinSendsNothing() {
         val wrong = host.pin.copyOf().also { it[0] = (it[0].toInt() xor 1).toByte() }

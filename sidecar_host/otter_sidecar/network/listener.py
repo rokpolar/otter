@@ -281,11 +281,13 @@ class WifiListener:
                         self._polling = None
                         self.cv.notify_all()
                 for sock in ready:
+                    opened = stream = None  # What to close if this connection can't be served.
                     try:
                         with self.cv:
                             if sock not in self.sockets or self.stop.is_set():
                                 continue
                             raw, addr = sock.accept()
+                            opened = raw
                             ip = addr[0]
                             if (
                                 not self.sockets[sock].allows(ip)
@@ -298,6 +300,7 @@ class WifiListener:
                             tls = self.identity.context.wrap_socket(
                                 raw, server_side=True, do_handshake_on_connect=False
                             )
+                            opened = tls
                             stream = SocketStream(
                                 tls, send_limit=65536, receive_limit=65536, write_timeout=2
                             )
@@ -305,8 +308,13 @@ class WifiListener:
                             threading.Thread(
                                 target=self._serve, args=(stream, ip), daemon=True
                             ).start()
-                    except OSError:
-                        continue
+                    except (OSError, RuntimeError):  # RuntimeError: no thread could be started.
+                        if stream is not None:
+                            with self.cv:
+                                self.pending.pop(stream, None)
+                            stream.shutdown()
+                        elif opened is not None:
+                            opened.close()
         finally:
             for sock in self.sockets:
                 sock.close()

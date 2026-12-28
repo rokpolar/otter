@@ -6,7 +6,8 @@ import Foundation
 /// - `reserve` ties the invitation to the first valid `pair_request`. The same peer ID and secret
 ///   asking again (a retry after a dropped connection) gets the same reservation; any other
 ///   peer gets `busy`. A wrong token gets `invalid_token`; an unknown, expired or used
-///   invitation gets `expired_invitation`.
+///   invitation gets `expired_invitation`. A peer ID that is already paired gets `rejected`, so a
+///   pairing request can never replace the secret of a saved tablet.
 /// - `decide(approve:)` is the user's answer. Approval commits the credential through `commit`
 ///   and only then reports `.accepted`; a failed commit reports `.rejected`.
 /// - The reservation and the user's answer outlive any one connection, so a tablet that loses
@@ -50,6 +51,7 @@ final class InvitationBook {
     }
 
     private let commit: (_ peerID: Data, _ secret: Data, _ label: String) throws -> Void
+    private let isPaired: (_ peerID: Data) -> Bool
     private let lock = NSLock()
     private var active: Active?
     /// Answers for peers whose invitation has closed, for connections still waiting on them.
@@ -57,8 +59,19 @@ final class InvitationBook {
     /// Called after any change the UI shows (new, reserved, settled, expired, cancelled).
     var onChange: (() -> Void)?
 
-    init(commit: @escaping (_ peerID: Data, _ secret: Data, _ label: String) throws -> Void) {
+    init(
+        isPaired: @escaping (_ peerID: Data) -> Bool = { _ in false },
+        commit: @escaping (_ peerID: Data, _ secret: Data, _ label: String) throws -> Void
+    ) {
+        self.isPaired = isPaired
         self.commit = commit
+    }
+
+    /// Pairs into `peers`, refusing tablets that are already saved there.
+    convenience init(peers: PeerStore) {
+        self.init(isPaired: { peers.isPaired($0) }) { peerID, secret, label in
+            try peers.commit(peerID: peerID, secret: secret, label: label)
+        }
     }
 
     /// Opens a new invitation, replacing (and rejecting) any open one. Returns the `otter-pair:` text.
@@ -163,6 +176,9 @@ final class InvitationBook {
                     return .failure(WifiContract.Failure("invitation reserved", code: "busy"))
                 }
                 return .success(false)
+            }
+            guard !isPaired(peerID) else {
+                return .failure(WifiContract.Failure("peer already paired", code: "rejected"))
             }
             current.reservation = Reservation(peerID: peerID, secret: secret, label: label)
             active = current
