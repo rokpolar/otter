@@ -172,7 +172,7 @@ class SettingsActivity : AppCompatActivity() {
             var unpaired: WifiContract.Endpoint? = null
             for (endpoint in found) {
                 val pin = PinProbe.fetch(endpoint) ?: continue
-                val host = store.find(pin)
+                val host = store.hosts().firstOrNull { it.matches(pin) }
                 if (host == null) {
                     unpaired = unpaired ?: endpoint
                 } else {

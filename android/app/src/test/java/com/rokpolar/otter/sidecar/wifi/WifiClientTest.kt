@@ -467,6 +467,378 @@ class WifiClientTest {
         assertArrayEquals(secret, store.secret(kept))
     }
 
+    private fun assertOnlyThePairing(before: SavedHost, secret: ByteArray) {
+        for (current in listOf(store, HostTrustStore(file, cipher))) {
+            val kept = current.find(host.pin)!!
+            assertTrue(kept.committed)
+            assertArrayEquals(before.peerId, kept.peerId)
+            assertArrayEquals(secret, current.secret(kept))
+        }
+        assertEquals(1, Regex("\"sealed\"").findAll(file.text!!).count())
+    }
+
+    @Test
+    fun rejectedPairingAgainKeepsThePreviousPairing() {
+        val (before, secret) = committedHost()
+        host.script { peer ->
+            peer.receive()
+            peer.send(WifiContract.message("pair_pending"))
+            peer.send(hostError("rejected"))
+        }
+        val failure = assertThrows(WifiFailure::class.java) { client().pair(invitation(), "Tab") }
+        assertEquals(WifiFailure.Kind.REJECTED, failure.kind)
+        assertOnlyThePairing(before, secret)
+    }
+
+    @Test
+    fun cancelledPairingAgainKeepsThePreviousPairing() {
+        val (before, secret) = committedHost()
+        val client = client()
+        host.script { peer ->
+            peer.receive()
+            peer.send(WifiContract.message("pair_pending"))
+            client.cancel()
+        }
+        val failure = assertThrows(WifiFailure::class.java) { client.pair(invitation(), "Tab") }
+        assertEquals(WifiFailure.Kind.UNREACHABLE, failure.kind)
+        assertOnlyThePairing(before, secret)
+    }
+
+    @Test
+    fun timedOutPairingAgainKeepsThePreviousPairing() {
+        val (before, secret) = committedHost()
+        val client = WifiClient(store, connectTimeoutMs = 2000, stageTimeoutMs = 1000, approvalTimeoutMs = 500)
+        host.script { peer ->
+            peer.receive()
+            peer.send(WifiContract.message("pair_pending"))
+            assertThrows(IOException::class.java) { peer.receive() } // nobody answers on the computer
+        }
+        host.script { peer -> assertThrows(IOException::class.java) { peer.receive(); peer.receive() } }
+        val failure = assertThrows(WifiFailure::class.java) { client.pair(invitation(), "Tab") }
+        assertEquals(WifiFailure.Kind.UNREACHABLE, failure.kind)
+        assertOnlyThePairing(before, secret)
+    }
+
+    /** Without an earlier pairing, the pending credentials are the only way to recover. */
+    @Test
+    fun cancelledFirstPairingKeepsThePendingCredentials() {
+        val client = client()
+        host.script { peer ->
+            peer.receive()
+            peer.send(WifiContract.message("pair_pending"))
+            client.cancel()
+        }
+        assertThrows(WifiFailure::class.java) { client.pair(invitation(), "Tab") }
+        assertFalse(HostTrustStore(file, cipher).find(host.pin)!!.committed)
+    }
+
+    /** The app dies while the computer asks: the file as it was then still connects. */
+    @Test
+    fun restartWhilePairingAgainStillConnectsWithThePreviousPairing() {
+        val (before, secret) = committedHost()
+        val atRequest = MemoryTrustFile()
+        host.script { peer ->
+            peer.receive()
+            atRequest.text = file.text
+            peer.send(hostError("rejected"))
+        }
+        assertThrows(WifiFailure::class.java) { client().pair(invitation(), "Tab") }
+        assertEquals(2, Regex("\"sealed\"").findAll(atRequest.text!!).count())
+
+        val restarted = HostTrustStore(atRequest, cipher)
+        val kept = restarted.find(host.pin)!!
+        assertArrayEquals(before.peerId, kept.peerId)
+        host.script { it.challenge({ secret }) }
+        WifiClient(restarted, connectTimeoutMs = 2000, stageTimeoutMs = 3000).authenticate(kept).close()
+        assertEquals(1, Regex("\"sealed\"").findAll(atRequest.text!!).count())
+        assertTrue(host.failures.toString(), host.failures.isEmpty())
+    }
+
+    @Test
+    fun acceptedPairingAgainReplacesThePreviousPairing() {
+        val (before, _) = committedHost()
+        host.script { peer ->
+            peer.receive()
+            peer.send(WifiContract.message("pair_pending"))
+            peer.send(WifiContract.message("pair_accepted"))
+        }
+        val saved = client().pair(invitation(), "Tab")
+        assertTrue(saved.committed)
+        assertNotEquals(before.peerId.toList(), saved.peerId.toList())
+        assertNull(store.find(host.pin, before.peerId))
+        assertOnlyThePairing(saved, store.secret(saved)!!)
+    }
+
+    /** The saved pairing goes on connecting while the computer is being paired again. */
+    @Test
+    fun previousPairingStillConnectsWhilePairingAgain() {
+        val (before, secret) = committedHost()
+        store.stagePairing(host.pin, bytes(16), bytes(32), "Studio Mac", host.endpoints)
+        host.script { it.challenge({ secret }) }
+        val transport = transport(before)
+        assertTrue(transport.start { _, _ -> thread {} })
+        transport.stop()
+        assertNotNull(store.find(host.pin, before.peerId)!!.lastConnectedMillis)
+    }
+
+    /** Pairs again; the answer is lost and the Keystore fails. Returns the old pairing, its secret and the new secret. */
+    private fun pairAgainWithoutKeystore(): Triple<SavedHost, ByteArray, ByteArray> {
+        val (before, secret) = committedHost()
+        val sent = LinkedBlockingQueue<ByteArray>()
+        cipher.failure = AEADBadTagException() // not retried, so the test is quick
+        host.loseTheAnswer(sent)
+        host.expectNoRequest()
+        assertThrows(WifiFailure::class.java) { client().pair(invitation(), "Tab") }
+        cipher.failure = null
+        return Triple(before, secret, sent.take())
+    }
+
+    /** Connects to the computer the screen lists, as MainActivity does. */
+    private fun reconnect(trust: HostTrustStore, saved: SavedHost = trust.hosts().single()): WifiFailure? {
+        val transport = WifiClientTransport(
+            WifiDestination(saved.pin, saved.peerId, saved.endpoints, saved.label),
+            trust,
+            newClient = { WifiClient(trust, connectTimeoutMs = 2000, stageTimeoutMs = 3000) },
+            locks = null,
+        )
+        val opened = transport.start { _, _ -> thread {} }
+        transport.stop()
+        assertEquals(opened, transport.openFailure == null)
+        return transport.openFailure
+    }
+
+    /** The computer had dropped the old pairing and committed the new one. */
+    @Test
+    fun reconnectRecoversTheNewPairingWhenTheOldOneIsRevokedEvenAfterARestart() {
+        for (restart in listOf(false, true)) {
+            val (before, _, newSecret) = pairAgainWithoutKeystore()
+            val trust = if (restart) HostTrustStore(file, cipher) else store
+            val listed = trust.hosts().single()
+            assertArrayEquals(before.peerId, listed.peerId)
+            host.script { it.challenge({ null }, hostError("revoked")) }
+            host.script { it.challenge({ newSecret }) }
+            assertNull(reconnect(trust, listed))
+            val saved = trust.find(host.pin)!!
+            assertTrue(saved.committed)
+            assertNotEquals(before.peerId.toList(), saved.peerId.toList())
+            assertNotNull(saved.lastConnectedMillis)
+            assertOnlyThePairing(saved, newSecret)
+            // The screen still holds the old destination; its next reconnect works too.
+            host.script { it.challenge({ newSecret }) }
+            assertNull(reconnect(trust, listed))
+        }
+        assertTrue(host.failures.toString(), host.failures.isEmpty())
+    }
+
+    /** The app is killed while the computer asks about a third pairing. */
+    @Test
+    fun pairingKeptForRecoveryStillConnectsAfterAThirdAttemptIsKilled() {
+        val (before, _, newSecret) = pairAgainWithoutKeystore()
+        val killed = MemoryTrustFile()
+        host.script { peer ->
+            peer.receive()
+            killed.text = file.text
+            peer.send(hostError("rejected"))
+        }
+        assertThrows(WifiFailure::class.java) { client().pair(invitation(), "Tab") }
+        assertEquals(3, Regex("\"sealed\"").findAll(killed.text!!).count())
+        assertEquals("the rejected attempt is gone", 2, Regex("\"sealed\"").findAll(file.text!!).count())
+
+        val restarted = HostTrustStore(killed, cipher)
+        assertArrayEquals(before.peerId, restarted.hosts().single().peerId)
+        assertEquals(2, Regex("\"sealed\"").findAll(killed.text!!).count())
+        host.script { it.challenge({ null }, hostError("revoked")) }
+        host.script { it.challenge({ newSecret }) }
+        assertNull(reconnect(restarted))
+        val saved = restarted.findCommitted(host.pin)!!
+        assertArrayEquals(newSecret, restarted.secret(saved))
+        assertEquals(1, Regex("\"sealed\"").findAll(killed.text!!).count())
+        assertTrue(host.failures.toString(), host.failures.isEmpty())
+    }
+
+    /** While the computer asks about a third pairing, a reconnect settles the other two; then it is rejected. */
+    private fun rejectThirdPairingAfter(reconnecting: () -> Unit) {
+        host.script { peer ->
+            peer.receive()
+            peer.send(WifiContract.message("pair_pending"))
+            reconnecting()
+            peer.send(hostError("rejected"))
+        }
+        val failure = assertThrows(WifiFailure::class.java) { client().pair(invitation(), "Tab") }
+        assertEquals(WifiFailure.Kind.REJECTED, failure.kind)
+        assertTrue(host.failures.toString(), host.failures.isEmpty())
+    }
+
+    @Test
+    fun rejectedThirdPairingKeepsWhatAReconnectRecoveredMeanwhile() {
+        val (_, _, newSecret) = pairAgainWithoutKeystore()
+        rejectThirdPairingAfter {
+            host.script { it.challenge({ null }, hostError("revoked")) }
+            host.script { it.challenge({ newSecret }) }
+            assertNull(reconnect(store))
+        }
+        assertOnlyThePairing(store.find(host.pin)!!, newSecret)
+    }
+
+    @Test
+    fun rejectedThirdPairingKeepsOnlyTheOldPairingThatConnectedMeanwhile() {
+        val (before, secret, _) = pairAgainWithoutKeystore()
+        rejectThirdPairingAfter {
+            host.script { it.challenge({ secret }) }
+            assertNull(reconnect(store))
+        }
+        assertOnlyThePairing(before, secret)
+    }
+
+    @Test
+    fun rejectedThirdPairingLeavesNothingWhenTheOthersWereRevokedMeanwhile() {
+        pairAgainWithoutKeystore()
+        rejectThirdPairingAfter {
+            repeat(2) { host.script { it.challenge({ null }, hostError("revoked")) } }
+            assertEquals(WifiFailure.Kind.REVOKED, reconnect(store)?.kind)
+        }
+        assertTrue(store.hosts().isEmpty())
+        assertFalse(file.text!!.contains("sealed"))
+    }
+
+    @Test
+    fun acceptedThirdPairingReplacesBothOthers() {
+        pairAgainWithoutKeystore()
+        host.script { peer ->
+            peer.receive()
+            peer.send(WifiContract.message("pair_pending"))
+            peer.send(WifiContract.message("pair_accepted"))
+        }
+        val saved = client().pair(invitation(), "Tab")
+        assertOnlyThePairing(saved, store.secret(saved)!!)
+        assertTrue(host.failures.toString(), host.failures.isEmpty())
+    }
+
+    /** Neither pairing was ever confirmed; the computer only knows the first. */
+    @Test
+    fun revokedPendingPairingFallsBackToTheOneKeptForRecovery() {
+        val peer = bytes(16)
+        val secret = bytes(32)
+        store.savePending(host.pin, peer, secret, "Studio Mac", host.endpoints)
+        store.keepForRecovery(host.pin, peer)
+        store.savePending(host.pin, bytes(16), bytes(32), "Studio Mac", host.endpoints)
+        host.script { it.challenge({ null }, hostError("revoked")) }
+        host.script { it.challenge({ secret }) }
+        assertNull(reconnect(store))
+        assertArrayEquals(peer, store.find(host.pin)!!.peerId)
+        assertOnlyThePairing(store.find(host.pin)!!, secret)
+        assertTrue(host.failures.toString(), host.failures.isEmpty())
+    }
+
+    @Test
+    fun reconnectWithTheOldPairingDropsTheOneKeptForRecovery() {
+        val (before, secret, _) = pairAgainWithoutKeystore()
+        host.script { it.challenge({ secret }) }
+        assertNull(reconnect(HostTrustStore(file, cipher)))
+        assertOnlyThePairing(before, secret)
+        assertTrue(host.failures.toString(), host.failures.isEmpty())
+    }
+
+    @Test
+    fun reconnectForgetsBothPairingsWhenBothAreRevoked() {
+        pairAgainWithoutKeystore()
+        repeat(2) { host.script { it.challenge({ null }, hostError("revoked")) } }
+        assertEquals(WifiFailure.Kind.REVOKED, reconnect(store)?.kind)
+        assertTrue(store.hosts().isEmpty())
+        assertTrue(host.failures.toString(), host.failures.isEmpty())
+    }
+
+    /** Nothing is given up until the computer has answered for both pairings. */
+    @Test
+    fun interruptedRecoveryIsRetriedByTheNextReconnect() {
+        val (before, _, newSecret) = pairAgainWithoutKeystore()
+        host.script { it.challenge({ null }, hostError("revoked")) }
+        host.script { it.receive() } // the connection drops
+        val failure = reconnect(store)!!
+        assertEquals(WifiFailure.Kind.UNREACHABLE, failure.kind)
+        assertFalse(failure.terminal)
+        host.script { it.challenge({ null }, hostError("revoked")) }
+        host.script { it.challenge({ newSecret }) }
+        assertNull(reconnect(HostTrustStore(file, cipher), before))
+        assertOnlyThePairing(store.find(host.pin)!!, newSecret)
+        assertTrue(host.failures.toString(), host.failures.isEmpty())
+    }
+
+    @Test
+    fun busyDuringRecoveryCommitsTheNewPairing() {
+        val (_, _, newSecret) = pairAgainWithoutKeystore()
+        host.script { it.challenge({ null }, hostError("revoked")) }
+        host.script { it.challenge({ newSecret }, hostError("busy")) }
+        assertEquals(WifiFailure.Kind.BUSY, reconnect(store)?.kind)
+        assertOnlyThePairing(store.find(host.pin)!!, newSecret)
+        assertTrue(host.failures.toString(), host.failures.isEmpty())
+    }
+
+    /** The old secret can't be opened any more, but the new one was sealed with a new key. */
+    @Test
+    fun lostOldSecretRecoversTheNewPairing() {
+        val (_, secret, newSecret) = pairAgainWithoutKeystore()
+        val sealed = WifiContract.base64url(cipher.seal(secret))
+        assertTrue(file.text!!.contains(sealed))
+        file.text = file.text!!.replace(sealed, WifiContract.base64url(bytes(36).also { it[0] = 0 }))
+        host.expectNoRequest()
+        host.script { it.challenge({ newSecret }) }
+        assertNull(reconnect(HostTrustStore(file, cipher)))
+        assertOnlyThePairing(HostTrustStore(file, cipher).find(host.pin)!!, newSecret)
+        assertTrue(host.failures.toString(), host.failures.isEmpty())
+    }
+
+    @Test
+    fun cancelAfterAKeystoreFailureKeepsTheCredentialsForRecovery() {
+        val (before, _) = committedHost()
+        cipher.failure = KeyStoreException("busy")
+        val client = client()
+        host.loseTheAnswer(LinkedBlockingQueue())
+        host.script { peer ->
+            assertThrows(IOException::class.java) { peer.receive() }
+            Thread.sleep(200) // into the pause before the next try
+            client.cancel()
+        }
+        assertThrows(WifiFailure::class.java) { client.pair(invitation(), "Tab") }
+        val restarted = HostTrustStore(file, cipher)
+        assertArrayEquals(before.peerId, restarted.findCommitted(host.pin)!!.peerId)
+        assertNotNull(restarted.findRecoverable(host.pin))
+    }
+
+    /** USB provisioning replaces the pending record before the computer's answer arrives. */
+    private fun provision(peer: ByteArray) =
+        store.saveProvisioned(host.pin, peer, bytes(32), "Studio Mac", host.endpoints)
+
+    private fun assertProvisioned(peer: ByteArray) {
+        assertArrayEquals(peer, store.hosts().single().peerId)
+        assertArrayEquals(peer, store.find(host.pin)!!.peerId)
+        assertTrue(host.failures.toString(), host.failures.isEmpty())
+    }
+
+    @Test
+    fun acceptedPairingThatWasReplacedMeanwhileIsNotASuccess() {
+        val provisioned = bytes(16)
+        host.script { peer ->
+            peer.receive()
+            peer.send(WifiContract.message("pair_pending"))
+            provision(provisioned)
+            peer.send(WifiContract.message("pair_accepted"))
+        }
+        assertThrows(WifiFailure::class.java) { client().pair(invitation(), "Tab") }
+        assertProvisioned(provisioned)
+    }
+
+    @Test
+    fun recoveredPairingThatWasReplacedMeanwhileIsNotASuccess() {
+        for (reply in listOf(WifiContract.message("session_ready"), hostError("busy"))) {
+            val provisioned = bytes(16)
+            host.loseTheAnswer(LinkedBlockingQueue())
+            host.script { peer -> peer.challenge({ provision(provisioned); null }, reply) }
+            assertThrows(WifiFailure::class.java) { client().pair(invitation(), "Tab") }
+            assertProvisioned(provisioned)
+        }
+    }
+
     /** An old attempt still in flight is told `revoked` after the tablet paired again. */
     @Test
     fun lateRevocationOfAnOldPairingKeepsTheNewerOne() {

@@ -330,7 +330,7 @@ class MainActivity : AppCompatActivity(), SurfaceHolder.Callback, SessionControl
     private fun switchToProvisionedComputer(): Boolean {
         val pin = provisionedPin ?: return false
         provisionedPin = null
-        val host = WifiServices.store(this).find(pin)?.takeIf { it.committed } ?: return false
+        val host = WifiServices.store(this).findCommitted(pin) ?: return false
         connect(host)
         return true
     }

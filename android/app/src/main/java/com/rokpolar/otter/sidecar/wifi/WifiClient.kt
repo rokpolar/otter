@@ -311,8 +311,8 @@ class WifiClient(
                         channel.socket.soTimeout = (deadline - clock()).coerceIn(1, approvalTimeoutMs).toInt()
                         channel.expect("pair_accepted")
                     }
-                    store.promote(pin, peerId)
-                    return store.find(pin) ?: throw WifiFailure(WifiFailure.Kind.REVOKED)
+                    // Null if another pairing replaced this one meanwhile: that one isn't ours to report.
+                    return store.promote(pin, peerId) ?: throw WifiFailure(WifiFailure.Kind.REVOKED)
                 } catch (failure: WifiFailure) {
                     if (failure.kind == WifiFailure.Kind.EXPIRED_INVITATION && sent) {
                         return recover(pin, peerId, rollback) ?: throw neverCommitted()
@@ -332,10 +332,12 @@ class WifiClient(
         } catch (failure: WifiFailure) {
             // Credentials the host never saw, or any definite answer, are dropped. A lost connection
             // or a Keystore failure after sending says nothing about whether the host committed
-            // them, so they are kept.
+            // them, so they are kept. After a lost connection (or a cancel or timeout) that is only
+            // needed without an earlier pairing (hosts go on accepting that one), or if the Keystore
+            // already kept [recover] from asking.
             val undecided =
                 when (failure.kind) {
-                    WifiFailure.Kind.UNREACHABLE,
+                    WifiFailure.Kind.UNREACHABLE -> !canDrop(pin, peerId)
                     WifiFailure.Kind.KEYSTORE_UNAVAILABLE,
                     WifiFailure.Kind.KEYSTORE_CORRUPTED -> true
                     else -> false
@@ -345,28 +347,39 @@ class WifiClient(
         }
     }
 
+    /** False if the file can't be read, so the pending credentials are kept to be safe. */
+    private fun canDrop(pin: ByteArray, peerId: ByteArray) =
+        runCatching {
+                store.findCommitted(pin) != null &&
+                    store.findRecoverable(pin)?.peerId?.contentEquals(peerId) != true
+            }
+            .getOrDefault(false)
+
     /**
      * Probes the pending credentials: a verified proof (`session_ready`, or `busy`, which hosts
      * send only after the proof checks out) means the host committed them; `revoked` means it
      * did not. Returns the promoted host, or null when the host never committed; [rollback] has
-     * then put back the pairing that this attempt was going to replace.
+     * then dropped them, leaving the pairing that this attempt was going to replace.
      *
      * Nothing retries a pairing once it has failed, so a Keystore that can't open the secret right
-     * now is given a few more tries here.
+     * now is given a few more tries here. The credentials are marked at the first such failure, so
+     * that [authenticate] can still settle them later, even after a restart.
      */
     private fun recover(pin: ByteArray, peerId: ByteArray, rollback: (() -> Unit)?): SavedHost? {
-        val pending = store.find(pin)?.takeIf { it.peerId.contentEquals(peerId) } ?: return null
+        val pending = store.find(pin, peerId) ?: return null
         var attempt = 1
         while (true) {
             try {
                 authenticate(pending, forgetRevoked = false).close()
-                return store.find(pin)
+                return store.find(pin, peerId)?.takeIf { it.committed }
             } catch (failure: WifiFailure) {
+                if (failure.kind == WifiFailure.Kind.KEYSTORE_UNAVAILABLE ||
+                    failure.kind == WifiFailure.Kind.KEYSTORE_CORRUPTED
+                ) {
+                    runCatching { store.keepForRecovery(pin, peerId) } // the Keystore failure is what matters
+                }
                 when (failure.kind) {
-                    WifiFailure.Kind.BUSY -> {
-                        store.promote(pin, peerId)
-                        return store.find(pin)
-                    }
+                    WifiFailure.Kind.BUSY -> return store.promote(pin, peerId)
                     WifiFailure.Kind.REVOKED -> {
                         rollback?.invoke()
                         return null
@@ -385,9 +398,52 @@ class WifiClient(
      * TLS has verified the pin. A pending record is promoted by its first successful proof, and a
      * `revoked` answer deletes the saved trust (docs/WIFI-PROTOCOL.md), but never a newer pairing
      * with the same computer.
+     *
+     * If a pairing doesn't work (`revoked`, or its secret is lost) and another one was kept for
+     * recovery, that one is tried before giving up. Both stay saved until the host has
+     * answered, so a dropped connection in between only means trying again.
      */
     fun authenticate(host: SavedHost, feed: CandidateFeed? = null, forgetRevoked: Boolean = true): AuthChannel {
         val channel = dial(host.pin, host.endpoints, feed)
+        try {
+            return prove(host, channel)
+        } catch (failure: WifiFailure) {
+            val revoked = failure.kind == WifiFailure.Kind.REVOKED
+            if (!forgetRevoked || (!revoked && failure.kind != WifiFailure.Kind.KEYSTORE_CORRUPTED)) throw failure
+            val recovered =
+                store.findRecoverable(host.pin)
+                    ?.takeIf { !it.peerId.contentEquals(host.peerId) }
+                    ?.let { settle(it, channel.endpoint) }
+            if (recovered != null) {
+                // Connected: failing to clean up the revoked record mustn't lose the open channel.
+                if (revoked) runCatching { store.forget(host.pin, host.peerId) }
+                return recovered
+            }
+            if (revoked) store.forget(host.pin, host.peerId)
+            throw failure
+        }
+    }
+
+    /** Connects with a pairing kept for recovery, or forgets it and returns null if the host never committed it. */
+    private fun settle(kept: SavedHost, reached: WifiContract.Endpoint): AuthChannel? {
+        try {
+            return prove(kept, dial(kept.pin, listOf(reached) + kept.endpoints))
+        } catch (failure: WifiFailure) {
+            when (failure.kind) {
+                WifiFailure.Kind.REVOKED -> {
+                    store.forget(kept.pin, kept.peerId)
+                    return null
+                }
+                // Sent only after the proof checks out, so the host did commit it.
+                WifiFailure.Kind.BUSY -> store.promote(kept.pin, kept.peerId)
+                else -> Unit
+            }
+            throw failure
+        }
+    }
+
+    /** The exchange of [authenticate] on an open [channel], which is closed if it fails. */
+    private fun prove(host: SavedHost, channel: AuthChannel): AuthChannel {
         try {
             channel.exchangePrefaces()
             val secret =
@@ -410,12 +466,13 @@ class WifiClient(
             channel.send(WifiContract.message("proof", "mac" to Json.Str(WifiContract.base64url(mac))))
             channel.expect("session_ready")
             channel.socket.soTimeout = 0 // the video session has its own deadlines
-            if (!host.committed) store.promote(host.pin, host.peerId)
+            if (!host.committed && store.promote(host.pin, host.peerId) == null) {
+                throw WifiFailure(WifiFailure.Kind.REVOKED) // removed or replaced on this tablet meanwhile
+            }
             store.markConnected(host.pin, host.peerId, channel.endpoint, clock())
             return channel
         } catch (failure: WifiFailure) {
             channel.close()
-            if (failure.kind == WifiFailure.Kind.REVOKED && forgetRevoked) store.forget(host.pin, host.peerId)
             throw failure
         } catch (e: WifiContract.ContractException) {
             channel.close()

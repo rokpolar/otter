@@ -39,8 +39,9 @@ class WifiClientTransport(
     override val wifiFeatures: Int get() = channel?.features ?: 0
 
     override fun start(onConnected: (InputStream, OutputStream) -> Thread?): Boolean {
+        // Recovering a later pairing replaces the one this destination was made from.
         val host =
-            store.find(destination.hostPin)?.takeIf { it.peerId.contentEquals(destination.peerId) }
+            store.find(destination.hostPin, destination.peerId) ?: store.findCommitted(destination.hostPin)
         if (host == null) {
             openFailure = WifiFailure(WifiFailure.Kind.REVOKED)
             return false

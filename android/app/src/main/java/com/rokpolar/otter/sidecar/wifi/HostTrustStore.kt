@@ -143,8 +143,14 @@ class SavedHost(
 
 /**
  * Saved computers: pin, peer ID, label, last-known endpoints and pending/committed state in a
- * private file, with the shared secret sealed by a [SecretCipher]. One record per host pin;
- * pairing the same computer again replaces its record.
+ * private file, with the shared secret sealed by a [SecretCipher].
+ *
+ * A computer has at most one committed record, one pending record of the latest attempt and one
+ * pending record kept for recovery. Pairing it again adds the
+ * pending one and leaves the committed one alone until [promote] replaces it, so an attempt that
+ * is cut short never costs a working pairing. A pending record marked by [keepForRecovery] outlives
+ * its attempt, until the computer's answers settle which of the two it accepts. The secrets are sealed with one shared Keystore key,
+ * so dropping a record from the file is all it takes to delete its secret.
  */
 class HostTrustStore(private val file: TrustFile, private val cipher: SecretCipher) {
     /** What [readSecret] found. Only [PermanentError] means the saved secret is lost for good. */
@@ -163,11 +169,66 @@ class HostTrustStore(private val file: TrustFile, private val cipher: SecretCiph
 
     private val lock = Any()
 
-    fun hosts(): List<SavedHost> = synchronized(lock) { load().map { it.host } }
+    /** Whether the file is known to hold no pending record that an earlier process left behind. */
+    private var leftoversCleared = false
 
-    fun find(pin: ByteArray): SavedHost? = hosts().firstOrNull { it.matches(pin) }
+    /** Pending records that an attempt really took out of the file, by that attempt's peer ID. */
+    private val replaced = mutableMapOf<String, List<Record>>()
 
-    /** Keep the previous sealed record available if a pairing attempt is explicitly refused. */
+    private fun allHosts(): List<SavedHost> = synchronized(lock) { load().map { it.host } }
+
+    /** Every saved computer once: its committed pairing, or its newest pending one if it has none. */
+    fun hosts(): List<SavedHost> =
+        synchronized(lock) { load() }
+            .groupBy { it.host.id }
+            .values
+            .map { records -> (records.firstOrNull { it.host.committed } ?: newest(records)!!).host }
+
+    /** The newest pairing with this computer: a pending one while there is one. */
+    fun find(pin: ByteArray): SavedHost? =
+        newest(synchronized(lock) { load() }.filter { it.host.matches(pin) })?.host
+
+    /** Of one computer's records: the latest attempt, then the one kept for recovery, then the committed one. */
+    private fun newest(records: List<Record>): Record? =
+        records.firstOrNull { it.isAttempt } ?: records.firstOrNull { it.recoverable } ?: records.firstOrNull()
+
+    /** The working pairing with this computer, even while it is being paired again. */
+    fun findCommitted(pin: ByteArray): SavedHost? = allHosts().firstOrNull { it.committed && it.matches(pin) }
+
+    /** The pending pairing [keepForRecovery] marked, if the computer has one. */
+    fun findRecoverable(pin: ByteArray): SavedHost? =
+        synchronized(lock) { load().firstOrNull { it.recoverable && it.host.matches(pin) }?.host }
+
+    /**
+     * The computer may have committed this pending pairing, but the Keystore kept the tablet from
+     * asking. It is kept, also across restarts and later attempts, for [WifiClient.authenticate] to
+     * settle. Only the latest one is: it replaces one kept before.
+     */
+    fun keepForRecovery(pin: ByteArray, peerId: ByteArray) =
+        synchronized(lock) {
+            val records = load()
+            val pending = records.firstOrNull { it.isFor(pin, peerId) && !it.host.committed } ?: return
+            val older = records.filter { it !== pending && it.recoverable && it.host.matches(pin) }
+            save(records.filterNot { it === pending || it in older } + pending.copy(recoverable = true))
+            remember(peerId, older)
+        }
+
+    /** Only once the file no longer has [records], so the undo can't duplicate one. */
+    private fun remember(peerId: ByteArray, records: List<Record>) {
+        if (records.isNotEmpty()) replaced.merge(WifiContract.base64url(peerId), records) { a, b -> a + b }
+    }
+
+    /** The pairing with exactly this [peerId], even while the computer is being paired again. */
+    fun find(pin: ByteArray, peerId: ByteArray): SavedHost? =
+        allHosts().firstOrNull { it.matches(pin) && it.peerId.contentEquals(peerId) }
+
+    /**
+     * [savePending], returning what undoes it. The undo drops only this attempt's record, and puts back
+     * the older pending ones it took out of the file, as the host may have committed them: one from
+     * an earlier attempt if there is no committed pairing, and one kept for recovery if
+     * [keepForRecovery] replaced it with this attempt's. A record that stayed in the file is never
+     * put back, whatever became of it meanwhile.
+     */
     internal fun stagePairing(
         pin: ByteArray,
         peerId: ByteArray,
@@ -175,25 +236,32 @@ class HostTrustStore(private val file: TrustFile, private val cipher: SecretCiph
         label: String,
         endpoints: List<WifiContract.Endpoint>,
     ): () -> Unit {
-        val previous = synchronized(lock) {
-            val prior = load().firstOrNull { it.host.matches(pin) }
+        synchronized(lock) {
+            val older = load().filter { it.host.matches(pin) && it.isAttempt }
             savePending(pin, peerId, secret, label, endpoints)
-            prior
+            remember(peerId, older)
         }
-        return {
-            update { records ->
-                records.flatMap {
-                    if (it.host.matches(pin) && it.host.peerId.contentEquals(peerId) && !it.host.committed) {
-                        listOfNotNull(previous)
-                    } else {
-                        listOf(it)
-                    }
-                }
-            }
-        }
+        return { undoPairing(pin, peerId) }
     }
 
-    /** Stores credentials before `pair_request` is sent, so a lost reply can be recovered. */
+    private fun undoPairing(pin: ByteArray, peerId: ByteArray) =
+        synchronized(lock) {
+            val records = load()
+            val rest = records.filterNot { it.isFor(pin, peerId) && !it.host.committed }
+            if (rest.size < records.size) {
+                val left = rest.filter { it.host.matches(pin) }
+                val older = replaced[WifiContract.base64url(peerId)].orEmpty().filter { old ->
+                    if (old.recoverable) left.none { it.recoverable } else left.none { it.host.committed }
+                }
+                save(rest + older)
+            }
+            replaced -= WifiContract.base64url(peerId)
+        }
+
+    /**
+     * Stores credentials before `pair_request` is sent, so a lost reply can be recovered. Replaces
+     * the pending record of an earlier attempt, never a committed one or one kept for recovery.
+     */
     fun savePending(
         pin: ByteArray,
         peerId: ByteArray,
@@ -201,7 +269,7 @@ class HostTrustStore(private val file: TrustFile, private val cipher: SecretCiph
         label: String,
         endpoints: List<WifiContract.Endpoint>,
     ) = update { records ->
-        records.filterNot { it.host.matches(pin) } +
+        records.filterNot { it.host.matches(pin) && it.isAttempt } +
             Record(SavedHost(pin, peerId, label, endpoints, committed = false), cipher.seal(secret))
     }
 
@@ -220,17 +288,41 @@ class HostTrustStore(private val file: TrustFile, private val cipher: SecretCiph
             Record(SavedHost(pin, peerId, label, endpoints, committed = true), cipher.seal(secret))
     }
 
-    /** `pair_accepted` (or a proof the host accepted) arrived. */
-    fun promote(pin: ByteArray, peerId: ByteArray) = change(pin, peerId) {
-        SavedHost(it.pin, it.peerId, it.label, it.endpoints, committed = true, it.lastConnectedMillis)
-    }
+    /**
+     * `pair_accepted` (or a proof the host accepted) arrived: the pending record becomes the
+     * computer's only one, in the same write that drops those it replaces. Recovering an older
+     * pairing leaves the attempt that came after it alone. Returns the
+     * committed pairing with [peerId], or null if it is gone: removed, or replaced by another one.
+     */
+    fun promote(pin: ByteArray, peerId: ByteArray): SavedHost? =
+        synchronized(lock) {
+            val records = load()
+            val record = records.firstOrNull { it.isFor(pin, peerId) } ?: return null
+            if (record.host.committed) return record.host
+            val host = record.host.run {
+                SavedHost(pin, peerId, label, endpoints, committed = true, lastConnectedMillis)
+            }
+            val kept = records.filterNot {
+                it.host.matches(pin) && (it === record || !(record.recoverable && it.isAttempt))
+            }
+            save(kept + Record(host, record.sealed))
+            host
+        }
 
-    /** Puts [endpoint] first so the next reconnect dials it first. */
+    /**
+     * Puts [endpoint] first so the next reconnect dials it first. A committed pairing that connects
+     * also settles that the one kept for recovery isn't needed.
+     */
     fun markConnected(pin: ByteArray, peerId: ByteArray, endpoint: WifiContract.Endpoint, now: Long) =
-        change(pin, peerId) {
-            val ordered = (listOf(endpoint) + it.endpoints.filter { e -> e != endpoint })
-                .take(WifiContract.MAX_ENDPOINTS)
-            SavedHost(it.pin, it.peerId, it.label, ordered, it.committed, now)
+        update { records ->
+            val works = records.any { it.isFor(pin, peerId) && it.host.committed }
+            records
+                .filterNot { works && it.recoverable && it.host.matches(pin) }
+                .changed(pin, peerId) {
+                    val ordered = (listOf(endpoint) + it.endpoints.filter { e -> e != endpoint })
+                        .take(WifiContract.MAX_ENDPOINTS)
+                    SavedHost(it.pin, it.peerId, it.label, ordered, it.committed, now)
+                }
         }
 
     /** Puts addresses the user typed or a scan found first, so the next dial tries them first. */
@@ -243,30 +335,26 @@ class HostTrustStore(private val file: TrustFile, private val cipher: SecretCiph
     fun forget(pin: ByteArray) = update { records -> records.filterNot { it.host.matches(pin) } }
 
     /** Forgets only the pairing with [peerId]: a newer one with the same computer stays. */
-    fun forget(pin: ByteArray, peerId: ByteArray) = update { records ->
-        records.filterNot { it.host.matches(pin) && it.host.peerId.contentEquals(peerId) }
-    }
+    fun forget(pin: ByteArray, peerId: ByteArray) =
+        synchronized(lock) {
+            save(load().filterNot { it.isFor(pin, peerId) })
+            // Revoked for good, so undoing the attempt that replaced it mustn't bring it back either.
+            replaced.replaceAll { _, records -> records.filterNot { it.isFor(pin, peerId) } }
+        }
 
     /** Only the record with the same [peerId] is changed: a newer pairing is never overwritten. */
     private fun change(pin: ByteArray, peerId: ByteArray, transform: (SavedHost) -> SavedHost) =
-        update { records ->
-            records.map {
-                if (it.host.matches(pin) && it.host.peerId.contentEquals(peerId)) {
-                    it.copy(host = transform(it.host))
-                } else {
-                    it
-                }
-            }
-        }
+        update { it.changed(pin, peerId, transform) }
+
+    private fun List<Record>.changed(pin: ByteArray, peerId: ByteArray, transform: (SavedHost) -> SavedHost) =
+        map { if (it.isFor(pin, peerId)) it.copy(host = transform(it.host)) else it }
 
     /** The secret of [host], read only after TLS has verified the host's pin. */
     fun readSecret(host: SavedHost): SecretLookup =
         synchronized(lock) {
             val record =
                 try {
-                    load().firstOrNull {
-                        it.host.matches(host.pin) && it.host.peerId.contentEquals(host.peerId)
-                    }
+                    load().firstOrNull { it.isFor(host.pin, host.peerId) }
                 } catch (e: Exception) {
                     return SecretLookup.TransientError(e) // the file couldn't be read
                 } ?: return SecretLookup.Missing
@@ -290,12 +378,39 @@ class HostTrustStore(private val file: TrustFile, private val cipher: SecretCiph
                     it is IllegalArgumentException
             }
 
-    private data class Record(val host: SavedHost, val sealed: ByteArray)
+    /** [recoverable] is only ever set on a pending record; see [keepForRecovery]. */
+    private data class Record(val host: SavedHost, val sealed: ByteArray, val recoverable: Boolean = false) {
+        /** Pending and not kept for recovery: only its own attempt still needs it. */
+        val isAttempt: Boolean
+            get() = !host.committed && !recoverable
+
+        fun isFor(pin: ByteArray, peerId: ByteArray) = host.matches(pin) && host.peerId.contentEquals(peerId)
+    }
 
     private fun update(transform: (List<Record>) -> List<Record>) =
         synchronized(lock) { save(transform(load())) }
 
+    /**
+     * The saved records. A pending record next to a committed one when this process first looks
+     * belongs to an attempt that died with an earlier process, and is dropped unless it was kept
+     * for recovery. A pending record on its own is kept too: it may be all there is to recover a
+     * pairing the host committed.
+     */
     private fun load(): List<Record> {
+        val records = read()
+        if (leftoversCleared) return records
+        val kept = records.filter { record ->
+            !record.isAttempt || records.none { it.host.committed && it.host.matches(record.host.pin) }
+        }
+        if (kept.size == records.size) {
+            leftoversCleared = true
+        } else {
+            runCatching { save(kept) } // if this fails, the next load or save clears them
+        }
+        return kept
+    }
+
+    private fun read(): List<Record> {
         val text = file.read() ?: return emptyList()
         val array = runCatching { JSONObject(text).getJSONArray("hosts") }.getOrNull() ?: return emptyList()
         return (0 until array.length()).mapNotNull { index ->
@@ -314,6 +429,7 @@ class HostTrustStore(private val file: TrustFile, private val cipher: SecretCiph
                             if (o.has("last_connected")) o.getLong("last_connected") else null,
                         ),
                         WifiContract.decodeBase64url(o.getString("sealed")),
+                        !o.getBoolean("committed") && o.optBoolean("recoverable"),
                     )
                 }
                 .getOrNull() // a damaged record is dropped, never half-trusted
@@ -333,12 +449,21 @@ class HostTrustStore(private val file: TrustFile, private val cipher: SecretCiph
                     .put("committed", host.committed)
                     .put("sealed", WifiContract.base64url(record.sealed))
                     .apply { host.lastConnectedMillis?.let { put("last_connected", it) } }
+                    .apply { if (record.recoverable) put("recoverable", true) }
             )
         }
-        file.write(JSONObject().put("version", 1).put("hosts", array).toString())
+        file.write(JSONObject().put("version", VERSION).put("hosts", array).toString())
+        leftoversCleared = true // what is saved always comes from load()
     }
 
     private companion object {
         const val MAX_CAUSES = 16
+
+        /**
+         * 2: a computer can have a pending record besides its committed one, and a pending record
+         * can be "recoverable". Version 1 had one record per computer and no such mark; both are
+         * read alike.
+         */
+        const val VERSION = 2
     }
 }
