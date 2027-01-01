@@ -148,8 +148,14 @@ final class WifiListenerTests: XCTestCase {
         return consumer
     }
 
+    /// The host ended the connection in order: the end of the stream, with no byte before it, and
+    /// neither a reset nor a read that merely timed out.
     private func expectClosed(_ client: SpikeClient, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertThrowsError(try client.read(1), file: file, line: line)
+        XCTAssertThrowsError(try client.read(1), file: file, line: line) {
+            guard case SpikeClient.Failure.closed = $0 else {
+                return XCTFail("expected a clean close, got \($0)", file: file, line: line)
+            }
+        }
     }
 
     // MARK: - Pairing
@@ -382,6 +388,35 @@ final class WifiListenerTests: XCTestCase {
         XCTAssertEqual(peers.tablets, before)
     }
 
+    /// The 65th tablet may ask, but approving it saves nothing and the tablet hears `rejected`.
+    func testApprovingATabletOverTheLimitIsRejected() throws {
+        try startHost()
+        let saved = try (0..<PeerStore.maxTablets).map { _ in try paired() }
+        var failures: [PeerStore.CommitError?] = []
+        book.onCommitFailure = { failures.append($0 as? PeerStore.CommitError) }
+        let me = Credentials()
+        func ask() throws -> SpikeClient {
+            let invitation = try openInvitation()
+            let tab = try tablet()
+            try tab.send(pairRequest(invitation, me))
+            XCTAssertEqual(try tab.receive(), W.message("pair_pending"))
+            waitForPrompt()
+            book.decide(approve: true)
+            return tab
+        }
+        let refused = try ask()
+        XCTAssertEqual(try refused.receive(), error("rejected"))
+        expectClosed(refused)
+        XCTAssertEqual(failures, [.full])
+        XCTAssertFalse(peers.isPaired(me.peerID))
+        XCTAssertEqual(peers.tablets.count, PeerStore.maxTablets)
+
+        peers.revoke(saved[0].peerID)
+        XCTAssertEqual(try ask().receive(), W.message("pair_accepted"))
+        XCTAssertTrue(peers.isTrusted(me.peerID))
+        XCTAssertEqual(failures, [.full])
+    }
+
     // MARK: - Hostile input
 
     func testBadAuthFrameLengthsAreProtocolErrorsBeforeTheBody() throws {
@@ -582,6 +617,83 @@ final class WifiListenerTests: XCTestCase {
         _ = try late.receive()
         try late.write(SpikeHost.hello)  // media instead of proof
         XCTAssertEqual(try late.receive(), error("protocol_error"))
+    }
+
+    /// Sends `extra` in the same write as a valid proof. With `afterProof`, it is a write of its own,
+    /// and so a separate TLS record, once that returns.
+    private func prove(
+        _ me: Credentials, followedBy extra: Data, afterProof: (() -> Void)? = nil, on tab: SpikeClient
+    ) throws -> W.Object {
+        try tab.send(W.message("connect_request", ["peer_id": .string(W.base64url(me.peerID))]))
+        let challenge = try tab.receive()
+        guard case .string(let session)? = challenge["session_id"], case .string(let nonce)? = challenge["nonce"]
+        else { return challenge }
+        let mac = try W.proofMAC(
+            secret: me.secret, pin: pin, peerID: me.peerID, sessionID: W.decodeBase64url(session),
+            nonce: W.decodeBase64url(nonce))
+        let proof = try W.encodeMessage(W.message("proof", ["mac": .string(W.base64url(mac))]))
+        if let afterProof {
+            try tab.write(proof)
+            afterProof()
+            try tab.write(extra)
+        } else {
+            try tab.write(proof + extra)
+        }
+        return try tab.receive()
+    }
+
+    func testBytesSentBeforeSessionReadyAreAProtocolErrorAndLeaveTheSlotFree() throws {
+        try startHost()
+        let me = try paired()
+        let consumer = consumer()
+        for extra in [Data([0]), SpikeHost.hello] {
+            let eager = try tablet()
+            XCTAssertEqual(try prove(me, followedBy: extra, on: eager), error("protocol_error"))
+            expectClosed(eager)
+            XCTAssertNil(listener.activePeer)
+        }
+        XCTAssertNil(peers.tablets.first?.lastConnectedAt)
+        // The session still waits, and the same tablet gets it once it behaves.
+        let tab = try tablet()
+        XCTAssertEqual(try prove(me, followedBy: Data(), on: tab), W.message("session_ready"))
+        XCTAssertEqual(try consumer.session().peerID, me.peerID)
+    }
+
+    /// The early bytes come in a TLS record of their own, sent after the host has read the proof, so
+    /// no read of the proof can bring them along. The host is held where it checks trust again until
+    /// they have been sent and had time to arrive.
+    func testASeparateRecordSentBeforeSessionReadyIsAProtocolError() throws {
+        try startHost()
+        let me = try paired()
+        let consumer = consumer()
+        for extra in [Data([0]), SpikeHost.hello] {
+            let eager = try tablet()
+            let proofRead = DispatchSemaphore(value: 0)
+            var reads = 0
+            secrets.onRead = {
+                reads += 1  // the first is before the challenge, the second after the proof
+                guard reads == 2 else { return }
+                proofRead.signal()
+                Thread.sleep(forTimeInterval: 0.5)
+            }
+            let reply = try prove(
+                me, followedBy: extra,
+                afterProof: { XCTAssertEqual(proofRead.wait(timeout: .now() + 3), .success, "proof read") }, on: eager)
+            XCTAssertEqual(reply, error("protocol_error"))
+            expectClosed(eager)
+            XCTAssertNil(listener.activePeer)
+        }
+        secrets.onRead = {}
+        let tab = try tablet()
+        XCTAssertEqual(try prove(me, followedBy: Data(), on: tab), W.message("session_ready"))
+        XCTAssertEqual(try consumer.session().peerID, me.peerID)
+    }
+
+    /// As on the other hosts, `busy` is decided before early bytes are looked at.
+    func testBusyComesBeforeTheEarlyBytesCheck() throws {
+        try startHost()
+        let me = try paired()
+        XCTAssertEqual(try prove(me, followedBy: Data([0]), on: tablet()), error("busy", retryAfter: 3000))
     }
 
     func testStalledHandshakeTimesOut() throws {

@@ -199,6 +199,42 @@ final class PeerStoreTests: XCTestCase {
         XCTAssertTrue(reloaded.isTrusted(bytes(16, 1)))
     }
 
+    func testTheListIsFullAt64TabletsUntilOneIsRemoved() throws {
+        XCTAssertEqual(PeerStore.maxTablets, 64)
+        let secrets = InMemorySecretStore()
+        let defaults = freshDefaults()
+        let store = PeerStore(secrets: secrets, defaults: defaults)
+        for id in 1...64 { try store.commit(peerID: bytes(16, UInt8(id)), secret: bytes(32, 2), label: "Tab") }
+        let saved = store.tablets
+        XCTAssertThrowsError(try store.commit(peerID: bytes(16, 65), secret: bytes(32, 3), label: "New")) {
+            XCTAssertEqual($0 as? PeerStore.CommitError, .full)
+        }
+        XCTAssertEqual(store.tablets, saved)
+        XCTAssertEqual(try secrets.accounts().count, 64, "no secret is left behind")
+        // Saved tablets still work, also after a restart, and the limit still holds then.
+        let reloaded = PeerStore(secrets: secrets, defaults: defaults)
+        XCTAssertEqual(reloaded.tablets.count, 64)
+        reloaded.markConnected(bytes(16, 1))
+        XCTAssertNotNil(reloaded.tablets.first?.lastConnectedAt)
+        XCTAssertThrowsError(try reloaded.commit(peerID: bytes(16, 65), secret: bytes(32, 3), label: "New"))
+        // A removed tablet makes room, also for itself.
+        reloaded.revoke(bytes(16, 1))
+        try reloaded.commit(peerID: bytes(16, 1), secret: bytes(32, 3), label: "Again")
+        XCTAssertEqual(reloaded.secret(for: bytes(16, 1)), bytes(32, 3))
+        XCTAssertEqual(reloaded.tablets.count, 64)
+    }
+
+    func testASavedTabletIsNeverReplacedByAnotherCommit() throws {
+        let store = PeerStore(secrets: InMemorySecretStore(), defaults: freshDefaults())
+        try store.commit(peerID: bytes(16, 1), secret: bytes(32, 2), label: "Tab")
+        let saved = store.tablets
+        XCTAssertThrowsError(try store.commit(peerID: bytes(16, 1), secret: bytes(32, 3), label: "Other")) {
+            XCTAssertEqual($0 as? PeerStore.CommitError, .alreadyPaired)
+        }
+        XCTAssertEqual(store.secret(for: bytes(16, 1)), bytes(32, 2))
+        XCTAssertEqual(store.tablets, saved)
+    }
+
     func testFailedSecretWriteLeavesNothingTrusted() {
         let secrets = InMemorySecretStore()
         secrets.failWrites = true

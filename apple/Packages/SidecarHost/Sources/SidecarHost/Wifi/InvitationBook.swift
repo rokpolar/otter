@@ -9,7 +9,8 @@ import Foundation
 ///   invitation gets `expired_invitation`. A peer ID that is already paired gets `rejected`, so a
 ///   pairing request can never replace the secret of a saved tablet.
 /// - `decide(approve:)` is the user's answer. Approval commits the credential through `commit`
-///   and only then reports `.accepted`; a failed commit reports `.rejected`.
+///   and only then reports `.accepted`; a failed commit reports `.rejected` and calls
+///   `onCommitFailure`, so the user learns why.
 /// - The reservation and the user's answer outlive any one connection, so a tablet that loses
 ///   the connection while waiting can come back and still be accepted, or recover with
 ///   `connect_request` after the host has committed.
@@ -33,6 +34,8 @@ final class InvitationBook {
         let pending: PendingApproval?
         let code: String
         var formattedCode: String { code.prefix(3) + " " + code.suffix(3) }
+        /// False once a tablet has reserved the invitation: any other tablet would get `busy`.
+        var acceptsTablets: Bool { pending == nil }
     }
 
     private struct Reservation {
@@ -58,6 +61,8 @@ final class InvitationBook {
     private var settled: [Data: Outcome] = [:]
     /// Called after any change the UI shows (new, reserved, settled, expired, cancelled).
     var onChange: (() -> Void)?
+    /// Called on the deciding thread when an approved tablet couldn't be saved.
+    var onCommitFailure: ((Error) -> Void)?
 
     init(
         isPaired: @escaping (_ peerID: Data) -> Bool = { _ in false },
@@ -191,20 +196,24 @@ final class InvitationBook {
 
     /// The user's answer to the pending request. Approval commits before anything is accepted.
     func decide(approve: Bool, now: Date = Date()) {
-        lock.withLock {
+        let failure = lock.withLock { () -> Error? in
             _ = expireIfNeeded(now: now)
-            guard let reservation = active?.reservation else { return }
+            guard let reservation = active?.reservation else { return nil }
             var outcome = Outcome.rejected
+            var failure: Error?
             if approve {
                 do {
                     try commit(reservation.peerID, reservation.secret, reservation.label)
                     outcome = .accepted
                 } catch {
                     DiagnosticsLog.shared.add("Wi-Fi: couldn't save the pairing: \(error)")
+                    failure = error
                 }
             }
             closeActive(as: outcome)
+            return failure
         }
+        if let failure { onCommitFailure?(failure) }
         onChange?()
     }
 

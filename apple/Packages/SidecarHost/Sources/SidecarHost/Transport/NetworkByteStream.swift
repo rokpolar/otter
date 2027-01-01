@@ -12,6 +12,7 @@ import Network
 final class NetworkByteStream: ByteStream {
     static let defaultSendBufferLimit = 1 << 20
     private static let receiveChunk = 65536
+    static let readAheadLimit = 65536
 
     private enum State {
         case connecting
@@ -31,6 +32,7 @@ final class NetworkByteStream: ByteStream {
     private var inbox = Data()
     private var receiving = false
     private var receivedEnd = false
+    private var readingAhead = false
     private var unconfirmed = 0
     private var readyLocalEndpoint: ActiveLocalEndpoint?
 
@@ -108,8 +110,29 @@ final class NetworkByteStream: ByteStream {
         let count = min(maxLength, inbox.count)
         let chunk = inbox.prefix(count)
         inbox.removeFirst(count)
+        refillInbox()
         return Data(chunk)
     }
+
+    /// While true, a receive is always outstanding until `readAheadLimit` bytes wait, so the inbox
+    /// fills without anyone reading. Turn it on once the stream is ready. Turning it off loses
+    /// nothing: bytes read ahead, and those of the receive still outstanding, wait for later reads.
+    var readsAhead: Bool {
+        get { condition.withLock { readingAhead } }
+        set {
+            condition.withLock {
+                readingAhead = newValue
+                refillInbox()
+            }
+        }
+    }
+
+    /// True when received bytes wait for a read. Never blocks. Without `readsAhead`, bytes nobody
+    /// has asked for yet don't show here.
+    var hasPendingInput: Bool { condition.withLock { !inbox.isEmpty } }
+
+    /// For tests: how many received bytes wait for a read; never more than `readAheadLimit`.
+    var bufferedByteCount: Int { condition.withLock { inbox.count } }
 
     func write(_ data: Data, deadline: TimeInterval?, isCancelled: () -> Bool) throws -> Int {
         guard !data.isEmpty else { return 0 }
@@ -200,10 +223,19 @@ final class NetworkByteStream: ByteStream {
     private func receiveIfNeeded() {
         guard !receiving, !receivedEnd else { return }
         receiving = true
-        connection.receive(minimumIncompleteLength: 1, maximumLength: Self.receiveChunk) {
+        // Only what fits, so the inbox never exceeds the limit. A read asks with an empty inbox and
+        // `refillInbox` below the limit, so there is always room for a byte.
+        let room = min(Self.receiveChunk, Self.readAheadLimit - inbox.count)
+        connection.receive(minimumIncompleteLength: 1, maximumLength: room) {
             [weak self] data, _, isComplete, error in
             self?.received(data, isComplete: isComplete, error: error)
         }
+    }
+
+    /// Called with `condition` held.
+    private func refillInbox() {
+        guard readingAhead, inbox.count < Self.readAheadLimit, case .ready = state else { return }
+        receiveIfNeeded()
     }
 
     private func received(_ data: Data?, isComplete: Bool, error: NWError?) {
@@ -213,6 +245,7 @@ final class NetworkByteStream: ByteStream {
         if let data { inbox.append(data) }
         if isComplete { receivedEnd = true }
         if let error { fail(error) }
+        refillInbox()
         condition.broadcast()
     }
 

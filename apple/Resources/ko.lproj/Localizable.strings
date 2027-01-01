@@ -123,6 +123,7 @@
 "The tablet is below %@" = "태블릿이 %@ 아래쪽에 있습니다";
 "The tablet is to the left of %@" = "태블릿이 %@ 왼쪽에 있습니다";
 "The tablet is to the right of %@" = "태블릿이 %@ 오른쪽에 있습니다";
+"This Mac can save up to %@ tablets. Remove one you no longer use, then pair again." = "이 Mac에는 태블릿을 %@대까지 저장할 수 있습니다. 더 이상 쓰지 않는 태블릿을 삭제한 뒤 다시 페어링하십시오.";
 "This Mac has no local network address. Connect it to Wi-Fi or Ethernet, or turn on Internet Sharing." = "이 Mac에 로컬 네트워크 주소가 없습니다. Wi-Fi나 이더넷에 연결하거나 인터넷 공유를 켜십시오.";
 "This Mac's address" = "이 Mac의 주소";
 "This tablet app's protocol version isn't supported. Update Otter on the tablet and the computer." = "태블릿 앱의 프로토콜 버전을 지원하지 않습니다. 태블릿과 컴퓨터의 Otter를 최신 버전으로 업데이트하십시오.";

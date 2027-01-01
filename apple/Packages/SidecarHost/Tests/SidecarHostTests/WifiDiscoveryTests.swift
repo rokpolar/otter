@@ -269,6 +269,21 @@ final class USBProvisionerTests: XCTestCase {
         XCTAssertEqual(revoked, [packet.peerID])
     }
 
+    func testStoredResultOverTheTabletLimitIsReportedAsFull() throws {
+        let peers = PeerStore(secrets: InMemorySecretStore(), defaults: freshDefaults())
+        for id in 0..<PeerStore.maxTablets {
+            try peers.commit(peerID: bytes(16, UInt8(id)), secret: bytes(32, 1), label: "Tab")
+        }
+        var sentBody = Data()
+        let provisioner = USBProvisioner(
+            commit: { try peers.commit(peerID: $0, secret: $1, label: $2) }, send: { sentBody = $0 })
+        provisioner.receiveOffer(offer())
+        provisioner.provision(pin: bytes(32, 9), hostLabel: "Mac", endpoints: endpoints)
+        let packet = try XCTUnwrap(W.parseWifiProvision(sentBody))
+        XCTAssertEqual(provisioner.receiveResult(result(packet.peerID, .stored)), .hostStoreFull)
+        XCTAssertFalse(peers.isPaired(packet.peerID))
+    }
+
     /// Older peers: the packets are unknown types that the reader skips, and the CAPS bit is the
     /// documented one.
     func testLegacyReadersSkipThePacketsAndTheCapsBitIsFive() throws {
@@ -288,6 +303,163 @@ final class USBProvisionerTests: XCTestCase {
         let (type, body) = try readPacket(from: input)
         XCTAssertEqual(type, .touch)
         XCTAssertEqual(body, Data([9]))
+    }
+}
+
+/// `WifiService` with a loopback listener and discovery responder: what it advertises and the
+/// problem it shows when an approved tablet doesn't fit.
+final class WifiServicePairingTests: XCTestCase {
+    private typealias W = WifiContract
+    private let files = temporaryPrivateFiles()
+    private let prober = ProbeSocket()
+    private var service: WifiService!
+    private var discoveryPort: UInt16 = 0
+    private var probes: UInt8 = 0
+
+    override func tearDown() {
+        service?.setSharing(false)
+        service = nil
+        try? FileManager.default.removeItem(at: files.directory)
+        super.tearDown()
+    }
+
+    private func spin(_ what: String, until done: () -> Bool) {
+        let deadline = Date().addingTimeInterval(5)
+        while !done(), Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertTrue(done(), what)
+    }
+
+    private func startSharing(savedTablets: Int = 0) throws {
+        let secrets = InMemorySecretStore()
+        let defaults = freshDefaults()
+        let peers = PeerStore(secrets: secrets, defaults: defaults)
+        for id in 0..<savedTablets {
+            try peers.commit(peerID: bytes(16, UInt8(id)), secret: bytes(32, 1), label: "Tab \(id)")
+        }
+        discoveryPort = try Self.freePort()
+        service = WifiService(
+            identityStore: HostIdentityStore(files: files), secrets: secrets, defaults: defaults,
+            listenerConfiguration: .init(preferredPort: 0, loopbackOnly: true),
+            discoveryConfiguration: .init(
+                port: discoveryPort, joinGroup: false, announceDelays: [], repliesPerWindow: .max))
+        service.setSharing(true)
+        spin("sharing started") { service.port != 0 }
+    }
+
+    /// A UDP port that was free a moment ago.
+    private static func freePort() throws -> UInt16 {
+        let responder = DiscoveryResponder(
+            advert: .init(tcpPort: 1, hostHint: Data(count: 8), label: "test", pairingOpen: false),
+            configuration: .init(port: 0, joinGroup: false, announceDelays: []))
+        defer { responder.stop() }
+        return try responder.start()
+    }
+
+    /// The pairing flag a tablet sees now.
+    private func advertisesPairing() throws -> Bool {
+        probes += 1
+        prober.send(W.Discovery(kind: .probe, requestID: bytes(8, probes)).serialized, port: discoveryPort)
+        let reply = prober.receive(for: 0.2).compactMap(W.Discovery.init(datagram:)).first
+        return try XCTUnwrap(reply, "discovery reply").pairingOpen
+    }
+
+    private func openInvitation() throws -> W.Invitation {
+        let text = try service.invitations.create(
+            pin: bytes(32, 9), endpoints: [try W.parseEndpoint("192.168.1.10:27184")], label: "Mac")
+        spin("invitation shown") { service.invitation?.text == text }
+        return try W.parseInvitation(text, now: UInt64(Date().timeIntervalSince1970))
+    }
+
+    private func request(_ invitation: W.Invitation, peer: UInt8) throws {
+        try service.invitations.reserve(
+            invitationID: invitation.id, token: invitation.token, peerID: bytes(16, peer),
+            secret: bytes(32, 2), label: "New tablet")
+        spin("prompt shown") { service.invitation?.pending != nil }
+    }
+
+    func testPairingIsNotAdvertisedWhileATabletWaitsForApproval() throws {
+        try startSharing()
+        XCTAssertFalse(try advertisesPairing(), "no invitation")
+        for (peer, approve) in [(UInt8(1), false), (2, true)] {
+            let invitation = try openInvitation()
+            XCTAssertTrue(try advertisesPairing(), "open invitation")
+            try request(invitation, peer: peer)
+            XCTAssertFalse(try advertisesPairing(), "waiting for approval")
+            service.refreshDiscovery()  // a network change meanwhile must not bring it back
+            XCTAssertFalse(try advertisesPairing(), "waiting after a network change")
+            service.decide(approve: approve)
+            spin("answered") { service.invitation == nil }
+            XCTAssertFalse(try advertisesPairing(), "the answer used the invitation up")
+        }
+        _ = try openInvitation()
+        XCTAssertTrue(try advertisesPairing(), "a new invitation is advertised again")
+    }
+
+    func testReplacingAWaitingInvitationAdvertisesPairingAgain() throws {
+        try startSharing()
+        try request(openInvitation(), peer: 1)
+        XCTAssertFalse(try advertisesPairing())
+        _ = try openInvitation()
+        XCTAssertTrue(try advertisesPairing())
+    }
+
+    /// The tablet on the cable was refused for lack of room; removing one offers it again.
+    func testRemovingATabletClearsTheLimitOnTheCableTabletToo() throws {
+        try XCTSkipIf(
+            LocalNetworkPolicy.current().endpoints(port: 1).isEmpty, "USB pairing needs a local network address")
+        try startSharing(savedTablets: PeerStore.maxTablets)
+        var sent: [Data] = []
+        service.usbOffered(body: try W.serializeWifiOffer(label: "Cable tablet")) { _, body in sent.append(body) }
+        func provision() throws {
+            service.requestUSBProvision()
+            XCTAssertEqual(service.usbPairing?.phase, .sending)
+            let packet = try XCTUnwrap(sent.last.flatMap(W.parseWifiProvision))
+            service.usbResult(W.serialize(W.ProvisionResult(peerID: packet.peerID, status: .stored)))
+        }
+        try provision()
+        XCTAssertEqual(service.usbPairing?.phase, .failed(WifiService.tabletLimitProblem))
+        service.refresh()
+        XCTAssertEqual(service.usbPairing?.phase, .failed(WifiService.tabletLimitProblem), "still full")
+
+        service.revoke(try XCTUnwrap(service.tablets.first))
+        XCTAssertEqual(service.usbPairing?.phase, .offered)
+        try provision()
+        XCTAssertEqual(service.usbPairing?.phase, .stored)
+        XCTAssertEqual(service.tablets.last?.label, "Cable tablet")
+    }
+
+    /// Other failures have nothing to do with room, so removing a tablet leaves them.
+    func testRemovingATabletKeepsOtherCableProblems() throws {
+        try XCTSkipIf(
+            LocalNetworkPolicy.current().endpoints(port: 1).isEmpty, "USB pairing needs a local network address")
+        try startSharing(savedTablets: 2)
+        var sent = Data()
+        service.usbOffered(body: try W.serializeWifiOffer(label: "Cable tablet")) { _, body in sent = body }
+        service.requestUSBProvision()
+        let packet = try XCTUnwrap(W.parseWifiProvision(sent))
+        service.usbResult(W.serialize(W.ProvisionResult(peerID: packet.peerID, status: .declined)))
+        let declined = service.usbPairing?.phase
+        guard case .failed = declined else { return XCTFail("expected a failure") }
+        service.revoke(try XCTUnwrap(service.tablets.first))
+        XCTAssertEqual(service.usbPairing?.phase, declined)
+    }
+
+    func testTheTabletLimitIsExplainedUntilATabletIsRemoved() throws {
+        try startSharing(savedTablets: PeerStore.maxTablets)
+        try request(openInvitation(), peer: 200)
+        XCTAssertNil(service.problem)
+        service.decide(approve: true)
+        spin("problem shown") { service.problem != nil }
+        XCTAssertEqual(service.problem, WifiService.tabletLimitProblem)
+        XCTAssertTrue(WifiService.tabletLimitProblem.contains("64"))
+        XCTAssertEqual(service.tablets.count, PeerStore.maxTablets)
+
+        service.revoke(try XCTUnwrap(service.tablets.first))
+        XCTAssertNil(service.problem)
+        try request(openInvitation(), peer: 200)
+        service.decide(approve: true)
+        spin("saved") { service.tablets.contains { $0.label == "New tablet" } }
+        XCTAssertNil(service.problem)
     }
 }
 

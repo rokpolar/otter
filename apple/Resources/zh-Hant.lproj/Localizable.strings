@@ -123,6 +123,7 @@
 "The tablet is below %@" = "平板電腦位於 %@ 下方";
 "The tablet is to the left of %@" = "平板電腦位於 %@ 左側";
 "The tablet is to the right of %@" = "平板電腦位於 %@ 右側";
+"This Mac can save up to %@ tablets. Remove one you no longer use, then pair again." = "此 Mac 最多可儲存 %@ 台平板電腦。請移除不再使用的平板電腦，然後重新配對。";
 "This Mac has no local network address. Connect it to Wi-Fi or Ethernet, or turn on Internet Sharing." = "此 Mac 沒有區域網路位址。請連接 Wi-Fi 或乙太網路，或開啟「網際網路共享」。";
 "This Mac's address" = "此 Mac 的位址";
 "This tablet app's protocol version isn't supported. Update Otter on the tablet and the computer." = "不支援此平板電腦應用程式的通訊協定版本。請更新平板電腦與電腦上的 Otter。";

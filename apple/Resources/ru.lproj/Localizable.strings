@@ -123,6 +123,7 @@
 "The tablet is below %@" = "Планшет расположен ниже %@";
 "The tablet is to the left of %@" = "Планшет расположен слева от %@";
 "The tablet is to the right of %@" = "Планшет расположен справа от %@";
+"This Mac can save up to %@ tablets. Remove one you no longer use, then pair again." = "На этом Mac можно сохранить не более %@ планшетов. Удалите ненужный планшет и повторите сопряжение.";
 "This Mac has no local network address. Connect it to Wi-Fi or Ethernet, or turn on Internet Sharing." = "У этого Mac нет адреса локальной сети. Подключите его к Wi-Fi или Ethernet, либо включите Общий доступ к интернету.";
 "This Mac's address" = "Адрес этого Mac";
 "This tablet app's protocol version isn't supported. Update Otter on the tablet and the computer." = "Версия протокола этого приложения на планшете не поддерживается. Обновите Otter на планшете и компьютере.";

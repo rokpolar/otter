@@ -22,6 +22,8 @@ final class USBProvisioner {
         case storageUnavailable
         case timedOut
         case hostStoreFailed
+        /// This Mac already has `PeerStore.maxTablets` saved.
+        case hostStoreFull
     }
 
     static let commitWindow: TimeInterval = 30
@@ -90,6 +92,8 @@ final class USBProvisioner {
             do {
                 try commit(current.peerID, current.secret, label)
                 outcome = .stored(label: label)
+            } catch PeerStore.CommitError.full {
+                outcome = .hostStoreFull
             } catch {
                 outcome = .hostStoreFailed
             }

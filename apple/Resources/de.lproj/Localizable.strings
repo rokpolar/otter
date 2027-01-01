@@ -123,6 +123,7 @@
 "The tablet is below %@" = "Das Tablet ist unter %@";
 "The tablet is to the left of %@" = "Das Tablet ist links von %@";
 "The tablet is to the right of %@" = "Das Tablet ist rechts von %@";
+"This Mac can save up to %@ tablets. Remove one you no longer use, then pair again." = "Dieser Mac kann bis zu %@ Tablets speichern. Entferne eines, das du nicht mehr verwendest, und kopple dann erneut.";
 "This Mac has no local network address. Connect it to Wi-Fi or Ethernet, or turn on Internet Sharing." = "Dieser Mac hat keine lokale Netzwerkadresse. Verbinde ihn mit WLAN oder Ethernet oder aktiviere die Internetfreigabe.";
 "This Mac's address" = "Adresse dieses Mac";
 "This tablet app's protocol version isn't supported. Update Otter on the tablet and the computer." = "Die Protokollversion dieser Tablet-App wird nicht unterstützt. Aktualisiere Otter auf dem Tablet und dem Computer.";

@@ -123,6 +123,7 @@
 "The tablet is below %@" = "タブレットは %@ の下にあります";
 "The tablet is to the left of %@" = "タブレットは %@ の左にあります";
 "The tablet is to the right of %@" = "タブレットは %@ の右にあります";
+"This Mac can save up to %@ tablets. Remove one you no longer use, then pair again." = "この Mac に保存できるタブレットは %@ 台までです。使わなくなったタブレットを削除してから、もう一度ペアリングしてください。";
 "This Mac has no local network address. Connect it to Wi-Fi or Ethernet, or turn on Internet Sharing." = "この Mac にローカルネットワークアドレスがありません。Wi-Fi や有線 LAN に接続するか、インターネット共有をオンにしてください。";
 "This Mac's address" = "この Mac のアドレス";
 "This tablet app's protocol version isn't supported. Update Otter on the tablet and the computer." = "タブレットアプリのプロトコルバージョンは非対応です。タブレットとコンピューターの Otter を最新に更新してください。";

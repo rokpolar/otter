@@ -170,6 +170,92 @@ final class ByteStreamTests: XCTestCase {
         }
     }
 
+    private func networkPair() throws -> (stream: NetworkByteStream, remote: Int32) {
+        let peer = try LoopbackPeer()
+        let stream = try NetworkByteStream.connect(
+            to: .hostPort(host: "127.0.0.1", port: NWEndpoint.Port(rawValue: peer.port)!), deadline: now() + 5)
+        let remote = try peer.accept()
+        addTeardownBlock {
+            stream.close()
+            Darwin.close(remote)
+        }
+        return (stream, remote)
+    }
+
+    private func waitForInput(_ stream: NetworkByteStream) -> Bool {
+        let deadline = now() + 5
+        while !stream.hasPendingInput, now() < deadline { Thread.sleep(forTimeInterval: 0.005) }
+        return stream.hasPendingInput
+    }
+
+    /// Reading ahead goes on after a read: what comes next is noticed without another read, and is
+    /// not lost when reading ahead is turned off.
+    func testNetworkReadAheadNoticesEveryLaterInput() throws {
+        let (stream, remote) = try networkPair()
+        stream.readsAhead = true
+        XCTAssertFalse(stream.hasPendingInput, "asking never waits for the peer")
+        for value: UInt8 in 1...3 {
+            LoopbackPeer.send(remote, [value, 9])
+            XCTAssertTrue(waitForInput(stream))
+            if value == 3 { stream.readsAhead = false }
+            XCTAssertEqual(try stream.readExact(count: 2, deadline: now() + 5), Data([value, 9]))
+            XCTAssertFalse(stream.hasPendingInput)
+        }
+        LoopbackPeer.send(remote, [4])
+        XCTAssertEqual(try stream.readExact(count: 1, deadline: now() + 5), Data([4]))
+    }
+
+    /// A partly filled inbox takes only what still fits, also after a read has made a little room.
+    func testNetworkReadAheadNeverBuffersMoreThanItsLimit() throws {
+        let (stream, remote) = try networkPair()
+        let limit = NetworkByteStream.readAheadLimit
+        let bytes = (0..<limit * 3).map { UInt8(truncatingIfNeeded: $0 &* 31 ^ $0 >> 8) }
+        /// Waits for `count` buffered bytes, then gives any excess time to arrive.
+        func expectBuffered(_ count: Int, line: UInt = #line) {
+            let deadline = now() + 5
+            while stream.bufferedByteCount < count, now() < deadline { Thread.sleep(forTimeInterval: 0.002) }
+            Thread.sleep(forTimeInterval: 0.1)
+            XCTAssertEqual(stream.bufferedByteCount, count, line: line)
+        }
+        stream.readsAhead = true
+        LoopbackPeer.send(remote, Array(bytes[..<(limit - 1)]))
+        expectBuffered(limit - 1)
+        let sent = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            LoopbackPeer.send(remote, Array(bytes[(limit - 1)...]))
+            sent.signal()
+        }
+        expectBuffered(limit)
+        var received = Data()
+        for count in [1, 1000] {
+            received += try stream.readExact(count: count, deadline: now() + 5)
+            expectBuffered(limit)
+        }
+        received += try stream.readExact(count: bytes.count - received.count, deadline: now() + 5)
+        XCTAssertEqual(received, Data(bytes))
+        XCTAssertEqual(sent.wait(timeout: .now() + 5), .success)
+    }
+
+    /// More than the read-ahead limit: the rest waits in the socket, and every byte then arrives in
+    /// order, followed by the end of the stream.
+    func testNetworkReadAheadStopsAtItsLimitAndKeepsTheEnd() throws {
+        let (stream, remote) = try networkPair()
+        stream.readsAhead = true
+        let total = NetworkByteStream.readAheadLimit * 64
+        let bytes = (0..<total).map { UInt8(truncatingIfNeeded: $0 &* 31 ^ $0 >> 8) }
+        let sent = DispatchSemaphore(value: 0)
+        DispatchQueue.global().async {
+            LoopbackPeer.send(remote, bytes)
+            _ = Darwin.shutdown(remote, SHUT_WR)
+            sent.signal()
+        }
+        XCTAssertTrue(waitForInput(stream))
+        XCTAssertEqual(sent.wait(timeout: .now() + 0.3), .timedOut, "a peer that isn't read is held back")
+        XCTAssertEqual(try stream.readExact(count: total, deadline: now() + 10), Data(bytes))
+        XCTAssertEqual(try stream.read(maxLength: 1, deadline: now() + 5, isCancelled: { false }), Data())
+        XCTAssertTrue(stream.isFinished)
+    }
+
     func testNetworkConnectToAClosedPortFailsPromptly() throws {
         let port = try LoopbackPeer().port  // the listener closes when the peer is released
         let started = now()

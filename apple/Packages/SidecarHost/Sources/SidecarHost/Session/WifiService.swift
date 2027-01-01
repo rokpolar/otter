@@ -53,9 +53,14 @@ final class WifiService: ObservableObject {
 
     private let identityStore: HostIdentityStore
     private let peers: PeerStore
-    private lazy var invitations: InvitationBook = {
+    private let listenerConfiguration: WifiListener.Configuration
+    private let discoveryConfiguration: DiscoveryResponder.Configuration
+    private(set) lazy var invitations: InvitationBook = {
         let book = InvitationBook(peers: peers)
         book.onChange = { [weak self] in DispatchQueue.main.async { self?.refresh() } }
+        book.onCommitFailure = { [weak self] error in
+            DispatchQueue.main.async { self?.problem = Self.describeUnsaved(error) }
+        }
         return book
     }()
     private(set) var listener: WifiListener? {
@@ -84,9 +89,13 @@ final class WifiService: ObservableObject {
     init(
         identityStore: HostIdentityStore = HostIdentityStore(),
         secrets: SecretStore = FileSecretStore(),
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        listenerConfiguration: WifiListener.Configuration = WifiListener.Configuration(),
+        discoveryConfiguration: DiscoveryResponder.Configuration = DiscoveryResponder.Configuration()
     ) {
         self.identityStore = identityStore
+        self.listenerConfiguration = listenerConfiguration
+        self.discoveryConfiguration = discoveryConfiguration
         peers = PeerStore(secrets: secrets, defaults: defaults)
         peers.onRevoke = { [weak self] peerID in self?.listener?.revoke(peerID) }
         tablets = peers.tablets
@@ -108,7 +117,9 @@ final class WifiService: ObservableObject {
             guard let self else { return }
             do {
                 let identity = try self.identityStore.loadOrCreate()
-                let listener = WifiListener(identity: identity, peers: self.peers, invitations: self.invitations)
+                let listener = WifiListener(
+                    identity: identity, peers: self.peers, invitations: self.invitations,
+                    configuration: self.listenerConfiguration)
                 let port = try listener.start()
                 DispatchQueue.main.async {
                     guard self.isSharing, self.generation == generation else { return listener.stop() }
@@ -219,7 +230,16 @@ final class WifiService: ObservableObject {
             pairing.alreadyPaired = tablets.contains { $0.label == pairing.tabletLabel }
             update(\.usbPairing, pairing)
         }
+        if tablets.count < PeerStore.maxTablets { clearTabletLimitProblem() }
         updateAdvert()
+    }
+
+    /// There is room again, so the tablet on the cable can be offered pairing once more.
+    private func clearTabletLimitProblem() {
+        if problem == Self.tabletLimitProblem { problem = nil }
+        guard var pairing = usbPairing, pairing.phase == .failed(Self.tabletLimitProblem) else { return }
+        pairing.phase = .offered
+        usbPairing = pairing
     }
 
     private func update<Value: Equatable>(_ property: ReferenceWritableKeyPath<WifiService, Value>, _ value: Value) {
@@ -228,19 +248,20 @@ final class WifiService: ObservableObject {
 
     // MARK: - Discovery
 
-    private func advert(port: UInt16, identity: HostIdentity) -> DiscoveryResponder.Advert {
+    private func advert(port: UInt16, identity: HostIdentity, pairingOpen: Bool) -> DiscoveryResponder.Advert {
         DiscoveryResponder.Advert(
             tcpPort: port, hostHint: identity.pin.prefix(8), label: Self.hostLabel,
-            pairingOpen: invitations.current() != nil)
+            pairingOpen: pairingOpen)
     }
 
     /// Bonjour and the UDP responder start with the listener. A responder that can't bind the
     /// discovery port (another Otter host) only costs Tier 2 discovery; it is logged, not shown.
     private func startDiscovery(listener: WifiListener, identity: HostIdentity) {
-        let current = advert(port: listener.port, identity: identity)
+        let current = advert(
+            port: listener.port, identity: identity, pairingOpen: invitations.current()?.acceptsTablets == true)
         listener.advertise(label: current.label, pairingOpen: current.pairingOpen)
         advertisedPairing = current.pairingOpen
-        let responder = DiscoveryResponder(advert: current)
+        let responder = DiscoveryResponder(advert: current, configuration: discoveryConfiguration)
         do {
             try responder.start()
             self.responder = responder
@@ -265,10 +286,12 @@ final class WifiService: ObservableObject {
     /// This Mac's end of the active session's connection; nil without a session.
     var activeSessionLocalEndpoint: ActiveLocalEndpoint? { listener?.activeLocalEndpoint }
 
-    /// Re-advertises when an invitation opens or closes, so `pair=1` and flag bit 0 stay true.
+    /// Re-advertises when an invitation opens, is reserved or closes: `pair=1` and flag bit 0 say
+    /// that a tablet can pair now, which is not so while another one waits for approval.
     private func updateAdvert() {
-        guard let listener, let identity, port != 0, (invitation != nil) != advertisedPairing else { return }
-        let current = advert(port: port, identity: identity)
+        let pairingOpen = invitation?.acceptsTablets == true
+        guard let listener, let identity, port != 0, pairingOpen != advertisedPairing else { return }
+        let current = advert(port: port, identity: identity, pairingOpen: pairingOpen)
         advertisedPairing = current.pairingOpen
         listener.advertise(label: current.label, pairingOpen: current.pairingOpen)
         responder?.update(current)
@@ -357,8 +380,8 @@ final class WifiService: ObservableObject {
         case .storageUnavailable:
             pairing.phase = .failed(L("The tablet couldn't save the Wi-Fi pairing. Try again, or pair with a code."))
         case .timedOut: pairing.phase = .failed(L("The tablet didn't answer. Try again."))
-        case .hostStoreFailed:
-            pairing.phase = .failed(L("Couldn't save the tablet's Wi-Fi key. Try again."))
+        case .hostStoreFailed: pairing.phase = .failed(Self.describeUnsaved(nil))
+        case .hostStoreFull: pairing.phase = .failed(Self.tabletLimitProblem)
         }
         usbPairing = pairing
     }
@@ -383,6 +406,18 @@ final class WifiService: ObservableObject {
             label.append(character)
         }
         return label.isEmpty ? "Mac" : label
+    }
+
+    static var tabletLimitProblem: String {
+        String(
+            format: L("This Mac can save up to %@ tablets. Remove one you no longer use, then pair again."),
+            "\(PeerStore.maxTablets)")
+    }
+
+    /// Why an approved tablet wasn't saved.
+    static func describeUnsaved(_ error: Error?) -> String {
+        if case PeerStore.CommitError.full? = error { return tabletLimitProblem }
+        return L("Couldn't save the tablet's Wi-Fi key. Try again.")
     }
 
     static func describe(_ error: Error) -> String {

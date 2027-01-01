@@ -53,7 +53,8 @@ struct ActiveLocalEndpoint: Equatable {
 ///   at once and `maxPendingPerAddress` per address.
 /// - The single stream slot is granted only after the proof checks out, trust and sharing are
 ///   confirmed again, and a session is waiting for a tablet. Any other authenticated tablet gets
-///   `busy` and never preempts the one streaming.
+///   `busy` and never preempts the one streaming. A tablet that already sent something after its
+///   proof, before `session_ready`, gets `protocol_error`.
 /// - Nothing about tokens, secrets or proofs is logged.
 final class WifiListener {
     typealias W = WifiContract
@@ -342,6 +343,8 @@ final class WifiListener {
         do {
             stream.start()
             try stream.waitUntilReady(deadline: deadline(), isCancelled: stopped)
+            // So that `connect` notices whatever arrived behind the proof.
+            stream.readsAhead = true
             try stream.writeAll(W.preface(features: W.knownFeatures), progressTimeout: configuration.writeTimeout)
             try stream.drain(progressTimeout: configuration.writeTimeout)
             do {
@@ -470,11 +473,13 @@ final class WifiListener {
         guard isEnabled, peers.isTrusted(peerID) else { throw W.Failure("revoked during proof", code: "revoked") }
         let label = peers.label(for: peerID) ?? ""
         let session = Session(peerID: peerID, label: label, stream: stream, localEndpoint: stream.localEndpoint, token: UUID())
-        let granted = condition.withLock { () -> Bool in
+        let granted = try condition.withLock { () -> Bool in
             guard enabled, slot == nil, waitingConsumers > 0 else { return false }
+            guard !stream.hasPendingInput else { throw W.Failure("message before session_ready") }
             slot = (session, false)
             return true
         }
+        stream.readsAhead = false  // the session reads at its own pace
         guard granted else {
             send(W.Failure("slot taken", code: "busy"), retryAfter: configuration.busyRetryMillis, to: stream)
             return false

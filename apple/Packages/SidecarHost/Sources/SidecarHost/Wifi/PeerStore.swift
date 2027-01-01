@@ -54,6 +54,8 @@ final class InMemorySecretStore: SecretStore {
     var failWrites = false
     /// Lets a test fail reads, as a briefly unreadable secrets file would.
     var failReads = false
+    /// Lets a test hold a read, as a slow disk would. Called on the reading thread.
+    var onRead: () -> Void = {}
 
     func set(_ secret: Data, account: String) throws {
         try lock.withLock {
@@ -63,7 +65,8 @@ final class InMemorySecretStore: SecretStore {
     }
 
     func get(account: String) throws -> Data? {
-        try lock.withLock {
+        onRead()
+        return try lock.withLock {
             if failReads { throw NSError(domain: NSCocoaErrorDomain, code: NSFileReadUnknownError) }
             return items[account]
         }
@@ -90,7 +93,16 @@ struct PairedTablet: Codable, Equatable, Identifiable {
 /// metadata first, so authentication stops at once even if deleting the secret fails, then tells
 /// `onRevoke` so an active session can be closed.
 final class PeerStore {
+    enum CommitError: Error, Equatable {
+        /// `maxTablets` are saved already; one must be removed first.
+        case full
+        /// The peer ID is saved already. A pairing never replaces a saved secret.
+        case alreadyPaired
+    }
+
     static let defaultsKey = "wifiPairedTablets"
+    /// The same limit as the Windows and Linux host. A longer list saved by an older build is kept.
+    static let maxTablets = 64
 
     private let secrets: SecretStore
     private let defaults: UserDefaults
@@ -124,13 +136,15 @@ final class PeerStore {
         return lock.withLock { cache.contains { $0.id == id } }
     }
 
-    /// Stores a new pairing durably; returns only after both writes succeeded.
+    /// Stores a new pairing durably; returns only after both writes succeeded. Throws a
+    /// `CommitError`, before writing anything, when the tablet is saved already or the list is full.
     func commit(peerID: Data, secret: Data, label: String, now: Date = Date()) throws {
         let id = WifiContract.base64url(peerID)
-        try secrets.set(secret, account: id)
         try lock.withLock {
-            var next = cache.filter { $0.id != id }
-            next.append(PairedTablet(id: id, label: label, pairedAt: now, lastConnectedAt: nil))
+            guard !cache.contains(where: { $0.id == id }) else { throw CommitError.alreadyPaired }
+            guard cache.count < Self.maxTablets else { throw CommitError.full }
+            try secrets.set(secret, account: id)
+            let next = cache + [PairedTablet(id: id, label: label, pairedAt: now, lastConnectedAt: nil)]
             try save(next)
             cache = next
         }
